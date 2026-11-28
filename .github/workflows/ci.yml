@@ -125,6 +125,10 @@ jobs:
   # totals compare in the same job. The phones run the same suite over USB.
   e2e-desktop:
     runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        batch: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The exact Node, from the one file Dependabot bumps (shyden-labs/repo-template#143).
@@ -172,14 +176,15 @@ jobs:
           "$binary" --version
           echo "E2E_DESKTOP_CHROME=$binary" >> "$GITHUB_ENV"
       - name: End-to-end suite on every desktop target
-        # DIAGNOSTIC ONLY (shyden-labs/shydesk#188), never merged: the contact journey on real Safari, 8 times.
+        # DIAGNOSTIC ONLY (shyden-labs/shydesk#188), never merged: the contact journey on real Safari, 8 times in each of 4 jobs.
         env:
           E2E_TARGETS: safari
         run: |
+          set +e
           pass=0; fail=0
           for i in 1 2 3 4 5 6 7 8; do
-            DIAG_REPEAT=$i ./node_modules/.bin/wdio run wdio.conf.ts --spec tests/e2e/contact.e2e.ts > "$RUNNER_TEMP/run$i.log" 2>&1
-            if [ $? -eq 0 ]; then pass=$((pass+1)); echo "repeat $i: passed"; else fail=$((fail+1)); echo "repeat $i: FAILED"; grep -E "Error|never|video|Video" "$RUNNER_TEMP/run$i.log" | cut -c1-500 | head -12; fi
+            DIAG_REPEAT=${{ matrix.batch }}x$i ./node_modules/.bin/wdio run wdio.conf.ts --spec tests/e2e/contact.e2e.ts > "$RUNNER_TEMP/run$i.log" 2>&1
+            status=$?; echo "repeat $i counts: $(grep -E 'Spec Files:|[0-9]+ passing|[0-9]+ passed' "$RUNNER_TEMP/run$i.log" | tr -s ' ' | tr '\n' ' ')"; if [ $status -eq 0 ]; then pass=$((pass+1)); echo "repeat $i: passed"; else fail=$((fail+1)); echo "repeat $i: FAILED"; grep -E "Error|never|video|Video" "$RUNNER_TEMP/run$i.log" | cut -c1-500 | head -12; fi
           done
           echo "real Safari: $pass passed, $fail failed"
           [ $fail -eq 0 ]
