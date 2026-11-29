@@ -166,12 +166,17 @@ jobs:
       # It lives outside .e2e-runs, which the suite's global setup empties when the run starts.
       - name: List the tests each desktop browser runs
         run: ./node_modules/.bin/playwright test --config playwright.config.ts --list --reporter=json > "$RUNNER_TEMP/playwright-list.json"
-      - name: End-to-end suite on every desktop browser
-        run: npm run test:e2e:pw
-      # Checked even after a red run; this step's own exit fails the job on any difference between browsers.
-      - name: Every desktop browser ran the same tests and assertions
+      # PROBE for shyden-labs/shydesk#327 AC2 (draft, never merged): the harness test on Firefox 80 times, a trace kept for each failure.
+      - name: Probe the Firefox harness test with traces
+        run: ./node_modules/.bin/playwright test --config playwright.config.ts --project=firefox tests/e2e-pw/harness.spec.ts --repeat-each=80 --trace=retain-on-failure --reporter=list
+      - name: Keep the failure traces
         if: always()
-        run: ./node_modules/.bin/one-suite --group desktop=chromium,chrome,firefox,webkit,msedge --list "$RUNNER_TEMP/playwright-list.json" --report .e2e-runs/playwright-report.json --assertions .e2e-runs/assertions.json
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: probe-327-firefox-traces
+          path: .e2e-runs/playwright-output
+          if-no-files-found: warn
+          retention-days: 7
 
   # The SonarCloud quality gate, blocking (shyden-labs/repo-template#27, shyden-labs/repo-template#60): the reusable workflow
   # scans, then fails unless this scan's gate is OK (docs/sonarcloud.md).
