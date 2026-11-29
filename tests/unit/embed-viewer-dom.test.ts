@@ -275,6 +275,69 @@ describe('a video', () => {
   });
 });
 
+// WebKit's media player now and then refuses a blob: copy the page already holds ("Failed to connect"),
+// either at once (error 4) or by stalling with nothing loaded; loading the same copy again played it
+// (Playwright's Linux WebKit, 4 in 29 runs; real macOS Safari 0 in 40; shyden-labs/shydesk#188). Shyden chose
+// (28 Nov) that the viewer loads that copy once more, and says it could not be loaded if that fails too.
+describe('a video the browser refuses', () => {
+  async function shownVideo(items: Item[] = [video('/v.mp4')]) {
+    const viewer = open(items);
+    await flush();
+    const shown = viewer.media() as HTMLVideoElement;
+    const reload = vi.spyOn(shown, 'load').mockImplementation(() => undefined);
+    return { ...viewer, shown, reload };
+  }
+
+  it('loads the same copy once more when the browser refuses it', async () => {
+    const { shown, reload, status } = await shownVideo();
+    shown.dispatchEvent(new Event('error'));
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(shown.getAttribute('src')).toBe('/v.mp4');
+    expect(status()).toBe('Video 1 of 1, zoom 100%, rotated 0°');
+  });
+
+  it('loads the same copy once more when it stalls with nothing loaded', async () => {
+    const { shown, reload } = await shownVideo();
+    vi.spyOn(shown, 'readyState', 'get').mockReturnValue(0);
+    shown.dispatchEvent(new Event('stalled'));
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves a stall alone once some of the video has loaded', async () => {
+    const { shown, reload } = await shownVideo();
+    vi.spyOn(shown, 'readyState', 'get').mockReturnValue(1);
+    shown.dispatchEvent(new Event('stalled'));
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('says it could not be loaded when the second load is refused too, and loads no third time', async () => {
+    const { shown, reload, status } = await shownVideo();
+    vi.spyOn(shown, 'readyState', 'get').mockReturnValue(0);
+    shown.dispatchEvent(new Event('error'));
+    shown.dispatchEvent(new Event('stalled'));
+    shown.dispatchEvent(new Event('error'));
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(status()).toBe('Video 1 full size could not be loaded.');
+  });
+
+  it('ignores a refusal before the copy is given to the video', () => {
+    const held = heldLoad('video/mp4');
+    const { media } = open([held.item]);
+    const shown = media() as HTMLVideoElement;
+    const reload = vi.spyOn(shown, 'load').mockImplementation(() => undefined);
+    shown.dispatchEvent(new Event('error'));
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('ignores a refusal from a video no longer shown', async () => {
+    const { shown, reload, press, status } = await shownVideo([video('/v.mp4'), photo('/b.jpg')]);
+    press('Next');
+    shown.dispatchEvent(new Event('error'));
+    expect(reload).not.toHaveBeenCalled();
+    expect(status()).toBe('Photo 2 of 2, zoom 100%, rotated 0°');
+  });
+});
+
 describe('the controls', () => {
   it('move to the next and previous file, round the ends, each opened fresh', () => {
     const { press, status, media } = open([photo('/a.jpg'), video('/v.mp4'), photo('/c.jpg')]);
