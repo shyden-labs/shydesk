@@ -39,7 +39,12 @@ The `e2e-playwright` job in `.github/workflows/ci.yml` runs
 `npm run test:e2e:pw` (`playwright.config.ts`) on Linux, starting the same
 local ShyDesk first (`tests/e2e-pw/global-setup.ts`). Tests act only through
 `tests/e2e-pw/harness/`: real mouse presses, key presses and the browser's own
-file chooser. After the run, the shared package's `one-suite` check fails
+file chooser. Each spec takes `test` and `expect` from
+`tests/e2e-pw/harness/test.ts`, whose page keeps its file choosers intercepted
+from before it loads: Playwright switches interception off and on with a page's
+`filechooser` listeners without waiting, and a pick that raced that switch got
+no chooser on Firefox (shyden-labs/shydesk#327). `pickFile` refuses any other
+page. After the run, the shared package's `one-suite` check fails
 unless every browser ran the same tests and the same assertions.
 
 ## Phones
