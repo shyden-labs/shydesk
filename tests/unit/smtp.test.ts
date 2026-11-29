@@ -109,12 +109,45 @@ const login = { user: 'no-reply@shyden.co.uk', pass: 'secret-pass' };
 const mail: SmtpMail = {
   from: 'no-reply@shyden.co.uk',
   to: 'customer@example.com',
-  subject: 'Your support request: something new',
-  text: 'There is a new update on your support request.\nOpen it here: https://shyden.co.uk/support/t/abc',
+  subject: 'Your ShyTalk support request',
+  text: 'Your support request can be viewed here:\nhttps://shyden.co.uk/support/t/abc',
 };
 const now = new Date('2026-11-05T01:02:03Z');
 
 describe('sendSmtp', () => {
+  // shyden-labs/shydesk#324: the time of each step, so a slow send names the step that is slow.
+  it('reports how long each step took, from the greeting to QUIT, by the clock it is given', async () => {
+    const server = new StandIn(HAPPY);
+    let call = 0;
+    let at = 0;
+    // Each reading is one later than the gap before: 0, 1, 3, 6, ... so step n took n.
+    const clock = () => (at += call++);
+    let reported: Record<string, number> | undefined;
+    await sendSmtp(server, login, mail, now, { clock, report: (times) => (reported = times) });
+    expect(reported).toEqual({
+      greeting: 1,
+      ehlo: 2,
+      starttls: 3,
+      'ehlo-tls': 4,
+      auth: 5,
+      'mail-from': 6,
+      'rcpt-to': 7,
+      data: 8,
+      message: 9,
+      quit: 10,
+    });
+  });
+
+  it('reports the steps up to and including the one the server refused', async () => {
+    const server = new StandIn({ ...HAPPY, AUTH: '535 Incorrect authentication data' });
+    let call = 0;
+    let at = 0;
+    const clock = () => (at += call++);
+    let reported: Record<string, number> | undefined;
+    await expect(sendSmtp(server, login, mail, now, { clock, report: (times) => (reported = times) })).rejects.toThrow('auth');
+    expect(reported).toEqual({ greeting: 1, ehlo: 2, starttls: 3, 'ehlo-tls': 4, auth: 5 });
+  });
+
   it('runs EHLO, STARTTLS, EHLO, AUTH PLAIN, MAIL FROM, RCPT TO, DATA and QUIT in order, then closes', async () => {
     const server = new StandIn(HAPPY);
     await sendSmtp(server, login, mail, now);
@@ -153,7 +186,7 @@ describe('sendSmtp', () => {
     expect(lines.slice(0, 4)).toEqual([
       'From: no-reply@shyden.co.uk',
       'To: customer@example.com',
-      'Subject: Your support request: something new',
+      'Subject: Your ShyTalk support request',
       'Date: Thu, 05 Nov 2026 01:02:03 GMT',
     ]);
     expect(lines[4]).toMatch(/^Message-ID: <[0-9a-f-]{36}@shyden\.co\.uk>$/);
@@ -163,11 +196,7 @@ describe('sendSmtp', () => {
       'Content-Transfer-Encoding: 8bit',
       '',
     ]);
-    expect(lines.slice(9)).toEqual([
-      'There is a new update on your support request.',
-      'Open it here: https://shyden.co.uk/support/t/abc',
-      '.',
-    ]);
+    expect(lines.slice(9)).toEqual(['Your support request can be viewed here:', 'https://shyden.co.uk/support/t/abc', '.']);
   });
 
   // A body line starting with a dot would otherwise end the message early (RFC 5321 4.5.2).
