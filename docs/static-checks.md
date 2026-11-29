@@ -15,6 +15,19 @@ runs the same three before every push.
 git's `core.hooksPath` at `.githooks`. The hook runs no test suite: run
 `npm run test:unit` by hand before each push, and leave every other suite to CI.
 
+### One push's checks at a time
+
+On Shyden's Mac, several sessions' hook checks once ran side by side and froze
+it (shyden-labs/shydesk#332, copying shyden-labs/repo-template#229). So the
+hook first waits its turn in the machine-wide queue,
+`~/.claude/scripts/test-lock.zsh`, printing `test-lock: … waits` while it
+queues, then runs every check it always runs. A push that already holds the
+queue (the lock sets `TEST_LOCK_HELD`) goes straight on, and a machine without
+the queue (CI, another computer) runs the checks at once. Nothing is skipped
+either way. Every git hook ShyDesk adds copies the same lines from
+`.githooks/pre-push`, with its own command in place of
+`node scripts/pre-push.ts`; a unit test fails if a second hook appears.
+
 ## Settings, and why
 
 - **`tsconfig.json`** is `strict`, with `noUncheckedIndexedAccess` and
