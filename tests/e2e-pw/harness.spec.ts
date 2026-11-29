@@ -4,7 +4,8 @@
  * trusted click, trusted key presses, and a file chosen through the browser's
  * own file chooser arriving whole.
  */
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './harness/test.ts';
 import { statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { Fixture } from '../e2e/harness/targets.ts';
