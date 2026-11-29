@@ -6,7 +6,7 @@
  * There is no mail login, so the page says to keep the link. On Playwright for
  * shyden-labs/shydesk#176.
  */
-import { expect, test } from '@playwright/test';
+import { expect, test } from './harness/test.ts';
 import { seededAppealToken, SHYDESK_PORT } from '../e2e/harness/local-shydesk.ts';
 import { tap, type } from './harness/input.ts';
 import { textHolding, touchSized } from './harness/read.ts';
