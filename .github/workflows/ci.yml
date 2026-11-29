@@ -283,11 +283,14 @@ jobs:
           --list e2e-linux/playwright-list.json --list e2e-webkit/playwright-list.json
           --report e2e-linux/playwright-report.json --report e2e-webkit/playwright-report.json
           --assertions e2e-linux/assertions.json --assertions e2e-webkit/assertions.json
+      # Always runs and passes only on two successes: a check is green only if it ran and passed.
       - name: Both machines' suites passed
-        if: needs.e2e-linux.result != 'success' || needs.e2e-webkit-macos.result != 'success'
+        env:
+          LINUX: ${{ needs.e2e-linux.result }}
+          WEBKIT: ${{ needs.e2e-webkit-macos.result }}
         run: |
-          echo "e2e-linux ended ${{ needs.e2e-linux.result }}; e2e-webkit-macos ended ${{ needs.e2e-webkit-macos.result }}"
-          exit 1
+          echo "e2e-linux ended $LINUX; e2e-webkit-macos ended $WEBKIT"
+          test "$LINUX" = success && test "$WEBKIT" = success
 
   # The SonarCloud quality gate, blocking (shyden-labs/repo-template#27, shyden-labs/repo-template#60): the reusable workflow
   # scans, then fails unless this scan's gate is OK (docs/sonarcloud.md).

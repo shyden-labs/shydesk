@@ -80,9 +80,20 @@ describe('desktop browsers by machine', () => {
     );
   });
 
-  it('e2e-playwright fails when either machine did not pass', () => {
+  // A check is green only if it ran and passed (global rule 2026-10-18): the step that reads both machines'
+  // results always runs and passes only on two successes, never by being skipped.
+  it('e2e-playwright fails when either machine did not pass, in a step that always runs', () => {
     expect(job('e2e-playwright')).toContain(
-      "\n        if: needs.e2e-linux.result != 'success' || needs.e2e-webkit-macos.result != 'success'\n",
+      [
+        "      - name: Both machines' suites passed",
+        '        env:',
+        '          LINUX: ${{ needs.e2e-linux.result }}',
+        '          WEBKIT: ${{ needs.e2e-webkit-macos.result }}',
+        '        run: |',
+        '          echo "e2e-linux ended $LINUX; e2e-webkit-macos ended $WEBKIT"',
+        '          test "$LINUX" = success && test "$WEBKIT" = success',
+      ].join('\n'),
     );
+    expect(job('e2e-playwright')).not.toContain('if: needs.');
   });
 });
