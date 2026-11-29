@@ -120,10 +120,10 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npm run test:integration
 
-  # The end-to-end suite on every desktop browser the shared device layer gives (Chromium, Chrome,
-  # Firefox, WebKit, Edge), on Playwright (shyden-labs/shydesk#176). The phones run the same
-  # journeys over USB.
-  e2e-playwright:
+  # The end-to-end suite on Playwright (shyden-labs/shydesk#176), on the desktop browsers the shared device
+  # layer gives: Chromium, Chrome, Firefox and Edge here on Linux; WebKit runs on macOS (e2e-webkit-macos,
+  # shyden-labs/shydesk#188). The phones run the same journeys over USB.
+  e2e-linux:
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -159,19 +159,135 @@ jobs:
       # Each browser shyden-labs/playwright-devices names, installed for the Playwright in the lockfile;
       # a channel that cannot install fails here by name. Cached browsers are not fetched again; the
       # branded chrome and msedge channels and the OS packages still come from their sources, so stay current.
-      - name: Install the desktop browsers
+      - name: Install the Linux desktop browsers
         timeout-minutes: 10
-        run: ./node_modules/.bin/playwright install --with-deps chromium chrome firefox webkit msedge
+        run: ./node_modules/.bin/playwright install --with-deps chromium chrome firefox msedge
       # The test list each browser should run, read before the run so a browser that runs fewer is named (shyden-labs/shydesk#176).
-      # It lives outside .e2e-runs, which the suite's global setup empties when the run starts.
-      - name: List the tests each desktop browser runs
-        run: ./node_modules/.bin/playwright test --config playwright.config.ts --list --reporter=json > "$RUNNER_TEMP/playwright-list.json"
-      - name: End-to-end suite on every desktop browser
-        run: npm run test:e2e:pw
-      # Checked even after a red run; this step's own exit fails the job on any difference between browsers.
-      - name: Every desktop browser ran the same tests and assertions
+      # It is written into the folder kept below, outside .e2e-runs, which the suite's global setup empties when the run starts.
+      - name: List the tests each Linux browser runs
+        run: |
+          mkdir -p "$RUNNER_TEMP/e2e-linux"
+          ./node_modules/.bin/playwright test --config playwright.config.ts --project chromium --project chrome --project firefox --project msedge --list --reporter=json > "$RUNNER_TEMP/e2e-linux/playwright-list.json"
+      - name: End-to-end suite on the Linux browsers
+        run: npm run test:e2e:pw -- --project chromium --project chrome --project firefox --project msedge
+      # Kept after a red suite too, so e2e-playwright still names what differs.
+      - name: Keep the report and assertions beside the list
         if: always()
-        run: ./node_modules/.bin/one-suite --group desktop=chromium,chrome,firefox,webkit,msedge --list "$RUNNER_TEMP/playwright-list.json" --report .e2e-runs/playwright-report.json --assertions .e2e-runs/assertions.json
+        run: cp .e2e-runs/playwright-report.json .e2e-runs/assertions.json "$RUNNER_TEMP/e2e-linux/"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        timeout-minutes: 5
+        with:
+          name: e2e-linux
+          path: ${{ runner.temp }}/e2e-linux/
+          if-no-files-found: error
+          retention-days: 7
+
+  # The end-to-end suite on WebKit, on macOS, where WebKit plays video through Apple's media player as Safari
+  # does. Playwright's Linux WebKit (GStreamer) now and then refuses a blob: video the page holds; real macOS
+  # Safari played it 40 times of 40. Shyden's ruling, 29 Nov 2026 (shyden-labs/shydesk#188).
+  e2e-webkit-macos:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The exact Node, from the one file Dependabot bumps (shyden-labs/repo-template#143).
+      - id: node
+        run: |
+          version=$(sed -nE 's/^FROM node:([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' docker/node/Dockerfile)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      # Node's download, kept between runs under its exact version (shyden-labs/shydesk#305).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 5
+        with:
+          path: ${{ runner.tool_cache }}/node/${{ steps.node.outputs.version }}
+          key: node-${{ steps.node.outputs.version }}-${{ runner.os }}-${{ runner.arch }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        timeout-minutes: 5
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          cache: 'npm'
+      - run: node scripts/npm-ci.ts
+        timeout-minutes: 10
+      # WebKit, kept under the exact Playwright version npm installed (shyden-labs/shydesk#305); macOS keeps
+      # Playwright's browsers in ~/Library/Caches.
+      - id: playwright
+        run: ./node_modules/.bin/playwright --version | sed -nE 's/^Version ([0-9]+\.[0-9]+\.[0-9]+)$/version=\1/p' >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 5
+        with:
+          path: ~/Library/Caches/ms-playwright
+          key: playwright-${{ steps.playwright.outputs.version }}-${{ runner.os }}-${{ runner.arch }}
+      - name: Install WebKit
+        timeout-minutes: 10
+        run: ./node_modules/.bin/playwright install webkit
+      - name: List the tests WebKit runs
+        run: |
+          mkdir -p "$RUNNER_TEMP/e2e-webkit"
+          ./node_modules/.bin/playwright test --config playwright.config.ts --project webkit --list --reporter=json > "$RUNNER_TEMP/e2e-webkit/playwright-list.json"
+      - name: End-to-end suite on WebKit
+        run: npm run test:e2e:pw -- --project webkit
+      - name: Keep the report and assertions beside the list
+        if: always()
+        run: cp .e2e-runs/playwright-report.json .e2e-runs/assertions.json "$RUNNER_TEMP/e2e-webkit/"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        timeout-minutes: 5
+        with:
+          name: e2e-webkit
+          path: ${{ runner.temp }}/e2e-webkit/
+          if-no-files-found: error
+          retention-days: 7
+
+  # The check develop requires: all five desktop browsers, over both machines, ran the same tests and
+  # assertions, and both machines' suites passed (shyden-labs/shydesk#176, shyden-labs/shydesk#188).
+  e2e-playwright:
+    runs-on: ubuntu-26.04
+    needs: [e2e-linux, e2e-webkit-macos]
+    if: always()
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The exact Node, from the one file Dependabot bumps (shyden-labs/repo-template#143).
+      - id: node
+        run: |
+          version=$(sed -nE 's/^FROM node:([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' docker/node/Dockerfile)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      # Node's download, kept between runs under its exact version (shyden-labs/shydesk#305).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 5
+        with:
+          path: ${{ runner.tool_cache }}/node/${{ steps.node.outputs.version }}
+          key: node-${{ steps.node.outputs.version }}-${{ runner.os }}-${{ runner.arch }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        timeout-minutes: 5
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          cache: 'npm'
+      - run: node scripts/npm-ci.ts
+        timeout-minutes: 10
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 5
+        with:
+          name: e2e-linux
+          path: e2e-linux
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 5
+        with:
+          name: e2e-webkit
+          path: e2e-webkit
+      # This step's own exit fails the job on any difference between browsers.
+      - name: Every desktop browser ran the same tests and assertions
+        run: >-
+          ./node_modules/.bin/one-suite --group desktop=chromium,chrome,firefox,webkit,msedge
+          --list e2e-linux/playwright-list.json --list e2e-webkit/playwright-list.json
+          --report e2e-linux/playwright-report.json --report e2e-webkit/playwright-report.json
+          --assertions e2e-linux/assertions.json --assertions e2e-webkit/assertions.json
+      - name: Both machines' suites passed
+        if: needs.e2e-linux.result != 'success' || needs.e2e-webkit-macos.result != 'success'
+        run: |
+          echo "e2e-linux ended ${{ needs.e2e-linux.result }}; e2e-webkit-macos ended ${{ needs.e2e-webkit-macos.result }}"
+          exit 1
 
   # The SonarCloud quality gate, blocking (shyden-labs/repo-template#27, shyden-labs/repo-template#60): the reusable workflow
   # scans, then fails unless this scan's gate is OK (docs/sonarcloud.md).
