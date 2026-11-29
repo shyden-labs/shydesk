@@ -115,6 +115,39 @@ const mail: SmtpMail = {
 const now = new Date('2026-11-05T01:02:03Z');
 
 describe('sendSmtp', () => {
+  // shyden-labs/shydesk#324: the time of each step, so a slow send names the step that is slow.
+  it('reports how long each step took, from the greeting to QUIT, by the clock it is given', async () => {
+    const server = new StandIn(HAPPY);
+    let call = 0;
+    let at = 0;
+    // Each reading is one later than the gap before: 0, 1, 3, 6, ... so step n took n.
+    const clock = () => (at += call++);
+    let reported: Record<string, number> | undefined;
+    await sendSmtp(server, login, mail, now, { clock, report: (times) => (reported = times) });
+    expect(reported).toEqual({
+      greeting: 1,
+      ehlo: 2,
+      starttls: 3,
+      'ehlo-tls': 4,
+      auth: 5,
+      'mail-from': 6,
+      'rcpt-to': 7,
+      data: 8,
+      message: 9,
+      quit: 10,
+    });
+  });
+
+  it('reports the steps up to and including the one the server refused', async () => {
+    const server = new StandIn({ ...HAPPY, AUTH: '535 Incorrect authentication data' });
+    let call = 0;
+    let at = 0;
+    const clock = () => (at += call++);
+    let reported: Record<string, number> | undefined;
+    await expect(sendSmtp(server, login, mail, now, { clock, report: (times) => (reported = times) })).rejects.toThrow('auth');
+    expect(reported).toEqual({ greeting: 1, ehlo: 2, starttls: 3, 'ehlo-tls': 4, auth: 5 });
+  });
+
   it('runs EHLO, STARTTLS, EHLO, AUTH PLAIN, MAIL FROM, RCPT TO, DATA and QUIT in order, then closes', async () => {
     const server = new StandIn(HAPPY);
     await sendSmtp(server, login, mail, now);
