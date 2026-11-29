@@ -181,7 +181,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: node
@@ -199,8 +199,8 @@ jobs:
       - name: Install WebKit
         timeout-minutes: 10
         run: ./node_modules/.bin/playwright install webkit
-      - name: The contact journey on macOS WebKit, 10 times
-        run: ./node_modules/.bin/playwright test --config playwright.config.ts --project webkit --repeat-each 10 --reporter=list tests/e2e-pw/contact.spec.ts:45 2>&1 | tee "$RUNNER_TEMP/probe.log"
+      - name: The contact journey on macOS WebKit, 5 times (the form allows 5 an hour)
+        run: ./node_modules/.bin/playwright test --config playwright.config.ts --project webkit --repeat-each 5 --reporter=list tests/e2e-pw/contact.spec.ts:45 2>&1 | tee "$RUNNER_TEMP/probe.log"
       - name: Counts
         if: always()
         run: |
