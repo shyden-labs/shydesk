@@ -87,10 +87,25 @@ async function embedPass(request: Request, env: DoorEnv, signin: (request: Reque
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ pass, for: audience }).toString(),
+      // A redirect is never followed (shyden-labs/repo-template#238): the sign-in's Access once sent the call to
+      // its login page, and following it handed the page that HTML as if it were the pass.
+      redirect: 'manual',
     }),
   );
+  if (answer.status >= 300 && answer.status < 400) return reply(502);
   if (answer.status !== 200) return reply(answer.status);
-  return new Response(await answer.text(), { status: 200, headers: { 'cache-control': 'no-store', 'content-type': 'application/json' } });
+  const body = await answer.text();
+  if (!isJson(body)) return reply(502);
+  return new Response(body, { status: 200, headers: { 'cache-control': 'no-store', 'content-type': 'application/json' } });
+}
+
+function isJson(text: string): boolean {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 const cors = (origin: string) => ({ 'access-control-allow-origin': origin, vary: 'Origin' });

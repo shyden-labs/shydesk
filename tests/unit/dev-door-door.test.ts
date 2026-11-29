@@ -333,6 +333,31 @@ describe('getting an embed pass for page code', () => {
     expect(forward).not.toHaveBeenCalled();
   });
 
+  // Issue shyden-labs/repo-template#238 (measured by yawelo-idle on 2026-11-30), copied for shyden-labs/shydesk#302: the
+  // sign-in's Access redirected the call to its login page, the redirect was followed, and the door handed the page
+  // that HTML labelled as JSON.
+  it('asks the sign-in without following redirects', async () => {
+    await ask();
+    expect(signinCall().redirect).toBe('manual');
+  });
+
+  it('answers 502 with no body when the sign-in redirects, never handing on the redirect', async () => {
+    signin.mockResolvedValue(new Response(null, { status: 302, headers: { location: 'https://signin.example/cdn-cgi/access/login' } }));
+    const response = await ask();
+    expect(response.status).toBe(502);
+    expect(response.headers.get('location')).toBeNull();
+    expect(await response.text()).toBe('');
+  });
+
+  it('answers 502 with no body when the sign-in answers 200 with something that is not JSON', async () => {
+    signin.mockResolvedValue(
+      new Response('<!doctype html><title>Sign in</title>', { status: 200, headers: { 'content-type': 'text/html' } }),
+    );
+    const response = await ask();
+    expect(response.status).toBe(502);
+    expect(await response.text()).toBe('');
+  });
+
   it('refuses another site with 403, before asking the sign-in', async () => {
     expect((await ask({ origin: 'https://evil.example' })).status).toBe(403);
     expect(signin).not.toHaveBeenCalled();
