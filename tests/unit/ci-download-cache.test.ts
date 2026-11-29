@@ -54,7 +54,9 @@ const jobHoldsPower = (file: string, id: string) => holdsPower(jobOf(file, id)) 
 const CACHING_JOBS = [
   ['ci.yml', 'build-and-test'],
   ['ci.yml', 'coverage'],
+  ['ci.yml', 'e2e-linux'],
   ['ci.yml', 'e2e-playwright'],
+  ['ci.yml', 'e2e-webkit-macos'],
 ] as const;
 
 /** The jobs that hold a secret or a write permission, and so restore nothing. */
@@ -83,13 +85,15 @@ const PLAYWRIGHT_VERSION = [
   `        run: ./node_modules/.bin/playwright --version | sed -nE 's/^Version ([0-9]+\\.[0-9]+\\.[0-9]+)$/version=\\1/p' >> "$GITHUB_OUTPUT"`,
 ].join('\n');
 
-const PLAYWRIGHT_CACHE = [
-  '      - uses: actions/cache@<sha>',
-  '        timeout-minutes: 5',
-  '        with:',
-  '          path: ~/.cache/ms-playwright',
-  '          key: playwright-${{ steps.playwright.outputs.version }}-${{ runner.os }}-${{ runner.arch }}',
-].join('\n');
+/** The browsers' cache step; Playwright keeps them in `folder`, which differs by machine. */
+const browserCache = (folder: string) =>
+  [
+    '      - uses: actions/cache@<sha>',
+    '        timeout-minutes: 5',
+    '        with:',
+    `          path: ${folder}`,
+    '          key: playwright-${{ steps.playwright.outputs.version }}-${{ runner.os }}-${{ runner.arch }}',
+  ].join('\n');
 
 describe('every job', () => {
   it('is either a caching job or a trusted one', () => {
@@ -161,17 +165,18 @@ describe('a caching job', () => {
   });
 });
 
-describe('the Playwright job', () => {
-  const steps = () => stepsOf(jobOf('ci.yml', 'e2e-playwright'));
-
-  it('reads the installed Playwright version after npm, then restores its browsers just before installing them, in 10 minutes', () => {
-    const all = steps();
+describe('each job that installs browsers', () => {
+  it.each([
+    ['e2e-linux', '~/.cache/ms-playwright'],
+    ['e2e-webkit-macos', '~/Library/Caches/ms-playwright'],
+  ])('%s reads the installed Playwright version after npm, then restores %s just before installing, in 10 minutes', (id, folder) => {
+    const all = stepsOf(jobOf('ci.yml', id));
     const install = all.findIndex((s) => s.includes('playwright install'));
     expect({
       afterNpm: all.findIndex((s) => s.includes('scripts/npm-ci.ts')) < install - 2,
       before: [all[install - 2]?.trimEnd(), all[install - 1]?.trimEnd()],
       limit: all[install]?.includes('        timeout-minutes: 10\n'),
-    }).toEqual({ afterNpm: true, before: [PLAYWRIGHT_VERSION, PLAYWRIGHT_CACHE], limit: true });
+    }).toEqual({ afterNpm: true, before: [PLAYWRIGHT_VERSION, browserCache(folder)], limit: true });
   });
 });
 
