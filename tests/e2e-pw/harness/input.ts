@@ -44,8 +44,31 @@ export async function type(page: Page, label: string, text: string): Promise<voi
   if (mismatch !== undefined) throw new Error(mismatch);
 }
 
+/** A listener that only keeps the page's file-chooser interception on; each pick waits for its own chooser. */
+function keepIntercepting(): void {
+  // Intentionally empty: its presence is what matters.
+}
+
+/** The pages that keep their file choosers intercepted. */
+const intercepting = new WeakSet<Page>();
+
+/**
+ * Keeps the page's file choosers intercepted for its whole life (shyden-labs/shydesk#327).
+ * Playwright switches interception on when a page gains its first 'filechooser' listener and off
+ * when it loses its last, without waiting for the browser; one lasting listener, added before the
+ * page loads, means no pick ever races that switch. Calling it again for the same page adds nothing.
+ */
+export function keepFileChoosersIntercepted(page: Page): void {
+  if (intercepting.has(page)) return;
+  page.on('filechooser', keepIntercepting);
+  intercepting.add(page);
+}
+
 /** One test file chosen through the file input named `label`, by the browser's own file chooser. */
 export async function pickFile(page: Page, label: string, fixture: Fixture): Promise<void> {
+  if (!intercepting.has(page)) {
+    throw new Error('pickFile needs a page that keeps file choosers intercepted: take `test` from tests/e2e-pw/harness/test.ts');
+  }
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), tap(page, label)]);
   await chooser.setFiles(resolve(MEDIA, fixture));
 }

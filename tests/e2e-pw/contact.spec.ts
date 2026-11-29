@@ -6,7 +6,8 @@
  * Turnstile test keys and no mail login, so the notice email fails and the page says to keep the
  * link. On Playwright for shyden-labs/shydesk#176.
  */
-import { expect, test, type BrowserContext } from '@playwright/test';
+import type { BrowserContext } from '@playwright/test';
+import { expect, test } from './harness/test.ts';
 import { SEEDED_TICKET_TOKEN, SHYDESK_PORT } from '../e2e/harness/local-shydesk.ts';
 import { playing, sizeKnown } from '../e2e/harness/video.ts';
 import { pickFile, tap, type } from './harness/input.ts';

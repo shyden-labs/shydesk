@@ -43,9 +43,14 @@ video with Apple's media player as Safari does. On Linux, Playwright's WebKit
 now and then refuses a `blob:` video (shyden-labs/shydesk#188). Job
 `e2e-playwright`, the check develop requires, reads both machines' files. Tests act only through
 `tests/e2e-pw/harness/`: real mouse presses, key presses and the browser's own
-file chooser. The shared package's `one-suite` check fails unless every
-browser ran the same tests and the same assertions, and the job fails unless
-both machines' suites passed.
+file chooser. Each spec takes `test` and `expect` from
+`tests/e2e-pw/harness/test.ts`, whose page keeps its file choosers intercepted
+from before it loads: Playwright switches interception off and on with a page's
+`filechooser` listeners without waiting, and a pick that raced that switch got
+no chooser on Firefox (shyden-labs/shydesk#327). `pickFile` refuses any other
+page. The shared package's `one-suite` check fails unless every browser ran the
+same tests and the same assertions, and the job fails unless both machines'
+suites passed.
 
 ## Phones
 
