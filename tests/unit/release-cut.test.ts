@@ -590,7 +590,9 @@ describe('check-release-cut.yml', () => {
       usesLines(readFileSync(`.github/workflows/${file}`, 'utf8')).filter((line) => !line.startsWith('uses: ./'));
     // ci.yml runs several jobs, each pinning the same actions: compare the distinct
     // pins. A local reusable workflow (./.github/...) is in this repo, so has no pin. The cache is
-    // left out: this job holds a write permission, so it restores nothing (shyden-labs/shydesk#305).
-    expect(pins('check-release-cut.yml')).toEqual([...new Set(pins('ci.yml'))].filter((line) => !line.startsWith('uses: actions/cache@')));
+    // left out: this job holds a write permission, so it restores nothing (shyden-labs/shydesk#305). So are the
+    // artifact actions: only ci.yml's e2e jobs pass files between machines (shyden-labs/shydesk#188).
+    const elsewhere = /^uses: actions\/(cache|upload-artifact|download-artifact)@/;
+    expect(pins('check-release-cut.yml')).toEqual([...new Set(pins('ci.yml'))].filter((line) => !elsewhere.test(line)));
   });
 });
