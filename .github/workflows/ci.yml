@@ -173,6 +173,42 @@ jobs:
         if: always()
         run: ./node_modules/.bin/one-suite --group desktop=chromium,chrome,firefox,webkit,msedge --list "$RUNNER_TEMP/playwright-list.json" --report .e2e-runs/playwright-report.json --assertions .e2e-runs/assertions.json
 
+  # TEST-ONLY PROBE, never merged (shyden-labs/shydesk#188): the contact journey on Playwright's WebKit on macOS,
+  # whose media player is Apple's, repeated, to measure whether the blob: video refusal seen on Linux WebKit happens here.
+  webkit-macos-probe:
+    runs-on: macos-26
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: node
+        run: |
+          version=$(sed -nE 's/^FROM node:([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' docker/node/Dockerfile)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        timeout-minutes: 5
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          cache: 'npm'
+      - run: node scripts/npm-ci.ts
+        timeout-minutes: 10
+      - name: Install WebKit
+        timeout-minutes: 10
+        run: ./node_modules/.bin/playwright install webkit
+      - name: The contact journey on macOS WebKit, 10 times
+        run: ./node_modules/.bin/playwright test --config playwright.config.ts --project webkit --repeat-each 10 --reporter=list tests/e2e-pw/contact.spec.ts:45 2>&1 | tee "$RUNNER_TEMP/probe.log"
+      - name: Counts
+        if: always()
+        run: |
+          grep -cE '✓ .*\[webkit\]' "$RUNNER_TEMP/probe.log" || true
+          grep -cE '✘ .*\[webkit\]' "$RUNNER_TEMP/probe.log" || true
+          grep -E '[0-9]+ (passed|failed|flaky)' "$RUNNER_TEMP/probe.log" || true
+          grep -c 'never reported its size' "$RUNNER_TEMP/probe.log" || true
+
   # The SonarCloud quality gate, blocking (shyden-labs/repo-template#27, shyden-labs/repo-template#60): the reusable workflow
   # scans, then fails unless this scan's gate is OK (docs/sonarcloud.md).
   sonarcloud:
