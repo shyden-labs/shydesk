@@ -201,6 +201,35 @@ describe('socketDeliver', () => {
     expect(log.closed).toBe(1);
   });
 
+  // shyden-labs/shydesk#324: one line per send, read with `wrangler tail`, naming no address.
+  it('logs the host and the time of each step, with the total, and no address', async () => {
+    let call = 0;
+    let at = 0;
+    const clock = () => (at += call++);
+    const lines: string[] = [];
+    const deliver = socketDeliver(() => serverSocket(freshLog()), { clock, log: (line) => lines.push(line) });
+    await deliver(LOGIN, MAIL, 'mail.example');
+    expect(lines).toEqual([
+      'smtp mail.example: greeting 1 ms, ehlo 2 ms, starttls 3 ms, ehlo-tls 4 ms, auth 5 ms, mail-from 6 ms, rcpt-to 7 ms, data 8 ms, message 9 ms, quit 10 ms, total 55 ms',
+    ]);
+    expect(lines.join('')).not.toContain('@');
+  });
+
+  it('logs the step times of a refused send too, up to the refused step', async () => {
+    let call = 0;
+    let at = 0;
+    const clock = () => (at += call++);
+    const lines: string[] = [];
+    const deliver = socketDeliver(() => serverSocket(freshLog(), { rcpt: '550 no such user\r\n' }), {
+      clock,
+      log: (line) => lines.push(line),
+    });
+    await expect(deliver(LOGIN, MAIL, 'mail.example')).rejects.toThrow('rcpt-to');
+    expect(lines).toEqual([
+      'smtp mail.example: greeting 1 ms, ehlo 2 ms, starttls 3 ms, ehlo-tls 4 ms, auth 5 ms, mail-from 6 ms, rcpt-to 7 ms, total 28 ms',
+    ]);
+  });
+
   it('refuses to connect without a mail host', async () => {
     let connected = false;
     const deliver = socketDeliver(() => {

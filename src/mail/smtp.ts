@@ -107,29 +107,61 @@ async function command(connection: SmtpConnection, line: string, step: string, c
 
 const offers = (lines: string[], extension: RegExp): boolean => lines.some((line) => extension.test(line.slice(4)));
 
+/** How long each step of a send took, by the caller's clock, so a slow send names its slow step (shyden-labs/shydesk#324). */
+export interface SmtpTiming {
+  clock: () => number;
+  /** Hears each step that ran, in order, with its time; a refused step is the last one. */
+  report: (times: Record<string, number>) => void;
+}
+
+/** Times each step from the end of the one before, a failed step included. */
+class StepTimes {
+  readonly times: Record<string, number> = {};
+  private readonly clock: () => number;
+  private last: number;
+
+  constructor(clock: () => number) {
+    this.clock = clock;
+    this.last = clock();
+  }
+
+  async time<T>(step: string, run: () => Promise<T>): Promise<T> {
+    try {
+      return await run();
+    } finally {
+      const at = this.clock();
+      this.times[step] = at - this.last;
+      this.last = at;
+    }
+  }
+}
+
 /** Runs the dialogue; `upgraded` hears the TLS connection the moment it exists, so it is the one closed. */
 async function dialogue(
   plain: SmtpConnection,
   login: SmtpLogin,
   mail: SmtpMail,
   now: Date,
+  steps: StepTimes,
   upgraded: (secure: SmtpConnection) => void,
 ): Promise<void> {
   const ehlo = `EHLO ${senderDomain(mail)}`;
-  await expectReply(plain, 'greeting', ['220']);
-  const greeting = await command(plain, ehlo, 'ehlo', ['250']);
+  await steps.time('greeting', () => expectReply(plain, 'greeting', ['220']));
+  const greeting = await steps.time('ehlo', () => command(plain, ehlo, 'ehlo', ['250']));
   if (!offers(greeting, /^STARTTLS$/i)) throw new SmtpError('ehlo', 'server does not offer STARTTLS');
-  await command(plain, 'STARTTLS', 'starttls', ['220']);
-  const secure = await plain.startTls();
+  const secure = await steps.time('starttls', async () => {
+    await command(plain, 'STARTTLS', 'starttls', ['220']);
+    return plain.startTls();
+  });
   upgraded(secure);
-  const extensions = await command(secure, ehlo, 'ehlo', ['250']);
+  const extensions = await steps.time('ehlo-tls', () => command(secure, ehlo, 'ehlo', ['250']));
   if (!offers(extensions, /^AUTH\b.*\bPLAIN\b/i)) throw new SmtpError('ehlo', 'server does not offer AUTH PLAIN');
   const credentials = `\0${login.user}\0${login.pass}`;
-  await command(secure, `AUTH PLAIN ${base64(credentials)}`, 'auth', ['235']);
-  await command(secure, `MAIL FROM:<${mail.envelopeFrom ?? mail.from}>`, 'mail-from', ['250']);
-  await command(secure, `RCPT TO:<${mail.to}>`, 'rcpt-to', ['250', '251']);
-  await command(secure, 'DATA', 'data', ['354']);
-  await command(secure, message(mail, now), 'message', ['250']);
+  await steps.time('auth', () => command(secure, `AUTH PLAIN ${base64(credentials)}`, 'auth', ['235']));
+  await steps.time('mail-from', () => command(secure, `MAIL FROM:<${mail.envelopeFrom ?? mail.from}>`, 'mail-from', ['250']));
+  await steps.time('rcpt-to', () => command(secure, `RCPT TO:<${mail.to}>`, 'rcpt-to', ['250', '251']));
+  await steps.time('data', () => command(secure, 'DATA', 'data', ['354']));
+  await steps.time('message', () => command(secure, message(mail, now), 'message', ['250']));
 }
 
 /**
@@ -138,20 +170,30 @@ async function dialogue(
  * Once the message is accepted (the dot answered 250), nothing after it,
  * QUIT or close, can make it throw (shyden-labs/shydesk#226).
  */
-export async function sendSmtp(connection: SmtpConnection, login: SmtpLogin, mail: SmtpMail, now: Date): Promise<void> {
+export async function sendSmtp(
+  connection: SmtpConnection,
+  login: SmtpLogin,
+  mail: SmtpMail,
+  now: Date,
+  timing?: SmtpTiming,
+): Promise<void> {
   let open = connection;
+  const steps = new StepTimes(timing?.clock ?? (() => 0));
   try {
     checkInput(mail);
-    await dialogue(connection, login, mail, now, (secure) => {
+    await dialogue(connection, login, mail, now, steps, (secure) => {
       open = secure;
     });
-    await quietly(async () => {
-      await open.write('QUIT\r\n');
-      await open.readReply();
-    });
+    await quietly(() =>
+      steps.time('quit', async () => {
+        await open.write('QUIT\r\n');
+        await open.readReply();
+      }),
+    );
   } finally {
     // A failed close never hides the step that failed, nor unsends an accepted message.
     await quietly(() => open.close());
+    timing?.report(steps.times);
   }
 }
 
