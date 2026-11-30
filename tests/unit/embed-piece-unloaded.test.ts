@@ -57,6 +57,8 @@ describe('a page where Turnstile will not load', () => {
     const root = await mount('contact', 'The support form could not load here.');
     expect(scripts).toHaveLength(1);
     expect(root.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
+    // Drawn, yet it can never send: a partner page reads that as failed (shyden-labs/shydesk#339).
+    expect(root.host.getAttribute('data-state')).toBe('failed');
   });
 });
 

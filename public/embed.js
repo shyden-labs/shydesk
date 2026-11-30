@@ -178,13 +178,24 @@
       this.statusLine.textContent = line;
     }
 
+    /**
+     * Says `line`, and marks the piece with `state` for a partner page to read in any language
+     * (shyden-labs/shydesk#339; docs/embedding.md, "Testing the piece").
+     * @param {'loading' | 'ready' | 'link-invalid' | 'failed'} state
+     * @param {string} line
+     */
+    settle(state, line) {
+      this.dataset.state = state;
+      this.tell(line);
+    }
+
     /** @param {string} route */
     endpoint(route) {
       return `${HOST}/support-api/${route}?product=${encodeURIComponent(this.getAttribute('product') ?? '')}`;
     }
 
     async load() {
-      this.tell(TEXT.loading);
+      this.settle('loading', TEXT.loading);
       if (this.getAttribute('view') === 'appeal') {
         await this.loadAppeal();
         return;
@@ -202,11 +213,11 @@
         config = /** @type {FormConfig} */ (raw);
       } catch {
         // A page whose origin the product does not allow gets no CORS header, so the browser refuses the answer.
-        this.tell(TEXT.cannotLoad);
+        this.settle('failed', TEXT.cannotLoad);
         return;
       }
       const type = config.types[0];
-      if (type === undefined) this.tell(TEXT.cannotLoad);
+      if (type === undefined) this.settle('failed', TEXT.cannotLoad);
       else this.buildForm(config, type);
     }
 
@@ -333,7 +344,7 @@
         send,
       ]);
       this.shadow.insertBefore(form, this.statusLine);
-      this.tell(TEXT.needsCheck);
+      this.settle('ready', TEXT.needsCheck);
 
       const updateSend = () => {
         send.disabled = this.token === '' || uploads.busy();
@@ -369,7 +380,7 @@
           });
         },
         () => {
-          this.tell(TEXT.cannotLoad);
+          this.settle('failed', TEXT.cannotLoad);
         },
       );
 
@@ -500,7 +511,7 @@
       try {
         const answer = await fetch(this.endpoint('appeals'), { headers: { 'ShyDesk-Appeal': this.appealToken } });
         if (answer.status === 404) {
-          this.tell(TEXT.linkInvalid);
+          this.settle('link-invalid', TEXT.linkInvalid);
           return;
         }
         if (answer.ok) {
@@ -511,7 +522,7 @@
         // Said below, as for any answer that is not the decision.
       }
       if (decision === null) {
-        this.tell(TEXT.cannotLoad);
+        this.settle('failed', TEXT.cannotLoad);
         return;
       }
       this.shadow.insertBefore(
@@ -522,7 +533,8 @@
         this.statusLine,
       );
       if (!decision.can_appeal) {
-        this.tell(this.appealLine(decision.reason, TEXT.cannotLoad));
+        const line = this.appealLine(decision.reason, TEXT.cannotLoad);
+        this.settle(line === TEXT.cannotLoad ? 'failed' : 'ready', line);
         return;
       }
 
@@ -543,7 +555,7 @@
         void this.sendAppeal(form, button, email.value, words.value, { email: emailError, message: wordsError });
       });
       this.shadow.insertBefore(form, this.statusLine);
-      this.tell('');
+      this.settle('ready', '');
     }
 
     /**
@@ -608,7 +620,7 @@
         const raw = /** @type {unknown} */ (await answer.json());
         config = /** @type {FormConfig} */ (raw);
       } catch {
-        this.tell(TEXT.cannotLoad);
+        this.settle('failed', TEXT.cannotLoad);
         return;
       }
       const box = make('textarea', { 'aria-label': TEXT.reply, required: '' });
@@ -644,7 +656,7 @@
       this.append(uploads.picker);
       this.shadow.insertBefore(thread, this.statusLine);
       this.shadow.insertBefore(form, this.statusLine);
-      this.tell('');
+      this.settle('ready', '');
     }
 
     /**
@@ -679,15 +691,15 @@
       try {
         answer = await fetch(this.endpoint('ticket'), { headers: this.ticketHeaders() });
       } catch {
-        this.tell(TEXT.cannotLoad);
+        this.settle('failed', TEXT.cannotLoad);
         return false;
       }
       if (answer.status === 404) {
-        this.tell(TEXT.linkInvalid);
+        this.settle('link-invalid', TEXT.linkInvalid);
         return false;
       }
       if (!answer.ok) {
-        this.tell(TEXT.cannotLoad);
+        this.settle('failed', TEXT.cannotLoad);
         return false;
       }
       const raw = /** @type {unknown} */ (await answer.json());

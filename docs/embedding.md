@@ -78,6 +78,36 @@ shydesk-support {
 }
 ```
 
+## Testing the piece
+
+A product's after-deploy smoke test checks the piece through one attribute:
+`data-state` on the `<shydesk-support>` element itself. It is in the page's
+own DOM, outside the shadow root, and it reads the same in every language,
+unlike the words on screen (shyden-labs/shydesk#339).
+
+| `data-state`   | Means                                                                                                        |
+| -------------- | ------------------------------------------------------------------------------------------------------------ |
+| `loading`      | The piece is waiting for ShyDesk's first answer.                                                             |
+| `ready`        | ShyDesk answered and the view is drawn: the contact form, the conversation with its reply box, or the decision (with its appeal form, or the reason it cannot be appealed). |
+| `link-invalid` | ShyDesk answered, but it does not know the ticket or appeal link. This still proves ShyDesk was reached.     |
+| `failed`       | The view cannot be used: ShyDesk refused or could not be reached (an origin not allowed, a refused DEV pass, a network failure), the product has no support type, or Turnstile's script did not load. |
+
+A smoke test waits for `ready` (or `link-invalid`, for a ticket or appeal page
+opened with a made-up link) and fails at once on `failed`:
+
+```ts
+await expect(page.locator('shydesk-support')).toHaveAttribute('data-state', /^(ready|failed)$/);
+await expect(page.locator('shydesk-support')).toHaveAttribute('data-state', 'ready');
+```
+
+The contact form being `ready` does not mean it can be sent yet: its Send
+button stays disabled until the Turnstile check passes.
+
+Only `data-state` and its four values are a promise. The status line's words,
+the field labels and the button names are interface copy: they change when
+the piece is translated (shyden-labs/shydesk#309), so a test that matches
+them will break.
+
 ## What the customer sees
 
 On sending, the piece shows the private link to the request. A notice email
