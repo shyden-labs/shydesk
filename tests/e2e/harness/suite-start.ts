@@ -22,6 +22,7 @@ import {
   shydeskOrigin,
   wranglerDevArgs,
 } from './local-shydesk.ts';
+import { stopGroup } from './process-group.ts';
 
 const PAGES = 'tests/e2e/pages';
 const DEMO_PAGES: Record<string, string> = {
@@ -32,6 +33,8 @@ const DEMO_PAGES: Record<string, string> = {
 };
 /** How long the local ShyDesk may take to answer /health before the run fails naming its log. */
 const SHYDESK_START_MS = 90_000;
+/** How long the local ShyDesk may keep answering after SIGTERM before the run fails naming it (shyden-labs/shydesk#335). */
+const SHYDESK_STOP_MS = 10_000;
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript' };
 
 export interface SuiteOptions {
@@ -82,6 +85,8 @@ async function startShydesk({ runsDir, base, suiteOrigins }: SuiteOptions): Prom
   writeFileSync(log, '');
   const server = spawn(process.execPath, [NPX_CLI, ...wranglerDevArgs(state, await accessStandIn())], {
     stdio: ['ignore', 'pipe', 'pipe'],
+    // Its own process group, so stopping it stops the wrangler and workerd it starts (shyden-labs/shydesk#335).
+    detached: true,
   });
   const append = (chunk: Buffer) => {
     writeFileSync(log, chunk, { flag: 'a' });
@@ -101,7 +106,7 @@ async function startShydesk({ runsDir, base, suiteOrigins }: SuiteOptions): Prom
     return answers();
   };
   if (await answers()) return server;
-  server.kill();
+  await stopShydesk(server, shydesk);
   throw new Error(
     `the local ShyDesk did not answer ${shydesk}/health within ${String(SHYDESK_START_MS / 1000)} s:\n${readFileSync(log, 'utf8').slice(-2000)}`,
   );
@@ -149,20 +154,35 @@ function servePages(port: number): Promise<Server> {
   });
 }
 
+/** Stops the local ShyDesk and everything it started, waiting until `origin` no longer answers. */
+function stopShydesk(server: ChildProcess, origin: string): Promise<void> {
+  return stopGroup(server, {
+    what: `the local ShyDesk at ${origin}`,
+    stillAnswers: () =>
+      fetch(`${origin}/health`).then(
+        () => true,
+        () => false,
+      ),
+    ceilingMs: SHYDESK_STOP_MS,
+  });
+}
+
 /** Starts everything the suite needs, keeping its files in `runsDir`. */
 export async function startSuite(options: SuiteOptions): Promise<SuiteHandle> {
   const shydesk = await startShydesk(options);
-  const pages = await servePages(options.port).catch((error: unknown) => {
-    shydesk.kill();
+  const origin = shydeskOrigin(options.base);
+  const pages = await servePages(options.port).catch(async (error: unknown) => {
+    await stopShydesk(shydesk, origin);
     throw error;
   });
   return {
-    stop: () =>
-      new Promise((resolve) => {
-        shydesk.kill();
+    stop: async () => {
+      await stopShydesk(shydesk, origin);
+      await new Promise<void>((resolve) => {
         pages.close(() => {
           resolve();
         });
-      }),
+      });
+    },
   };
 }
