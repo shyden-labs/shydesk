@@ -168,8 +168,21 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/e2e-linux"
           ./node_modules/.bin/playwright test --config playwright.config.ts --project chromium --project chrome --project firefox --project msedge --list --reporter=json > "$RUNNER_TEMP/e2e-linux/playwright-list.json"
-      - name: End-to-end suite on the Linux browsers
-        run: npm run test:e2e:pw -- --project chromium --project chrome --project firefox --project msedge
+      # PROBE for shyden-labs/shydesk#335 AC1 (draft, never merged): two suite starts in a row on one runner, with what
+      # still runs and listens read after the first stop.
+      - name: Probe two suite starts in a row
+        run: |
+          snapshot() {
+            echo "== $1: processes"
+            ps -eo pid,ppid,pgid,etime,args | grep -E 'wrangler|workerd|npx|playwright' | grep -v grep || echo "(none)"
+            echo "== $1: listening TCP"
+            sudo ss -ltnp || true
+          }
+          snapshot before-run-1
+          if ./node_modules/.bin/playwright test --config playwright.config.ts --project=firefox --reporter=line; then echo "probe-run 1: pass"; else echo "probe-run 1: FAIL"; fi
+          snapshot after-run-1
+          if ./node_modules/.bin/playwright test --config playwright.config.ts --project=firefox --reporter=line; then echo "probe-run 2: pass"; else echo "probe-run 2: FAIL"; fi
+          snapshot after-run-2
       # Kept after a red suite too, so e2e-playwright still names what differs.
       - name: Keep the report and assertions beside the list
         if: always()
