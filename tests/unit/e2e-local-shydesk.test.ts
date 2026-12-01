@@ -12,6 +12,7 @@ import {
   seededAppealToken,
 } from '../../tests/e2e/harness/local-shydesk.ts';
 import { desktopProjects } from '@shyden-labs/playwright-devices/desktop';
+import { PHONE_PROJECTS } from '@shyden-labs/playwright-devices/phones';
 import { TARGETS } from '../../tests/e2e/harness/targets.ts';
 
 // The e2e suite runs this branch's ShyDesk locally (shyden-labs/shydesk#19):
@@ -67,6 +68,15 @@ describe('seedSql', () => {
         new RegExp(`INSERT INTO punishments[^;]*'seeded-ban-${browser}', 'demo', 'seeded-report'[^;]*'${await hashKey(token)}'`),
       );
     }
+  });
+
+  // shyden-labs/shydesk#176: the shared layer's phone projects too; android-cdp found the appeal view empty without one.
+  it.each(PHONE_PROJECTS)('seeds one unappealed punishment for the phone project %s, found by its appeal token alone', async (phone) => {
+    const token = seededAppealToken(phone);
+    expect(sql.match(new RegExp(`'seeded-ban-${phone}'`, 'g'))).toHaveLength(1);
+    expect(sql).toMatch(
+      new RegExp(`INSERT INTO punishments[^;]*'seeded-ban-${phone}', 'demo', 'seeded-report'[^;]*'${await hashKey(token)}'`),
+    );
   });
 
   it('allows the demo product only on the suite origin, with its ticket page there', () => {
