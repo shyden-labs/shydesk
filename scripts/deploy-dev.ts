@@ -24,6 +24,8 @@ const NEVER_DEPLOYED_FILES = [
   'LICENSE',
   'NOTICE',
   'audit-exceptions.json',
+  // CI's after-deploy check reads it (shyden-labs/shydesk#340).
+  'smoke-checks.json',
   'tsconfig.json',
   'eslint.config.js',
   'vitest.unit.config.ts',

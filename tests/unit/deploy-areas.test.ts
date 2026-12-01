@@ -40,6 +40,11 @@ describe('undeployedPaths', () => {
   });
 
   // CI's Node pin is read by workflows only; any other file under docker/ is still named (shyden-labs/shydesk#112).
+  // CI's after-deploy check reads it; nothing deploys it (shyden-labs/shydesk#340).
+  it('passes the after-deploy checks file', () => {
+    expect(undeployedPaths(['smoke-checks.json'])).toEqual([]);
+  });
+
   it("passes CI's Node pin, and names any other file under docker/", () => {
     expect(undeployedPaths(['docker/node/Dockerfile', 'docker/app/Dockerfile'])).toEqual(['docker/app/Dockerfile']);
   });
