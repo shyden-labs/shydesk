@@ -20,7 +20,7 @@
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261129.1",
     "@eslint/js": "10.0.1",
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.65.2",
     "@shyden-labs/playwright-devices": ">=0.3.1",
     "@types/mocha": "10.0.10",
     "@types/node": "26.6.6",
@@ -33,7 +33,7 @@
     "ajv": "8.20.0",
     "eslint": "10.15.0",
     "happy-dom": "21.0.4",
-    "playwright": "1.65.1",
+    "playwright": "1.65.2",
     "prettier": "3.10.1",
     "swagger-ui-dist": "5.35.1",
     "typescript": "6.0.3",
