@@ -108,6 +108,7 @@ describe('no workflow approves an install script past allowScripts', () => {
       'workflows/ci.yml',
       'workflows/deploy-dev.yml',
       'workflows/deploy-prod.yml',
+      'workflows/smoke.yml',
       'workflows/sonarcloud.yml',
     ]);
   });
