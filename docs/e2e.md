@@ -54,6 +54,30 @@ suites passed.
 
 ## Phones
 
+### Through shyden-labs/playwright-devices (shyden-labs/shydesk#176, moving here)
+
+The Playwright suite runs on the real phones through the shared layer's
+`/phones` entry point (its README, "Real phones", has the one-time Mac and phone
+set-up). `E2E_PHONES=1` adds its phone projects (`iphone`, `android-cdp`,
+`android-playwright`) and serves the suite on this Mac's LAN address; without
+it the run is the desktop browsers alone, as in CI. One phone per run, under
+the layer's `start`, which removes what the run put on the phone:
+
+```sh
+E2E_PHONES=1 npx playwright-devices start iphone <udid> -- \
+  npx playwright test --config playwright.config.ts --project iphone
+E2E_PHONES=1 npx playwright-devices start android <serial> -- \
+  npx playwright test --config playwright.config.ts --project android-cdp
+```
+
+Not yet on the phones: the contact journey's choice of file per pick, finger
+drags, pinch zoom, taps at a point and arrow keys wait on
+shyden-labs/playwright-devices#115, shyden-labs/playwright-devices#116,
+shyden-labs/playwright-devices#117, shyden-labs/playwright-devices#118 and
+shyden-labs/playwright-devices#119. Until then the WebdriverIO run below stays.
+
+### WebdriverIO and Appium (until the move ends)
+
 One-time set-up:
 
 - Appium 3 with the `xcuitest` and `uiautomator2` drivers, started with
