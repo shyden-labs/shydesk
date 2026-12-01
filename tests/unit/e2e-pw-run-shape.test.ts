@@ -1,5 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { phonesRun, suiteBase } from '../e2e-pw/harness/run-shape.ts';
+import { phonesRun, suiteBase, withPhoneTimeouts } from '../e2e-pw/harness/run-shape.ts';
+
+// Real taps and keys on a phone are slow: the appeal journey ran past Playwright's 30 s test limit on
+// both phones while typing and waiting (shyden-labs/shydesk#176, run 3). playwright-devices' own phone
+// journey allows 5 minutes a test and 30 s an expect.
+describe('withPhoneTimeouts', () => {
+  it('gives each phone project 5 minutes a test and 30 s an expect, keeping what it had', () => {
+    expect(withPhoneTimeouts([{ name: 'iphone', use: { browserName: 'webkit' } }, { name: 'android-cdp' }])).toEqual([
+      { name: 'iphone', use: { browserName: 'webkit' }, timeout: 300_000, expect: { timeout: 30_000 } },
+      { name: 'android-cdp', timeout: 300_000, expect: { timeout: 30_000 } },
+    ]);
+  });
+
+  it('keeps any other expect setting a project had', () => {
+    expect(withPhoneTimeouts([{ name: 'iphone', expect: { toHaveScreenshot: { maxDiffPixels: 1 } } }])).toEqual([
+      { name: 'iphone', timeout: 300_000, expect: { toHaveScreenshot: { maxDiffPixels: 1 }, timeout: 30_000 } },
+    ]);
+  });
+});
 
 // A phone run (shyden-labs/shydesk#176) adds the shared layer's phone projects and serves the
 // suite on the Mac's LAN address, which the phones reach over the Wi-Fi; any other run is the

@@ -13,7 +13,7 @@ import { defineConfig } from '@playwright/test';
 import { desktopProjects } from '@shyden-labs/playwright-devices/desktop';
 import { phoneProjects } from '@shyden-labs/playwright-devices/phones';
 import { SUITE_BASE } from './tests/e2e-pw/global-setup.ts';
-import { phonesRun } from './tests/e2e-pw/harness/run-shape.ts';
+import { phonesRun, withPhoneTimeouts } from './tests/e2e-pw/harness/run-shape.ts';
 
 export default defineConfig({
   testDir: 'tests/e2e-pw',
@@ -30,5 +30,5 @@ export default defineConfig({
     ['json', { outputFile: '.e2e-runs/playwright-report.json' }],
     ['@shyden-labs/playwright-devices/assertion-counter', { outputFile: '.e2e-runs/assertions.json', unnamedTarget: 'desktop' }],
   ],
-  projects: phonesRun(process.env) ? [...desktopProjects(), ...phoneProjects()] : desktopProjects(),
+  projects: phonesRun(process.env) ? [...desktopProjects(), ...withPhoneTimeouts(phoneProjects())] : desktopProjects(),
 });
