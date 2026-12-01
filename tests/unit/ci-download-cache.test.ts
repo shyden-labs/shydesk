@@ -22,7 +22,7 @@ import { withoutPinnedShas, withoutYamlComments } from './source-text.ts';
  */
 
 const WORKFLOWS = '.github/workflows';
-const FILES = ['check-release-cut.yml', 'ci.yml', 'deploy-dev.yml', 'deploy-prod.yml', 'sonarcloud.yml'];
+const FILES = ['check-release-cut.yml', 'ci.yml', 'deploy-dev.yml', 'deploy-prod.yml', 'smoke.yml', 'sonarcloud.yml'];
 
 const textOf = (file: string) => withoutYamlComments(withoutPinnedShas(readFileSync(`${WORKFLOWS}/${file}`, 'utf8')));
 
@@ -65,12 +65,17 @@ const TRUSTED_JOBS = [
   ['ci.yml', 'integration'],
   ['ci.yml', 'sonarcloud'],
   ['deploy-dev.yml', 'deploy-dev'],
+  // Only calls smoke.yml, whose job holds the DEV pass token (shyden-labs/shydesk#340).
+  ['deploy-dev.yml', 'smoke-dev'],
   ['deploy-prod.yml', 'deploy-prod'],
+  ['smoke.yml', 'smoke'],
   ['sonarcloud.yml', 'sonarcloud'],
 ] as const;
 
-/** The trusted jobs that set Node up themselves (ci.yml's sonarcloud only calls sonarcloud.yml). */
-const TRUSTED_SETUPS = TRUSTED_JOBS.filter(([file, id]) => !(file === 'ci.yml' && id === 'sonarcloud'));
+/** The trusted jobs that set Node up themselves (ci.yml's sonarcloud and deploy-dev.yml's smoke-dev only call another workflow). */
+const TRUSTED_SETUPS = TRUSTED_JOBS.filter(
+  ([file, id]) => !(file === 'ci.yml' && id === 'sonarcloud') && !(file === 'deploy-dev.yml' && id === 'smoke-dev'),
+);
 
 const NODE_CACHE = [
   '      - uses: actions/cache@<sha>',

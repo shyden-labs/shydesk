@@ -19,6 +19,7 @@ const read = (file: string) => withoutYamlComments(readFileSync(`${WORKFLOWS}/${
 /** The top-level `permissions:` block of a workflow, each grant as `name: level`, or null when there is none. */
 function topLevelPermissions(text: string): string[] | null {
   const lines = text.split('\n');
+  if (lines.some((line) => /^permissions:\s*\{\}\s*$/.test(line))) return [];
   const start = lines.findIndex((line) => /^permissions:\s*$/.test(line));
   if (start < 0) return null;
   const grants: string[] = [];
@@ -51,6 +52,11 @@ describe('topLevelPermissions', () => {
       'contents: read',
       'statuses: write',
     ]);
+  });
+
+  // The shared smoke.yml grants nothing at the top and each job its own (shyden-labs/shydesk#340).
+  it('reads `permissions: {}` as a block that grants nothing', () => {
+    expect(topLevelPermissions('on: push\npermissions: {}\njobs:\n')).toEqual([]);
   });
 
   it('is null for a workflow that names none', () => {
