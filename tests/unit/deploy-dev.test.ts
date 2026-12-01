@@ -54,21 +54,23 @@ describe('deploy-dev', () => {
   // 2026-10-28), so the rehearsal is proved before a project copies it. One
   // job only: the pull request rehearsal is this same job (shyden-labs/repo-template#35 AC3), so the
   // condition covers it and its steps cannot drift from the deploy.
-  it('has one job, deploy-dev, skipped in the template itself except to rehearse a pull request', () => {
+  // Then the after-deploy smoke, pinned in tests/unit/smoke-workflow.test.ts (shyden-labs/shydesk#340).
+  it('has the deploy-dev job, skipped in the template itself except to rehearse a pull request, then smoke-dev', () => {
     const jobs = topLevel(workflow(), 'jobs').split('\n');
-    expect(jobs.filter((line) => /^ {2}\S/.test(line))).toEqual(['  deploy-dev:']);
+    expect(jobs.filter((line) => /^ {2}\S/.test(line))).toEqual(['  deploy-dev:', '  smoke-dev:']);
     expect(jobs.filter((line) => /^ {4}if:/.test(line))).toEqual([
       '    if: ${{ github.repository != shyden-labs/repo-template || github.event_name == pull_request }}',
     ]);
   });
 
   // No other job key may skip it or pass it on failure (`continue-on-error`).
-  it('gives the job no key but its condition, runner, environment and steps', () => {
-    const keys = topLevel(workflow(), 'jobs')
+  // outputs hands the smoke the dev Worker's address (shyden-labs/shydesk#340).
+  it('gives the deploy job no key but its condition, runner, environment, outputs and steps', () => {
+    const keys = (topLevel(workflow(), 'jobs').split(/^ {2}smoke-dev:$/m)[0] ?? '')
       .split('\n')
       .filter((line) => /^ {4}\S/.test(line))
       .map((line) => line.trim().split(':')[0]);
-    expect(keys).toEqual(['if', 'runs-on', 'environment', 'steps']);
+    expect(keys).toEqual(['if', 'runs-on', 'environment', 'outputs', 'steps']);
   });
 
   // The verdict step fails naming any path no deploy area covers, and
@@ -95,7 +97,9 @@ describe('deploy-dev', () => {
   it('builds the Worker on a pull request and migrates and deploys it from develop, refusing a missing secret', () => {
     const jobs = topLevel(workflow(), 'jobs').split('\n');
     const step = jobs.indexOf('      - name: Deploy the Worker to dev');
-    expect(jobs.slice(step).filter((line) => line.trim() !== '')).toEqual([
+    const address = jobs.indexOf('      - name: Name the dev Worker address for the after-deploy check');
+    expect(address).toBeGreaterThan(step);
+    expect(jobs.slice(step, address).filter((line) => line.trim() !== '')).toEqual([
       '      - name: Deploy the Worker to dev',
       '        if: ${{ steps.areas.outputs.worker == true }}',
       '        env:',

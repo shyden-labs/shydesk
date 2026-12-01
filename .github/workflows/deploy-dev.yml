@@ -47,6 +47,8 @@ jobs:
     # (shyden-labs/shydesk#136), never as a repository secret. A pull request rehearses in
     # `dev-rehearsal`, which GitHub creates on first use and which holds nothing.
     environment: ${{ github.event_name == 'pull_request' && 'dev-rehearsal' || 'dev' }}
+    outputs:
+      address: ${{ steps.address.outputs.address }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -128,3 +130,22 @@ jobs:
           printf '%s' '1x0000000000000000000000000000000AA' | ./node_modules/.bin/wrangler secret put TURNSTILE_SECRET --env dev
           ./node_modules/.bin/wrangler d1 execute shydesk --env dev --remote --file demo-host/seed.sql
           ./node_modules/.bin/wrangler deploy --config demo-host/wrangler.jsonc
+      # The dev Worker stays up between deploys, so its address is named on every run and the
+      # after-deploy check below proves it healthy whether or not this run changed it
+      # (shyden-labs/shydesk#340).
+      - name: Name the dev Worker address for the after-deploy check
+        id: address
+        run: echo address=https://shydesk.shydesk-non-prod.workers.dev >> "$GITHUB_OUTPUT"
+  smoke-dev:
+    needs: deploy-dev
+    permissions:
+      contents: read
+    uses: ./.github/workflows/smoke.yml
+    with:
+      environment: ${{ github.event_name == 'pull_request' && 'dev-rehearsal' || 'dev' }}
+      address: ${{ needs.deploy-dev.outputs.address }}
+      rehearsal: ${{ github.event_name == 'pull_request' }}
+    # By name, never inherit: the smoke gets these two and nothing else (shyden-labs/repo-template#252).
+    secrets:
+      DEV_PASS_CLIENT_ID: ${{ secrets.DEV_PASS_CLIENT_ID }}
+      DEV_PASS_CLIENT_SECRET: ${{ secrets.DEV_PASS_CLIENT_SECRET }}
