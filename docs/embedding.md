@@ -28,7 +28,7 @@ In **Admin > Products**, add the product with:
 ## 2. Add the piece to the support page
 
 ```html
-<script src="https://shydesk.dpdns.org/embed.js" defer></script>
+<script src="https://support.shyden.co.uk/embed.js" defer></script>
 
 <shydesk-support product="shytalk" view="contact" lang="en"></shydesk-support>
 ```
