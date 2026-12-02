@@ -54,6 +54,41 @@ suites passed.
 
 ## Phones
 
+### Through shyden-labs/playwright-devices (shyden-labs/shydesk#176, moving here)
+
+The Playwright suite runs on the real phones through the shared layer's
+`/phones` entry point (its README, "Real phones", has the one-time Mac and phone
+set-up). `E2E_PHONES=1` adds its phone projects (`iphone`, `android-cdp`,
+`android-playwright`) and serves the suite on this Mac's LAN address; without
+it the run is the desktop browsers alone, as in CI. One phone per run, under
+the layer's `start`, which removes what the run put on the phone:
+
+```sh
+E2E_PHONES=1 npx playwright-devices start iphone <udid> -- \
+  npx playwright test --config playwright.config.ts --project iphone
+E2E_PHONES=1 npx playwright-devices start android <serial> -- \
+  npx playwright test --config playwright.config.ts --project android-cdp
+```
+
+To run one spec, put its path before `--project`: `--project` takes every word
+after it as a project name, so `--project iphone tests/e2e-pw/appeal.spec.ts`
+fails with that path named as an unknown project.
+
+The iPhone needs the layer's WebDriverAgent set up once on this Mac
+(`npx playwright-devices setup iphone …`, its README "Setting up the Mac once");
+without it `start iphone` stops, naming that step. On Shyden's Mac the working
+build is in `~/Library/Caches/playwright-devices/wda-54`, so the iPhone run
+starts with `PLAYWRIGHT_DEVICES_WDA_DIR=~/Library/Caches/playwright-devices/wda-54`
+before `npx playwright-devices start iphone`.
+
+Not yet on the phones: the contact journey's choice of file per pick, finger
+drags, pinch zoom, taps at a point and arrow keys wait on
+shyden-labs/playwright-devices#115, shyden-labs/playwright-devices#116,
+shyden-labs/playwright-devices#117, shyden-labs/playwright-devices#118 and
+shyden-labs/playwright-devices#119. Until then the WebdriverIO run below stays.
+
+### WebdriverIO and Appium (until the move ends)
+
 One-time set-up:
 
 - Appium 3 with the `xcuitest` and `uiautomator2` drivers, started with

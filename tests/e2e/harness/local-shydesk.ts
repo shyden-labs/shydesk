@@ -8,6 +8,7 @@
  */
 import { createHash } from 'node:crypto';
 import { desktopProjects } from '@shyden-labs/playwright-devices/desktop';
+import { PHONE_PROJECTS } from '@shyden-labs/playwright-devices/phones';
 import { TARGETS } from './targets.ts';
 
 /** The ShyDesk the demo page loads the piece from when deployed. */
@@ -43,8 +44,8 @@ const sha256 = (text: string): string => createHash('sha256').update(text).diges
 
 export const seededAppealToken = (target: string): string => `e2e-appeal-${target}`;
 
-/** Every target that appeals: the WebdriverIO targets and the Playwright browsers (shyden-labs/shydesk#176), once each. */
-const APPEALING = [...new Set<string>([...TARGETS, ...desktopProjects().map((project) => project.name ?? '')])];
+/** Every target that appeals: the WebdriverIO targets, the Playwright browsers and the phone projects (shyden-labs/shydesk#176), once each. */
+const APPEALING = [...new Set<string>([...TARGETS, ...desktopProjects().map((project) => project.name ?? ''), ...PHONE_PROJECTS])];
 
 /** The seed for the local D1, after the migrations; the demo product is also allowed on `otherOrigins`. */
 export function seedSql(suiteOrigin: string, otherOrigins: readonly string[] = []): string {

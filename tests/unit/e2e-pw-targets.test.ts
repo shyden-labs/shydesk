@@ -25,6 +25,18 @@ describe('targetForProject', () => {
     expect(targetForProject('webkit')).toBe('safari');
   });
 
+  it('maps the iPhone project to ios', () => {
+    expect(targetForProject('iphone')).toBe('ios');
+  });
+
+  it('maps the Android CDP route to android', () => {
+    expect(targetForProject('android-cdp')).toBe('android');
+  });
+
+  it('maps the Android Playwright route to android', () => {
+    expect(targetForProject('android-playwright')).toBe('android');
+  });
+
   it('refuses a project name it does not know, naming it', () => {
     expect(() => targetForProject('opera')).toThrow('no target for the Playwright project "opera"');
   });
