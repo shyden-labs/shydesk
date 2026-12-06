@@ -17,7 +17,7 @@ info:
     name: Apache-2.0
     identifier: Apache-2.0
 servers:
-  - url: https://shydesk.dpdns.org
+  - url: https://support.shyden.co.uk
     description: Live
 security:
   - productKey: []
