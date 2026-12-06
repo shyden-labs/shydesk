@@ -53,7 +53,14 @@ const BRANCHES: Branch[] = ['develop', 'main'];
  * red commit fixed later on a ticket's branch never lands alone; `main` by
  * merge commit alone, so a release cut keeps develop's history whole.
  */
-export const MERGE_METHOD: Record<Branch, string> = { develop: 'squash', main: 'merge' };
+export const MERGE_METHOD: Record<Branch, readonly string[]> = { develop: ['merge', 'squash'], main: ['merge'] };
+
+/**
+ * GitHub Actions' app id (measured on shyden-labs/repo-template#281's head: every required check came from it). A check
+ * pinned to it counts only when Actions posts it, never when another app with checks or statuses write names a
+ * status the same (shyden-labs/shydesk#364, copying shyden-labs/repo-template#282).
+ */
+const GITHUB_ACTIONS = 15368;
 
 /** The commit status `.github/workflows/check-release-cut.yml` posts on each pull request into main's head. */
 export const RELEASE_CUT = 'release-cut';
@@ -83,14 +90,14 @@ export function desiredRuleset(branch: Branch, checks: string[]): RulesetBody {
           require_code_owner_review: false,
           require_last_push_approval: false,
           required_review_thread_resolution: false,
-          allowed_merge_methods: [MERGE_METHOD[branch]],
+          allowed_merge_methods: [...MERGE_METHOD[branch]],
         },
       },
       {
         type: 'required_status_checks',
         parameters: {
           strict_required_status_checks_policy: branch === 'develop',
-          required_status_checks: contexts.map((context) => ({ context })),
+          required_status_checks: contexts.map((context) => ({ context, integration_id: GITHUB_ACTIONS })),
           // A new main's first commit is never a pull request, so it has no checks, and
           // GitHub answers 422 when main is created unless they wait until after
           // (shyden-labs/repo-template#171). develop stays enforced from its creation.
@@ -145,7 +152,7 @@ export function planRulesets(existing: ExistingRuleset[], checks: string[]): Rul
 
 interface ChecksParameters {
   strict_required_status_checks_policy?: boolean;
-  required_status_checks?: { context: string }[];
+  required_status_checks?: { context: string; integration_id?: number }[];
   do_not_enforce_on_create?: boolean;
 }
 
@@ -153,12 +160,28 @@ interface ChecksParameters {
 function pullRequestProblems(branch: Branch, rules: Rule[]): string[] {
   const pullRequests = rules.filter((r) => r.type === 'pull_request');
   if (pullRequests.length === 0) return [`${branch}: no rule requires a pull request`];
+  const expected = MERGE_METHOD[branch];
   return pullRequests.flatMap((r) => {
     const methods = (r.parameters as { allowed_merge_methods?: string[] } | undefined)?.allowed_merge_methods;
-    if (methods?.length === 1 && methods[0] === MERGE_METHOD[branch]) return [];
+    // GitHub may list the methods in any order, so they are compared sorted.
+    if (methods !== undefined && sorted(methods) === sorted(expected)) return [];
     const named = methods === undefined ? 'an unstated method' : methods.join(', ');
-    return [`${branch}: pull requests may merge by ${named}, not ${MERGE_METHOD[branch]} alone`];
+    return [`${branch}: pull requests may merge by ${named}, not exactly ${expected.join(', ')}`];
   });
+}
+
+/** The methods in a fixed order, joined, so two lists compare by content alone. */
+const sorted = (methods: readonly string[]): string => [...methods].sort((a, b) => a.localeCompare(b)).join(', ');
+
+/** Each required check another app than GitHub Actions could satisfy. */
+function unpinnedChecks(branch: Branch, checks: ChecksParameters[]): string[] {
+  return checks
+    .flatMap((c) => c.required_status_checks ?? [])
+    .filter((check) => check.integration_id !== GITHUB_ACTIONS)
+    .map(
+      (check) =>
+        `${branch}: ${check.context} counts when ${check.integration_id === undefined ? 'any app' : `app ${check.integration_id}`} posts it, not GitHub Actions (${GITHUB_ACTIONS}) alone`,
+    );
 }
 
 /** How develop's required-checks rules fall short: strict, never needing the release cut, enforced on creation. */
@@ -196,7 +219,9 @@ function checksProblems(branch: Branch, rules: Rule[]): string[] {
   const checks = rules.filter((r) => r.type === 'required_status_checks').map((r) => (r.parameters ?? {}) as ChecksParameters);
   if (checks.length === 0) return [`${branch}: no rule requires status checks`];
   const requiresReleaseCut = checks.some((c) => c.required_status_checks?.some((s) => s.context === RELEASE_CUT) === true);
-  return branch === 'develop' ? developChecksProblems(checks, requiresReleaseCut) : mainChecksProblems(checks, requiresReleaseCut);
+  const branchProblems =
+    branch === 'develop' ? developChecksProblems(checks, requiresReleaseCut) : mainChecksProblems(checks, requiresReleaseCut);
+  return [...branchProblems, ...unpinnedChecks(branch, checks)];
 }
 
 /** Every way a branch's rules (as `rules/branches/<branch>` reports them) fall short; empty when none. */

@@ -51,8 +51,13 @@ describe('desiredRuleset', () => {
     expect(checksRule(desiredRuleset('develop', CHECKS))?.strict_required_status_checks_policy).toBe(true);
   });
 
-  it('requires exactly the named checks on develop, in order', () => {
-    expect(checksRule(desiredRuleset('develop', CHECKS))?.required_status_checks).toEqual([{ context: 'unit' }, { context: 'PR Gate' }]);
+  // shyden-labs/shydesk#364, copying shyden-labs/repo-template#282: a check pinned to GitHub Actions (app 15368) counts
+  // only when Actions posts it, never when another app with checks or statuses write names a status the same.
+  it('requires exactly the named checks on develop, in order, each from GitHub Actions alone', () => {
+    expect(checksRule(desiredRuleset('develop', CHECKS))?.required_status_checks).toEqual([
+      { context: 'unit', integration_id: 15368 },
+      { context: 'PR Gate', integration_id: 15368 },
+    ]);
   });
 
   // Each release merge lands on main and never on squash-only develop, so a
@@ -61,11 +66,11 @@ describe('desiredRuleset', () => {
     expect(checksRule(desiredRuleset('main', CHECKS))?.strict_required_status_checks_policy).toBe(false);
   });
 
-  it('requires the named checks on main, in order, then release-cut', () => {
+  it('requires the named checks on main, in order, then release-cut, each from GitHub Actions alone', () => {
     expect(checksRule(desiredRuleset('main', CHECKS))?.required_status_checks).toEqual([
-      { context: 'unit' },
-      { context: 'PR Gate' },
-      { context: 'release-cut' },
+      { context: 'unit', integration_id: 15368 },
+      { context: 'PR Gate', integration_id: 15368 },
+      { context: 'release-cut', integration_id: 15368 },
     ]);
   });
 
@@ -87,13 +92,15 @@ describe('desiredRuleset', () => {
   });
 
   // shyden-labs/repo-template#115: a red commit fixed later on a ticket's branch never lands alone on
-  // develop, and a release cut keeps develop's history whole on main.
+  // develop, and a release cut keeps develop's history whole on main. develop also takes the one merge
+  // commit that brings main in (shyden-labs/shydesk#364, copying shyden-labs/repo-template#236; Shyden 2026-12-06).
   it.each([
-    ['develop' as const, ['squash']],
+    ['develop' as const, ['merge', 'squash']],
     ['main' as const, ['merge']],
   ])('lets %s take pull requests by %j alone', (branch, methods) => {
     const pr = desiredRuleset(branch, CHECKS).rules.find((r) => r.type === 'pull_request')?.parameters;
     expect(pr).toMatchObject({ allowed_merge_methods: methods });
+    expect((pr as { allowed_merge_methods: string[] }).allowed_merge_methods).toEqual(methods);
   });
 
   it('also forbids deletion and force pushes and requires pull requests and signed commits', () => {
@@ -204,16 +211,21 @@ const pullRequests = (...methods: string[]): Rule => ({ type: 'pull_request', pa
 describe('auditBranchRules', () => {
   const good: [Rule, Rule, Rule] = [
     { type: 'deletion' },
-    pullRequests('squash'),
+    pullRequests('merge', 'squash'),
     { type: 'required_status_checks', parameters: { strict_required_status_checks_policy: true } },
   ];
   const mainPullRequests = pullRequests('merge');
 
   it.each([
-    ['develop' as const, ['merge', 'squash', 'rebase'], 'develop: pull requests may merge by merge, squash, rebase, not squash alone'],
-    ['develop' as const, ['merge'], 'develop: pull requests may merge by merge, not squash alone'],
-    ['main' as const, ['squash'], 'main: pull requests may merge by squash, not merge alone'],
-    ['main' as const, ['merge', 'rebase'], 'main: pull requests may merge by merge, rebase, not merge alone'],
+    [
+      'develop' as const,
+      ['merge', 'squash', 'rebase'],
+      'develop: pull requests may merge by merge, squash, rebase, not exactly merge, squash',
+    ],
+    ['develop' as const, ['merge'], 'develop: pull requests may merge by merge, not exactly merge, squash'],
+    ['develop' as const, ['squash'], 'develop: pull requests may merge by squash, not exactly merge, squash'],
+    ['main' as const, ['squash'], 'main: pull requests may merge by squash, not exactly merge'],
+    ['main' as const, ['merge', 'rebase'], 'main: pull requests may merge by merge, rebase, not exactly merge'],
   ])('names a %s whose pull requests may merge by %j', (branch, methods, problem) => {
     const checks = branch === 'develop' ? good[2] : mainChecks(false, ['release-cut']);
     expect(auditBranchRules(branch, [good[0], pullRequests(...methods), checks])).toEqual([problem]);
@@ -221,7 +233,30 @@ describe('auditBranchRules', () => {
 
   it('names a pull request rule that leaves its merge methods out, since it proves nothing', () => {
     expect(auditBranchRules('develop', [good[0], { type: 'pull_request' }, good[2]])).toEqual([
-      'develop: pull requests may merge by an unstated method, not squash alone',
+      'develop: pull requests may merge by an unstated method, not exactly merge, squash',
+    ]);
+  });
+
+  // GitHub may list the methods in any order (shyden-labs/repo-template#236).
+  it('passes a develop whose pull requests list squash before merge', () => {
+    expect(auditBranchRules('develop', [good[0], pullRequests('squash', 'merge'), good[2]])).toEqual([]);
+  });
+
+  // shyden-labs/shydesk#364, copying shyden-labs/repo-template#282: a check another app can post is no check.
+  it.each([
+    [undefined, 'any app'],
+    [99999, 'app 99999'],
+  ])('names a required check posted by %s rather than GitHub Actions alone', (app, who) => {
+    const unpinned: Rule = {
+      type: 'required_status_checks',
+      parameters: {
+        strict_required_status_checks_policy: true,
+        do_not_enforce_on_create: false,
+        required_status_checks: [{ context: 'build-and-test', ...(app === undefined ? {} : { integration_id: app }) }],
+      },
+    };
+    expect(auditBranchRules('develop', [good[0], good[1], unpinned])).toEqual([
+      `develop: build-and-test counts when ${who} posts it, not GitHub Actions (15368) alone`,
     ]);
   });
 
@@ -253,7 +288,7 @@ describe('auditBranchRules', () => {
     type: 'required_status_checks',
     parameters: {
       strict_required_status_checks_policy: strict,
-      required_status_checks: contexts.map((context) => ({ context })),
+      required_status_checks: contexts.map((context) => ({ context, integration_id: 15368 })),
       ...(unenforcedOnCreate === 'omitted' ? {} : { do_not_enforce_on_create: unenforcedOnCreate }),
     },
   });
@@ -385,7 +420,7 @@ describe('main', () => {
   const CHECKS = ['build-and-test', 'coverage'];
   const strict = [
     { type: 'deletion' },
-    pullRequests('squash'),
+    pullRequests('merge', 'squash'),
     { type: 'required_status_checks', parameters: { strict_required_status_checks_policy: true } },
   ];
   const mainRules = [
@@ -395,7 +430,7 @@ describe('main', () => {
       type: 'required_status_checks',
       parameters: {
         strict_required_status_checks_policy: false,
-        required_status_checks: [{ context: 'release-cut' }],
+        required_status_checks: [{ context: 'release-cut', integration_id: 15368 }],
         do_not_enforce_on_create: true,
       },
     },
