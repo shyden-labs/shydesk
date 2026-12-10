@@ -1,19 +1,22 @@
-# Production gets only the frozen `release/*` cut, merged into `main` with
-# Shyden's approval (shyden-labs/shydesk#14 AC3). Every push to `main` deploys
-# the live Worker from the `production` environment, which lets only `main`
-# deploy and requires ShydenMcM as reviewer, so no path reaches production
-# without him. The live credential lives only there, never as a repository
-# secret, and the dev environment's token cannot reach the live account.
+# Production is deployed only by hand, from a release version tag (Shyden
+# 2026-12-08, shyden-labs/shydesk#375): a merge to `main` never deploys it. To
+# deploy or roll back, run this workflow from Actions > deploy-prod > Run
+# workflow, choosing the tag (`vX.Y.Z`) under "Use workflow from"; a rollback is
+# the same run from an earlier tag. The job runs in the `production`
+# environment, which lets only version tags deploy and requires ShydenMcM as
+# reviewer, so no run reaches production without his approval
+# (shyden-labs/shydesk#14 AC3). The live credential lives only there, never as
+# a repository secret, and the dev environment's token cannot reach the live
+# account.
 #
 # Third-party actions are pinned to full SHAs with a `# vX.Y.Z` comment, as in
 # ci.yml.
 name: deploy-prod
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 # A production deploy stopped halfway leaves the live Worker undefined, so a
-# newer push waits for the running deploy instead of cancelling it.
+# newer run waits for the running deploy instead of cancelling it.
 concurrency:
   group: deploy-prod
   cancel-in-progress: false
@@ -23,10 +26,18 @@ permissions:
 
 jobs:
   deploy-prod:
-    if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-26.04
     environment: production
     steps:
+      # The checkout below takes the ref the run was started from, so this
+      # refusal is what makes it exactly a version tag's commit. It fails the
+      # run, never skips it, so a wrong start shows red.
+      - name: Refuse any ref but a version tag
+        run: |
+          if ! [[ $GITHUB_REF =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error title=Not a version tag::$GITHUB_REF is not a vX.Y.Z release tag; production deploys only from one."
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The exact Node, from the one file Dependabot bumps (shyden-labs/repo-template#143).
       - id: node

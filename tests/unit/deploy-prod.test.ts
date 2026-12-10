@@ -3,8 +3,10 @@ import { readFileSync } from 'node:fs';
 import { withoutYamlComments, withoutYamlQuotes, yamlBlock as topLevel } from './source-text.ts';
 
 /**
- * Production gets only what reaches `main`, and only through the `production`
- * environment, whose required reviewer is ShydenMcM (shyden-labs/shydesk#14 AC3).
+ * Production is deployed only by hand from a release version tag, or as a
+ * rollback to an earlier one, never by a merge to `main` (Shyden 2026-12-08,
+ * shyden-labs/shydesk#375), and only through the `production` environment, whose
+ * required reviewer is ShydenMcM (shyden-labs/shydesk#14 AC3).
  * Read from comment-stripped, quote-free text and compared exactly, so a widened
  * trigger or a second environment fails as surely as a missing one.
  */
@@ -14,8 +16,26 @@ const workflow = () => withoutYamlQuotes(withoutYamlComments(readFileSync(WORKFL
 const jobs = () => topLevel(workflow(), 'jobs').split('\n');
 
 describe('deploy-prod', () => {
-  it('runs only on a push to main: no pull request, no hand start, no other branch', () => {
-    expect(topLevel(workflow(), 'on')).toBe(['on:', '  push:', '    branches: [main]'].join('\n'));
+  it('starts only by hand: no push, no pull request, no workflow_run, no schedule', () => {
+    expect(topLevel(workflow(), 'on')).toBe(['on:', '  workflow_dispatch:'].join('\n'));
+  });
+
+  it('refuses, by name, any ref but a vX.Y.Z version tag before anything else runs', () => {
+    const lines = jobs();
+    const firstStep = lines.findIndex((line) => /^ {6}- /.test(line));
+    const guard = lines
+      .slice(
+        firstStep,
+        lines.findIndex((line, i) => i > firstStep && /^ {6}- /.test(line)),
+      )
+      .join('\n');
+    expect(guard).toContain('[[ $GITHUB_REF =~ ^refs/tags/v[0-9]+\\.[0-9]+\\.[0-9]+$ ]]');
+    expect(guard).toContain('::error title=Not a version tag::');
+    expect(guard).toContain('exit 1');
+  });
+
+  it('deploys exactly the tag it was started from: the checkout names no other ref', () => {
+    expect(workflow()).not.toMatch(/^\s+ref:/m);
   });
 
   it('never cancels a running production deploy', () => {
@@ -26,9 +46,10 @@ describe('deploy-prod', () => {
     expect(topLevel(workflow(), 'permissions')).toBe(['permissions:', '  contents: read'].join('\n'));
   });
 
-  it('has one job, deploy-prod, which runs only for main', () => {
+  it('has one job, deploy-prod, never skipped: a wrong ref fails the run rather than passing it by', () => {
     expect(jobs().filter((line) => /^ {2}\S/.test(line))).toEqual(['  deploy-prod:']);
-    expect(jobs()).toContain('    if: ${{ github.ref == refs/heads/main }}');
+    expect(jobs().filter((line) => /^ {4}if:/.test(line))).toEqual([]);
+    expect(workflow()).not.toContain('refs/heads/main');
   });
 
   it('deploys from the production environment and no other', () => {
