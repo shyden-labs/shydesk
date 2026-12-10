@@ -34,6 +34,15 @@ describe('deploy-prod', () => {
     expect(guard).toContain('exit 1');
   });
 
+  it('refuses, by name, a tag whose commit is not on main, before installing anything', () => {
+    const text = workflow();
+    const check = text.indexOf('git merge-base --is-ancestor $GITHUB_SHA origin/main');
+    expect(check).toBeGreaterThan(-1);
+    expect(text).toContain('git fetch --no-tags origin main');
+    expect(text).toContain('::error title=Tag not on main::');
+    expect(check).toBeLessThan(text.indexOf('node scripts/npm-ci.ts'));
+  });
+
   it('deploys exactly the tag it was started from: the checkout names no other ref', () => {
     expect(workflow()).not.toMatch(/^\s+ref:/m);
   });

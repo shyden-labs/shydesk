@@ -57,7 +57,7 @@ A merge to `main` never deploys production (Shyden, 2026-12-08; shyden-labs/shyd
 2. Under **Use workflow from**, choose **Tags** and the release tag, `vX.Y.Z`, then **Run workflow**.
 3. The run waits in the `production` environment until Shyden approves it. Only then does it check out that tag's commit, apply the D1 migrations and deploy the Worker.
 
-**Rolling back** is the same run started from an earlier tag, and it waits for the same approval. A run started from anything other than a `vX.Y.Z` tag fails at its first step, naming the ref. The `production` environment lets only version tags deploy, so a branch cannot get past it.
+**Rolling back** is the same run started from an earlier tag, and it waits for the same approval. A run started from anything other than a `vX.Y.Z` tag fails at its first step, naming the ref. A tag whose commit is not on `main` fails too, before anything is installed. The `production` environment lets only version tags deploy, so a branch cannot get past it.
 
 ## After each deploy
 
