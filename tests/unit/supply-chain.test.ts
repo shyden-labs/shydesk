@@ -344,7 +344,7 @@ const setupNodeSteps = (file: string, source: string): { where: string; wrong: s
   });
 };
 
-/** The exact Node the Dockerfile pins, or what is wrong with it: `FROM node:26.<minor>.<patch>` at or above 26.3.0, then `USER node` (shyden-labs/shydesk#291). */
+/** The exact Node the Dockerfile pins, or what is wrong with it: `FROM node:26.<minor>.<patch>` at or above 26.15.0 (the 2026-12-07 security release, shyden-labs/shydesk#382), then `USER node` (shyden-labs/shydesk#291). */
 const nodePin = (text: string): { version: string } | { wrong: string } => {
   const lines = text.split('\n');
   if (lines.at(-1) === '') lines.pop();
@@ -352,7 +352,7 @@ const nodePin = (text: string): { version: string } | { wrong: string } => {
   const [line, user] = lines as [string, string];
   const pin = /^FROM node:26\.(\d+)\.(\d+)$/.exec(line);
   if (pin === null) return { wrong: `${line} is not FROM node:26.<minor>.<patch>` };
-  if (Number(pin[1]) < 3) return { wrong: `${line} is below 26.3.0` };
+  if (Number(pin[1]) < 15) return { wrong: `${line} is below 26.15.0, the 2026-12-07 security release` };
   if (user !== 'USER node') return { wrong: `${user} is not USER node, so the image would run as root (SonarCloud S6471)` };
   return { version: `26.${pin[1] as string}.${pin[2] as string}` };
 };
@@ -513,14 +513,24 @@ describe('the template runs one Node and one runner, pinned exactly', () => {
     ['another image', 'FROM nodejs:26.12.1\nUSER node\n', 'FROM nodejs:26.12.1 is not FROM node:26.<minor>.<patch>'],
     ['a suffixed tag', 'FROM node:26.12.1-alpine\nUSER node\n', 'FROM node:26.12.1-alpine is not FROM node:26.<minor>.<patch>'],
     ['another major', 'FROM node:27.0.0\nUSER node\n', 'FROM node:27.0.0 is not FROM node:26.<minor>.<patch>'],
-    ['a version below 26.3.0', 'FROM node:26.2.9\nUSER node\n', 'FROM node:26.2.9 is below 26.3.0'],
+    ['a version below 26.3.0', 'FROM node:26.2.9\nUSER node\n', 'FROM node:26.2.9 is below 26.15.0, the 2026-12-07 security release'],
+    [
+      '26.13.1, before the 2026-12-07 security release',
+      'FROM node:26.13.1\nUSER node\n',
+      'FROM node:26.13.1 is below 26.15.0, the 2026-12-07 security release',
+    ],
+    [
+      '26.14.9, the last patch below the floor',
+      'FROM node:26.14.9\nUSER node\n',
+      'FROM node:26.14.9 is below 26.15.0, the 2026-12-07 security release',
+    ],
     [
       'two FROM lines',
-      'FROM node:26.12.1\nFROM node:26.13.0\n',
-      'FROM node:26.13.0 is not USER node, so the image would run as root (SonarCloud S6471)',
+      'FROM node:26.15.0\nFROM node:26.16.0\n',
+      'FROM node:26.16.0 is not USER node, so the image would run as root (SonarCloud S6471)',
     ],
     ['no USER line', 'FROM node:26.12.1\n', 'holds 1 lines, not two'],
-    ['the root user', 'FROM node:26.12.1\nUSER root\n', 'USER root is not USER node, so the image would run as root (SonarCloud S6471)'],
+    ['the root user', 'FROM node:26.15.0\nUSER root\n', 'USER root is not USER node, so the image would run as root (SonarCloud S6471)'],
     ['a third line', 'FROM node:26.12.1\nUSER node\nRUN true\n', 'holds 3 lines, not two'],
     ['nothing', '', 'holds 0 lines, not two'],
   ])('refuses a Dockerfile holding %s', (_, text, wrong) => {
@@ -528,7 +538,7 @@ describe('the template runs one Node and one runner, pinned exactly', () => {
   });
 
   it('accepts a pin with no final newline', () => {
-    expect(nodePin('FROM node:26.3.0\nUSER node')).toEqual({ version: '26.3.0' });
+    expect(nodePin('FROM node:26.15.0\nUSER node')).toEqual({ version: '26.15.0' });
   });
 
   it('has Dependabot bump the Dockerfile within major 26, on develop', () => {
