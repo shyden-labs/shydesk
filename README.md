@@ -29,6 +29,7 @@ and project tooling.
 | `scripts/npm-ci.ts` | Every workflow installs through it: `npm ci` that fails on any warning npm prints, naming each line (shyden-labs/repo-template#140). |
 | `.github/workflows/sonarcloud.yml`, `scripts/sonar-verdict.ts`, `docs/sonarcloud.md` | A reusable SonarCloud scan whose quality gate blocks the pull request. |
 | `.github/workflows/check-release-cut.yml`, `scripts/release-cut.ts`, `docs/release-cut.md` | Proves each pull request into `main` lands exactly a release cut CI tested. |
+| `.github/workflows/deploy-prod.yml` | Deploys production, only when started by hand from a release version tag `vX.Y.Z`, and only after Shyden approves it in the `production` environment. A merge to `main` never deploys production (shyden-labs/shydesk#375). See [Deploying production](#deploying-production). |
 | `.github/workflows/deploy-dev.yml`, `scripts/deploy-dev.ts` | Every merge into `develop` deploys to dev and every pull request rehearses it. Until the app exists it deploys nothing, and fails naming any changed file that would need a deploy (shyden-labs/shydesk#7). |
 | `scripts/develop-history.ts`, `.githooks/pre-push`, `ci.yml` "The branch contains main" | Every branch takes `main` in by a merge before its checks (the hook merges and stops; CI fails a pull request whose branch lacks it), and `develop` takes a merge commit only when it brings in `main` (shyden-labs/shydesk#364, copying shyden-labs/repo-template#236). |
 | `scripts/branch-rules-setup.ts` | Sets the `develop` (squash, or a merge commit bringing in `main`) and `main` (merge commit only) rulesets, every required check pinned to GitHub Actions, head-branch deletion, rebase merging off and lets every branch deploy to the `dev` environment, and reads each back. |
@@ -47,6 +48,16 @@ and project tooling.
 4. **Warnings are build failures**: a vite or node warning fails the unit run.
 5. **A unit test runs in under 1 s and starts no process and opens no connection** (`tests/setup/unit-refusal.ts`).
 6. **Comments and docs cite issues in full**, as `owner/repo#N`, never a bare `#N` (`tests/unit/issue-refs.test.ts`; shyden-labs/repo-template#146). A repository made from this template copies every file, so a template reference such as `shyden-labs/repo-template#115` keeps pointing at the template's issue, and the new repository cites its own issues the same way. Test titles and messages are strings and are left as they are.
+
+## Deploying production
+
+A merge to `main` never deploys production (Shyden, 2026-12-08; shyden-labs/shydesk#375). Production is deployed only by hand, from a release version tag:
+
+1. In GitHub, open **Actions > deploy-prod > Run workflow**.
+2. Under **Use workflow from**, choose **Tags** and the release tag, `vX.Y.Z`, then **Run workflow**.
+3. The run waits in the `production` environment until Shyden approves it. Only then does it check out that tag's commit, apply the D1 migrations and deploy the Worker.
+
+**Rolling back** is the same run started from an earlier tag, and it waits for the same approval. A run started from anything other than a `vX.Y.Z` tag fails at its first step, naming the ref. A tag whose commit is not on `main` fails too, before anything is installed. The `production` environment lets only version tags deploy, so a branch cannot get past it.
 
 ## After each deploy
 
