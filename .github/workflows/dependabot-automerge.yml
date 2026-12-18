@@ -1,0 +1,32 @@
+# Dependabot's patch and minor updates merge themselves once every required check passes
+# (shyden-labs/repo-template#292, Task 6; design, Dependabot): GitHub's auto-merge, set by this job, waits
+# for the branch rules, so nothing merges red or behind its base. Majors are left for a session to read.
+# The job runs only on Dependabot's own pull requests, read from the pull request's author: `github.actor`
+# can be someone else re-running the job (zizmor's bot-conditions audit).
+name: dependabot-automerge
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  automerge:
+    name: automerge
+    if: ${{ github.event.pull_request.user.login == 'dependabot[bot]' }}
+    permissions:
+      contents: write # the squash merge, when auto-merge fires
+      pull-requests: write # turning auto-merge on
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - name: Read the update
+        id: metadata
+        uses: dependabot/fetch-metadata@v3.1.0
+      - name: Auto-merge a patch or minor update
+        if: >-
+          ${{ steps.metadata.outputs.update-type == 'version-update:semver-patch'
+          || steps.metadata.outputs.update-type == 'version-update:semver-minor' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge --auto --squash "$PR_URL"

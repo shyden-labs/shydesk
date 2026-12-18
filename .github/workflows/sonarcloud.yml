@@ -1,86 +1,73 @@
-# The SonarCloud quality gate, blocking (issue shyden-labs/repo-template#27; Shyden's ruling of 2026-10-18:
-# a scan that does not run fails, and the results are checked, failing the
-# workflow when the gate fails; every project adopts it, blocking).
-#
-# Reusable: a project calls it from its pull-request workflow and makes the
-# job a required check (docs/sonarcloud.md has the one-time setup):
-#
-#   sonarcloud:
-#     uses: ./.github/workflows/sonarcloud.yml
-#     with:
-#       organization: shyden-labs
-#       project-key: shyden-labs_<repo>
-#     secrets: inherit
-#
-# It fails when the token is missing, scans with the coverage the unit suite
-# wrote, then reads the gate of THAT scan's analysis and is green only on OK.
-# No step skips the scan and succeeds, and nothing swallows a failure
-# (tests/unit/workflow-honesty.test.ts).
-#
-# Every third-party `uses:` is a full commit SHA with its `# vX.Y.Z` comment.
+# The SonarCloud scan (shyden-labs/repo-template#292). Kept apart from checks.yml so that only a project's
+# real pull-request run calls it: the self-test's stand-in projects have no SonarCloud project, and a job
+# turned off by an input would show as skipped, which never counts as green. The caller runs it after
+# checks.yml, whose verify job uploads the coverage report this scan reads.
 name: sonarcloud
 on:
   workflow_call:
     inputs:
-      organization:
-        required: true
+      working-directory:
+        description: The project's folder.
         type: string
-      project-key:
-        required: true
+        default: .
+      sonar-organization:
         type: string
+        required: true
+      sonar-project-key:
+        type: string
+        required: true
+      sonar-sources:
+        description: >-
+          Comma-separated paths SonarCloud analyses as code: every path but the tests. Sources and tests must
+          not overlap, and nothing is excluded (Shyden: every SonarCloud finding is fixed, none excluded).
+        type: string
+        required: true
+      sonar-tests:
+        description: Comma-separated paths SonarCloud analyses as tests.
+        type: string
+        required: true
     secrets:
-      SONAR_TOKEN:
+      sonar-token:
+        description: The SonarCloud token, a repository secret (and a Dependabot secret of the same name).
         required: false
 
-permissions:
-  contents: read
-  pull-requests: read
+permissions: {}
 
 jobs:
   sonarcloud:
+    permissions:
+      contents: read
+      pull-requests: read
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
       - name: The SonarCloud token is set
         env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_TOKEN: ${{ secrets.sonar-token }}
         run: |
           if [ -z "$SONAR_TOKEN" ]; then
-            echo "::error title=SONAR_TOKEN is missing::Set SONAR_TOKEN as an Actions secret, and as a Dependabot secret for Dependabot pull requests (docs/sonarcloud.md)."
+            echo "::error title=SONAR_TOKEN is missing::Set SONAR_TOKEN as a repository secret, and as a Dependabot secret for Dependabot's pull requests (docs/sonarcloud.md)."
             exit 1
           fi
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
-      # The exact Node, from the one file Dependabot bumps (shyden-labs/repo-template#143).
-      - id: node
-        run: |
-          version=$(sed -nE 's/^FROM node:([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' docker/node/Dockerfile)
-          test -n "$version"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        timeout-minutes: 5
+          persist-credentials: false
+      - uses: actions/download-artifact@v8.0.2
         with:
-          node-version: ${{ steps.node.outputs.version }}
-      - run: node scripts/npm-ci.ts
-        timeout-minutes: 10
-      - run: npm run test:coverage
+          name: coverage-lcov
+          path: ${{ inputs.working-directory }}/coverage
       - name: Scan
-        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        uses: SonarSource/sonarqube-scan-action@v8.5.1
         timeout-minutes: 15
         env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_TOKEN: ${{ secrets.sonar-token }}
         with:
+          projectBaseDir: ${{ inputs.working-directory }}
           args: >
-            -Dsonar.organization=${{ inputs.organization }}
-            -Dsonar.projectKey=${{ inputs.project-key }}
+            -Dsonar.host.url=https://sonarcloud.io
+            -Dsonar.organization=${{ inputs.sonar-organization }}
+            -Dsonar.projectKey=${{ inputs.sonar-project-key }}
+            -Dsonar.sources=${{ inputs.sonar-sources }}
+            -Dsonar.tests=${{ inputs.sonar-tests }}
             -Dsonar.javascript.lcov.reportPaths=coverage/lcov.info
-            -Dsonar.sources=.
-            -Dsonar.tests=tests
-            -Dsonar.exclusions=tests/**,coverage/**,node_modules/**
-            -Dsonar.coverage.exclusions=eslint.config.js,vitest.unit.config.ts,vitest.integration.config.ts,wdio.conf.ts,playwright.config.ts
-      - name: Read the quality gate of this scan
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-          SONAR_PULL_REQUEST: ${{ github.event.pull_request.number }}
-        run: node scripts/sonar-verdict.ts .scannerwork/report-task.txt

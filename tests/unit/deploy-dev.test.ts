@@ -134,7 +134,7 @@ describe('deploy-dev', () => {
 
   it('sets up the exact Node before running the script', () => {
     const jobs = topLevel(workflow(), 'jobs');
-    expect(jobs).toContain('      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1');
+    expect(jobs).toContain('      - uses: actions/setup-node@v7.2.0');
     expect(jobs.indexOf('actions/setup-node')).toBeLessThan(jobs.indexOf('node scripts/deploy-dev.ts'));
   });
 });

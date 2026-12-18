@@ -1,0 +1,49 @@
+# Every pull request's checks, copied from repo-template v0.3.1 (shyden-labs/shydesk#374); the
+# template's own self-test stays in the template.
+name: pull-request
+on:
+  # `edited` so a retitled pull request is checked again: without it, a title edit starts no run and the
+  # pr-title check keeps the old title's result (measured 2026-12-07). The types follow
+  # amannn/action-semantic-pull-request's README, with `synchronize` because its check is required.
+  pull_request:
+    types: [opened, reopened, edited, synchronize]
+
+permissions: {}
+
+jobs:
+  checks:
+    permissions:
+      contents: read
+      pull-requests: read
+      id-token: write
+    uses: $/.github/workflows/checks.yml
+    secrets:
+      codecov-token: ${{ secrets.CODECOV_TOKEN }}
+
+  # After checks: its verify job uploads the coverage report the scan reads.
+  sonarcloud:
+    needs: checks
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: $/.github/workflows/sonarcloud.yml
+    with:
+      sonar-organization: shyden-labs
+      sonar-project-key: shyden-labs_shydesk
+      # Every tracked path but the tests is code, so the two sets are disjoint with nothing excluded.
+      sonar-sources: .github,demo-host,docker,docs,migrations,openapi,public,scripts,src,eslint.config.js,playwright.config.ts,vitest.unit.config.ts,vitest.integration.config.ts,wdio.conf.ts,wrangler.jsonc
+      sonar-tests: tests
+    secrets:
+      sonar-token: ${{ secrets.SONAR_TOKEN }}
+
+  workflow-lint:
+    permissions:
+      contents: read
+    uses: $/.github/workflows/workflow-lint.yml
+
+  # Dependabot's patch and minor updates merge themselves once every required check passes.
+  dependabot-automerge:
+    permissions:
+      contents: write # the squash merge, when auto-merge fires
+      pull-requests: write # turning auto-merge on
+    uses: $/.github/workflows/dependabot-automerge.yml
