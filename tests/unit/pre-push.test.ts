@@ -59,10 +59,12 @@ describe('commitsToCheck', () => {
   const git = vi.fn<(args: string[]) => string>();
   beforeEach(() => git.mockReset());
 
-  it('lists the commits between the remote tip and the pushed tip, oldest first', () => {
+  // git's sample pre-push hook checks only what the remote lacks: commits main already holds on GitHub,
+  // brought onto another branch by a merge, are not checked again (shyden-labs/shydesk#401).
+  it('lists the commits after the remote tip that no remote branch holds, oldest first', () => {
     git.mockReturnValueOnce(`${B}\n${C}\n`);
     expect(commitsToCheck(one(line(C, A)), 'origin', git)).toEqual([B, C]);
-    expect(git).toHaveBeenCalledWith(['rev-list', '--reverse', `${A}..${C}`]);
+    expect(git).toHaveBeenCalledWith(['rev-list', '--reverse', C, '--not', A, '--remotes=origin']);
   });
 
   it('lists every commit of a new branch that no branch of the remote holds', () => {
