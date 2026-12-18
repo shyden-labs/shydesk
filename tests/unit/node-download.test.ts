@@ -18,14 +18,6 @@ const DOWNLOAD = [
   '      - uses: actions/setup-node@<sha>',
 ].join('\n');
 
-const CACHE = [
-  '      - uses: actions/cache@<sha>',
-  '        timeout-minutes: 5',
-  '        with:',
-  '          path: ${{ runner.tool_cache }}/node/${{ steps.node.outputs.version }}',
-  '          key: node-${{ steps.node.outputs.version }}-${{ runner.os }}-${{ runner.arch }}',
-].join('\n');
-
 /** The workflow without its comments and blank lines. */
 const read = (file: string) =>
   withoutPinnedShas(withoutYamlComments(readFileSync(`.github/workflows/${file}`, 'utf8')))
@@ -38,12 +30,8 @@ describe('Node is downloaded by the step that tries again', () => {
     expect(read(file)).toContain(DOWNLOAD);
   });
 
-  it('smoke.yml restores Node from the cache before it downloads', () => {
-    expect(read('smoke.yml')).toContain(`${CACHE}\n${DOWNLOAD}`);
-  });
-
-  // A job that publishes a deploy restores nothing (zizmor's cache-poisoning audit; Shyden, 2026-12-13).
-  it.each([['deploy-dev.yml'], ['deploy-prod.yml']])('%s deploys, so it restores no cache', (file) => {
+  // A job that deploys, or holds a secret as smoke does, restores nothing (zizmor's cache-poisoning audit).
+  it.each([['deploy-dev.yml'], ['deploy-prod.yml'], ['smoke.yml']])('%s restores no cache', (file) => {
     expect(read(file)).not.toContain('actions/cache');
   });
 });

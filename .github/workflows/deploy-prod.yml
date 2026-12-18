@@ -57,6 +57,12 @@ jobs:
           version=$(sed -nE 's/^FROM node:([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' docker/node/Dockerfile)
           test -n "$version"
           echo "version=$version" >> "$GITHUB_OUTPUT"
+      # Node, tried again when its download fails; setup-node then finds it (shyden-labs/shydesk#408).
+      - name: Download Node
+        timeout-minutes: 5
+        env:
+          NODE_VERSION: ${{ steps.node.outputs.version }}
+        run: scripts/node-download.sh "$NODE_VERSION"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         timeout-minutes: 5
         with:
