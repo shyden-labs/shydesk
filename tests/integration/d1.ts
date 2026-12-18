@@ -1,5 +1,6 @@
 import type { D1Database } from '@cloudflare/workers-types';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
+import { statementsOf } from './sql-statements.ts';
 // The integration suite's database: workerd's own D1, run on this machine by Miniflare, with no
 // Cloudflare key and nothing reached outside the runner (shyden-labs/shydesk#394; before it, real D1
 // over Cloudflare's REST API, shyden-labs/shydesk#15). The global setup builds one database in a
@@ -54,12 +55,16 @@ export async function closeLocalD1(): Promise<void> {
   await current?.miniflare.dispose();
 }
 
-/** Runs one statement and returns its rows, in the shape the REST API gave them. */
+/**
+ * Runs SQL (one statement, or several each ending a line with a semicolon) and returns each
+ * statement's rows, in the shape the REST API gave them. Values bind to a single statement only.
+ */
 export async function query(folder: string, sql: string, params: unknown[] = []): Promise<Statement[]> {
   const db = await localD1(folder);
-  const result = await db
-    .prepare(sql)
-    .bind(...params)
-    .all();
-  return [{ results: result.results, success: result.success, meta: { changes: result.meta.changes } }];
+  const statements = statementsOf(sql);
+  if (statements.length > 1 && params.length > 0) {
+    throw new Error('query binds values to a single statement only');
+  }
+  const results = await db.batch<Record<string, unknown>>(statements.map((statement) => db.prepare(statement).bind(...params)));
+  return results.map((result) => ({ results: result.results, success: result.success, meta: { changes: result.meta.changes } }));
 }
