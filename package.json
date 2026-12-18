@@ -23,7 +23,7 @@
     "@playwright/test": "1.66.1",
     "@shyden-labs/playwright-devices": ">=0.3.1",
     "@types/mocha": "10.0.10",
-    "@types/node": "26.6.11",
+    "@types/node": "26.6.12",
     "@vitest/coverage-v8": "5.1.1",
     "@wdio/cli": "10.2.0",
     "@wdio/local-runner": "10.2.0",
@@ -35,7 +35,7 @@
     "happy-dom": "21.0.4",
     "miniflare": "5.20261216.0",
     "playwright": "1.66.1",
-    "prettier": "3.10.2",
+    "prettier": "3.10.3",
     "swagger-ui-dist": "5.36.0",
     "typescript": "6.0.3",
     "typescript-eslint": "8.74.0",
@@ -66,6 +66,6 @@
   "dependencies": {
     "hono": "4.13.23",
     "jose": "6.2.18",
-    "mediabunny": "1.66.5"
+    "mediabunny": "1.66.7"
   }
 }
