@@ -21,6 +21,7 @@ describe('undeployedPaths', () => {
         'scripts/deploy-dev.ts',
         '.github/workflows/pull-request.yml',
         '.husky/pre-commit',
+        '.githooks/pre-push',
         'README.md',
         'audit-exceptions.json',
         'tsconfig.json',

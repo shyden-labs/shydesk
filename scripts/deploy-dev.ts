@@ -17,7 +17,7 @@ import { runIfEntry } from './cli.ts';
 const WORKER_FOLDERS = ['src', 'public', 'migrations', 'openapi', 'demo-host'];
 // The Worker bundles its npm dependencies and wrangler builds and deploys it (shyden-labs/shydesk#288).
 const WORKER_FILES = ['wrangler.jsonc', 'package.json', 'package-lock.json'];
-const NEVER_DEPLOYED_FOLDERS = ['docs', 'tests', 'scripts', '.github', '.husky'];
+const NEVER_DEPLOYED_FOLDERS = ['docs', 'tests', 'scripts', '.github', '.husky', '.githooks'];
 const NEVER_DEPLOYED_FILES = [
   'README.md',
   'docker/node/Dockerfile',
