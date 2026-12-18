@@ -55,8 +55,10 @@ jobs:
       # develop takes squashed tickets, and one kind of merge commit alone: main merged back in
       # (shyden-labs/shydesk#364, copying shyden-labs/repo-template#236). A push is judged as it lands;
       # a wrong merge fails here by name.
+      # develop's own history alone: the last move of develop to main is exactly such a merge
+      # commit on main (shyden-labs/shydesk#374, docs/adopting.md step 2 at repo-template v0.3.1).
       - name: Refuse a merge commit that does not bring in main
-        if: ${{ github.event_name == 'push' }}
+        if: ${{ github.event_name == 'push' && github.ref_name == 'develop' }}
         env:
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.sha }}
