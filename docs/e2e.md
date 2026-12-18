@@ -35,13 +35,13 @@ the identical set. A WebdriverIO spec named `<name>.desktop.e2e.ts` (first line
 
 ## Desktop (CI)
 
-`npm run test:e2e:pw` (`playwright.config.ts`) runs on two machines in
-`.github/workflows/ci.yml`, each starting the same local ShyDesk first
-(`tests/e2e-pw/global-setup.ts`): job `e2e-linux` runs Chromium, Chrome,
-Firefox and Edge, and job `e2e-webkit-macos` runs WebKit on macOS, which plays
-video with Apple's media player as Safari does. On Linux, Playwright's WebKit
-now and then refuses a `blob:` video (shyden-labs/shydesk#188). Job
-`e2e-playwright`, the check develop requires, reads both machines' files. Tests act only through
+`npm run test:e2e:pw` (`playwright.config.ts`) runs on two machines, each
+starting the same local ShyDesk first. Under repo-template's CI (shyden-labs/shydesk#374) the
+end-to-end suites run against TEST in each release (`test:suites`), not before a merge.
+Each machine starts ShyDesk with `tests/e2e-pw/global-setup.ts`: one runs Chromium, Chrome,
+Firefox and Edge on Linux, and one runs WebKit on macOS, which plays video with Apple's media
+player as Safari does. On Linux, Playwright's WebKit now and then refuses a `blob:` video
+(shyden-labs/shydesk#188). Tests act only through
 `tests/e2e-pw/harness/`: real mouse presses, key presses and the browser's own
 file chooser. Each spec takes `test` and `expect` from
 `tests/e2e-pw/harness/test.ts`, whose page keeps its file choosers intercepted

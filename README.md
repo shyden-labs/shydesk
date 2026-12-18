@@ -25,20 +25,16 @@ and project tooling.
 
 | File | What it does |
 | --- | --- |
-| `.github/workflows/ci.yml` | On every pull request and every push to `develop`: install, `npm audit` (any known vulnerability fails), typecheck, lint, format check and unit tests (`build-and-test`), then coverage as one overall threshold over the TypeScript under `scripts/` (`coverage`). Its first step fails unless the default branch is `develop`. |
-| `.github/dependabot.yml` | Version updates for npm, GitHub Actions and the Node pin, each targeting `develop`. |
+| `.github/workflows/pull-request.yml`, `checks.yml`, `sonarcloud.yml`, `workflow-lint.yml`, `dependabot-automerge.yml` | Every pull request's checks, copied from repo-template v0.3.1 (shyden-labs/shydesk#374): install, build, format check, lint, typecheck, unit tests with coverage, integration, dependency review, the pull request title, the SonarCloud quality gate, and the workflow checks (GitHub's checker, shellcheck, zizmor, the actions lockfile). Dependabot's patch and minor updates merge themselves once every check passes. |
+| `.github/dependabot.yml` | Version updates for npm, GitHub Actions and the Node pin, each waiting 7 days. |
 | `docker/node/Dockerfile` | CI's one exact Node version (`FROM node:<major>.<minor>.<patch>`), bumped by Dependabot as a pull request of its own (shyden-labs/repo-template#143). |
 | `scripts/npm-ci.ts` | Every workflow installs through it: `npm ci` that fails on any warning npm prints, naming each line (shyden-labs/repo-template#140). |
-| `.github/workflows/sonarcloud.yml`, `scripts/sonar-verdict.ts`, `docs/sonarcloud.md` | A reusable SonarCloud scan whose quality gate blocks the pull request. |
-| `.github/workflows/check-release-cut.yml`, `scripts/release-cut.ts`, `docs/release-cut.md` | Proves each pull request into `main` lands exactly a release cut CI tested. |
 | `.github/workflows/deploy-prod.yml` | Deploys production, only when started by hand from a release version tag `vX.Y.Z`, and only after Shyden approves it in the `production` environment. A merge to `main` never deploys production (shyden-labs/shydesk#375). See [Deploying production](#deploying-production). |
 | `.github/workflows/deploy-dev.yml`, `scripts/deploy-dev.ts` | Every merge into `develop` deploys to dev and every pull request rehearses it. Until the app exists it deploys nothing, and fails naming any changed file that would need a deploy (shyden-labs/shydesk#7). |
-| `scripts/develop-history.ts`, `.githooks/pre-push`, `ci.yml` "The branch contains main" | Every branch takes `main` in by a merge before its checks (the hook merges and stops; CI fails a pull request whose branch lacks it), and `develop` takes a merge commit only when it brings in `main` (shyden-labs/shydesk#364, copying shyden-labs/repo-template#236). |
-| `scripts/branch-rules-setup.ts` | Sets the `develop` (squash, or a merge commit bringing in `main`) and `main` (merge commit only) rulesets, every required check pinned to GitHub Actions, head-branch deletion, rebase merging off and lets every branch deploy to the `dev` environment, and reads each back. |
+| `scripts/repo-setup.ts` | Writes the repository's rulesets, settings, security and environments (Shyden runs it). |
 | `scripts/board-*.ts`, `scripts/file-story.ts`, `.github/ISSUE_TEMPLATE/story.yml`, `docs/project-board.md` | The project board: filing stories, Estimate and Priority fields, the next ticket, progress, and orphaned In Progress tickets. |
-| `tests/unit/supply-chain.test.ts` | Actions pinned to SHAs, Dependabot covering every ecosystem and targeting `develop`, Node read from the Dockerfile. |
 | `tests/unit/licences.test.ts`, `tests/unit/licences.ts` | Every package in `package-lock.json` has a licence the global rule accepts: permissive, LGPL and MPL pass, GPL, AGPL, SSPL and unknown refused (shyden-labs/repo-template#169). |
-| `tsconfig.json`, `eslint.config.js`, `.prettierrc.json`, `.githooks/pre-push`, `docs/static-checks.md` | Strict typecheck, lint and format, in CI and before every push. |
+| `tsconfig.json`, `eslint.config.js`, `.prettierrc.json`, `.husky/pre-commit`, `package.json` `lint-staged` | Strict typecheck, lint and format, in CI; before each commit the hook formats and lints the staged files. |
 | `package.json` `overrides` | `minimatch` held at 11.0.3, past its ReDoS advisory GHSA-g3hv-75wg-m249, until eslint and typescript-eslint accept minimatch 11 themselves; then remove it (shyden-labs/repo-template#154). |
 | `LICENSE`, `NOTICE` | Apache-2.0, the ASF's text verbatim in `LICENSE`; the copyright line in `NOTICE`, as the ASF advises (shyden-labs/repo-template#147). |
 
@@ -72,5 +68,5 @@ The smoke runs after a deploy has finished, never before a merge, to prove the e
 ## Development
 
 1. `npm ci && npm run test:unit`.
-2. Before each push: `npm run test:unit`. The pre-push hook runs format, lint and typecheck.
+2. Before each push: `npm run test:unit` by hand. The pre-commit hook formats and lints the staged files; nothing runs on push.
 3. Stories live on the ShyDesk Stories board; `docs/project-board.md` describes filing and progress.

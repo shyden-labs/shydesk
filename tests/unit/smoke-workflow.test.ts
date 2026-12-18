@@ -60,9 +60,9 @@ describe('smoke.yml', () => {
 
   it('runs its steps in order: Node, the pass, the install, the browser, the rehearsal site, the checks', () => {
     expect(steps().map((step) => step.split('\n')[0]?.trim())).toEqual([
-      '- uses: actions/checkout@<sha>',
+      '- uses: actions/checkout@v7.0.1',
       '- id: node',
-      '- uses: actions/setup-node@<sha>',
+      '- uses: actions/setup-node@v7.2.0',
       '- name: Mint the DEV pass',
       '- name: Install',
       '- name: Install the browser',
@@ -234,7 +234,7 @@ describe('nothing before a merge is named smoke', () => {
   });
 
   it('runs no smoke in a git hook', () => {
-    expect(readdirSync('.githooks').filter((f) => /smoke/i.test(readFileSync(`.githooks/${f}`, 'utf8')))).toEqual([]);
+    expect(readdirSync('.husky').filter((f) => f !== '_' && /smoke/i.test(readFileSync(`.husky/${f}`, 'utf8')))).toEqual([]);
   });
 });
 

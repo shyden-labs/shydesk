@@ -13,8 +13,8 @@
 # (tests/unit/deploy-dev-anywhere.test.ts). A repository that hosts nothing deletes this file and
 # `tests/unit/deploy-dev.test.ts`, and says why in its README.
 #
-# Third-party actions are pinned to full SHAs with a `# vX.Y.Z` comment, as in
-# ci.yml.
+# Third-party actions are named by exact version tag; .github/workflows/actions.lock holds
+# their commits (gh actions-lock).
 name: deploy-dev
 on:
   push:
@@ -52,7 +52,7 @@ jobs:
     outputs:
       address: ${{ steps.address.outputs.address }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
       # The exact Node, from the one file Dependabot bumps (shyden-labs/repo-template#143).
@@ -61,7 +61,7 @@ jobs:
           version=$(sed -nE 's/^FROM node:([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' docker/node/Dockerfile)
           test -n "$version"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@v7.2.0
         timeout-minutes: 5
         with:
           node-version: ${{ steps.node.outputs.version }}
