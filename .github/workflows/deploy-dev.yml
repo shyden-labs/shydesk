@@ -18,7 +18,9 @@
 name: deploy-dev
 on:
   push:
-    branches: [develop]
+    # main too, from the switch to repo-template's CI (shyden-labs/shydesk#374, docs/adopting.md
+    # step 2 at v0.3.1): once tickets merge into main, each merge still deploys DEV.
+    branches: [develop, main]
   pull_request:
   workflow_dispatch:
 
