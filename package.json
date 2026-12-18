@@ -33,6 +33,7 @@
     "ajv": "8.20.0",
     "eslint": "10.15.0",
     "happy-dom": "21.0.4",
+    "miniflare": "5.20261216.0",
     "playwright": "1.66.1",
     "prettier": "3.10.2",
     "swagger-ui-dist": "5.36.0",
@@ -40,7 +41,7 @@
     "typescript-eslint": "8.74.0",
     "vitest": "5.1.1",
     "webdriverio": "10.2.0",
-    "wrangler": "4.171.0",
+    "wrangler": "4.176.0",
     "yaml": "2.9.1"
   },
   "allowScripts": {
