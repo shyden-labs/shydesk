@@ -46,6 +46,8 @@ jobs:
     environment: ${{ inputs.environment }}
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
       # The exact Node, from the one file Dependabot bumps (shyden-labs/repo-template#143).
       - id: node
         run: |

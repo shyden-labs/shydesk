@@ -168,7 +168,7 @@ describe('deploy-dev.yml', () => {
         '    needs: deploy-dev',
         '    permissions:',
         '      contents: read',
-        '    uses: ./.github/workflows/smoke.yml',
+        '    uses: $/.github/workflows/smoke.yml',
         '    with:',
         '      environment: ${{ github.event_name == pull_request && dev-rehearsal || dev }}',
         '      address: ${{ needs.deploy-dev.outputs.address }}',

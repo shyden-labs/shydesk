@@ -42,6 +42,7 @@ jobs:
         with:
           # Full history, so the tag's commit can be found on main below.
           fetch-depth: 0
+          persist-credentials: false
       # A tag can be pushed on any commit; production takes only what merged
       # into main (shyden-labs/shydesk#375).
       - name: Refuse a tag whose commit is not on main
