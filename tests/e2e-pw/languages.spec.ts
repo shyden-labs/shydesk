@@ -6,11 +6,13 @@
  */
 import { expect, test } from './harness/test.ts';
 import { wordsIn } from '../fixtures/customer-words.ts';
-import { SEEDED_TICKET_TOKEN } from '../e2e/harness/local-shydesk.ts';
+import { DEVICE_WORDS, SEEDED_TICKET_TOKEN } from '../e2e/harness/local-shydesk.ts';
 import { tap, type } from './harness/input.ts';
 import { textHolding, touchSized } from './harness/read.ts';
 
-for (const language of ['id', 'th', 'vi', 'zh']) {
+for (const language of ['id', 'th', 'vi', 'zh'] as const) {
+  // The product's own field, as its admin page saves it for this language.
+  const device = DEVICE_WORDS[language].label;
   const t = wordsIn(language);
 
   test.describe(`the support piece in ${language}`, () => {
@@ -23,7 +25,7 @@ for (const language of ['id', 'th', 'vi', 'zh']) {
       await type(page, t('Email'), 'e2e');
       await type(page, t('Subject'), 'A refused request');
       await type(page, t('Message'), 'Never stored: its address is refused.');
-      await type(page, 'Device', 'Test phone');
+      await type(page, device, 'Test phone');
       await textHolding(page, t('Support status'), t('Ready to send'));
       await tap(page, t('Send'));
       await textHolding(page, t('Support status'), t('Check the fields marked below.'));

@@ -1237,4 +1237,40 @@ describe('the page language', () => {
     const { root } = await mount({ product: 'demo', view: 'contact', lang: 'vi' }, 'Complete the check below to send.');
     expect(root.querySelector('button[type="submit"]')?.textContent).toBe('Send');
   });
+
+  it("shows a product's own fields and choices in the page language, and sends them in English", async () => {
+    const fields = [
+      { label: 'Order', kind: 'text', required: true, words: { id: { label: 'Pesanan' } } },
+      {
+        label: 'Platform',
+        kind: 'select',
+        required: false,
+        options: ['iOS', 'Other'],
+        words: { id: { label: 'Sistem', options: ['iOS', 'Lainnya'] }, th: { label: 'ระบบ', options: ['iOS', 'อื่น ๆ'] } },
+      },
+    ];
+    routes['GET config'] = () => json({ ...config, types: [{ id: 'support', name: 'Support', fields }] });
+    routes['POST tickets'] = () => json({ errors: { 'fields.Order': 'This field is required.' } }, 400);
+    const t = words('id');
+    const { root } = await mount({ product: 'demo', view: 'contact', lang: 'id' }, t('Complete the check below to send.'));
+    const shown = controls(root);
+    expect(Object.keys(shown).slice(4)).toEqual(['Pesanan', 'Sistem']);
+    const choices = [...(shown.Sistem?.options ?? [])].map((one) => [one.value, one.textContent]);
+    expect(choices).toEqual([
+      ['', t('Choose…')],
+      ['iOS', 'iOS'],
+      ['Other', 'Lainnya'],
+    ]);
+    if (shown.Pesanan === undefined || shown.Sistem === undefined) throw new Error('the fields were not drawn');
+    shown.Pesanan.value = 'A-1';
+    shown.Sistem.value = 'Other';
+    submit(root.querySelector('form'));
+    await vi.waitFor(() => {
+      expect(shown.Pesanan?.closest('.field')?.querySelector('.error')?.textContent).toBe(t('This field is required.'));
+    });
+    expect(sent('tickets')).toMatchObject({ fields: { Order: 'A-1', Platform: 'Other' } });
+
+    const thai = await mount({ product: 'demo', view: 'contact', lang: 'th' }, words('th')('Complete the check below to send.'));
+    expect(Object.keys(controls(thai.root)).slice(4)).toEqual(['Order', 'ระบบ']);
+  });
 });

@@ -46,6 +46,14 @@ export const seededAppealToken = (target: string): string => `e2e-appeal-${targe
 /** Every target that appeals: the WebdriverIO targets and the Playwright browsers (shyden-labs/shydesk#176), once each. */
 const APPEALING = [...new Set<string>([...TARGETS, ...desktopProjects().map((project) => project.name ?? '')])];
 
+/** The demo product's one extra field in each language, read back by Google Cloud Translation (shyden-labs/shydesk#309). */
+export const DEVICE_WORDS = {
+  id: { label: 'Perangkat' },
+  th: { label: 'อุปกรณ์' },
+  vi: { label: 'Thiết bị' },
+  zh: { label: '设备' },
+};
+
 /** The seed for the local D1, after the migrations; the demo product is also allowed on `otherOrigins`. */
 export function seedSql(suiteOrigin: string, otherOrigins: readonly string[] = []): string {
   const allowed = [...new Set([suiteOrigin, ...otherOrigins])];
@@ -53,7 +61,7 @@ export function seedSql(suiteOrigin: string, otherOrigins: readonly string[] = [
   const product = (id: string, name: string, origins: readonly string[], testOrigins: readonly string[] = [], page = '/support/ticket') =>
     `INSERT INTO products (id, name, sender_address, ticket_page_url, allowed_origins_json, test_origins_json, monthly_email_share, created_at) VALUES ` +
     `('${id}', '${name}', 'no-reply@example.com', '${origins[0] ?? ''}${page}', '${JSON.stringify(origins)}', '${JSON.stringify(testOrigins)}', 100, 0);`;
-  const fields = JSON.stringify([{ label: 'Device', kind: 'text', required: true }]);
+  const fields = JSON.stringify([{ label: 'Device', kind: 'text', required: true, words: DEVICE_WORDS }]);
   return [
     product('demo', 'Demo', allowed),
     product('demo-elsewhere', 'Elsewhere', ['https://elsewhere.example']),
