@@ -4,9 +4,9 @@
 import { describe, expect, inject, it } from 'vitest';
 import { apiRoutes } from '../../src/api/routes.ts';
 import { createApiKey, revokeApiKey, hashKey, saveProduct, saveTicketType, supportTypeId } from '../../src/products.ts';
-import { restD1 } from './d1.ts';
+import { localD1 } from './d1.ts';
 
-const db = restD1(inject('databaseId'));
+const db = await localD1(inject('databaseId'));
 
 async function product(id: string): Promise<string> {
   await saveProduct(

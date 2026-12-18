@@ -5,12 +5,12 @@ import { beforeAll, describe, expect, inject, it } from 'vitest';
 import type { Staff } from '../../src/auth/staff.ts';
 import { getFile, getTicket, listTickets, markRead, unreadCount, type Scope } from '../../src/desk/queries.ts';
 import { saveProduct, saveStaff, saveTicketType, supportTypeId } from '../../src/products.ts';
-import { restD1 } from './d1.ts';
+import { localD1 } from './d1.ts';
 
 const asRep = (products: string[]): Scope => ({ products, role: 'rep' });
 const asAdmin = (products: string[]): Scope => ({ products, role: 'admin' });
 
-const db = restD1(inject('databaseId'));
+const db = await localD1(inject('databaseId'));
 const REP = 'desk-rep@example.com';
 const rep: Staff = { email: REP, role: 'rep', products: ['desk-a'] };
 const firstAdmin: Staff = { email: 'desk-first-admin@example.com', role: 'admin', products: ['desk-a', 'desk-b'] };

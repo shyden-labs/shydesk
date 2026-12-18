@@ -16,6 +16,10 @@ describe('the integration assertion log', () => {
   });
 
   it('runs after every integration test', () => {
-    expect(integration.test.setupFiles).toEqual(['tests/integration/assertion-log.ts', 'tests/integration/outside-network-setup.ts']);
+    expect(integration.test.setupFiles).toEqual([
+      'tests/integration/assertion-log.ts',
+      'tests/integration/outside-network-setup.ts',
+      'tests/integration/close-d1.ts',
+    ]);
   });
 });

@@ -5,9 +5,9 @@ import { describe, expect, inject, it, vi } from 'vitest';
 import { handleBounce, type BounceMessage } from '../../src/mail/bounces.ts';
 import { saveProduct, saveTicketType, supportTypeId } from '../../src/products.ts';
 import { deleteText } from '../../src/timers/retention.ts';
-import { restD1 } from './d1.ts';
+import { localD1 } from './d1.ts';
 
-const db = restD1(inject('databaseId'));
+const db = await localD1(inject('databaseId'));
 const DOMAIN = 'bounce.example';
 
 const report = (status: string, reason: string) =>

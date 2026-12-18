@@ -9,10 +9,10 @@ import { saveProduct, saveTicketType, supportTypeId } from '../../src/products.t
 import { STORED_BYTES, storedBytes } from '../../src/storage.ts';
 import { DAY_MS, writeStatus } from '../../src/tickets/status.ts';
 import { deleteAttachments, deleteText } from '../../src/timers/retention.ts';
-import { query, restD1 } from './d1.ts';
+import { localD1, query } from './d1.ts';
 
 const databaseId = inject('databaseId');
-const db = restD1(databaseId);
+const db = await localD1(databaseId);
 const NOW = Date.UTC(2026, 10, 6, 12);
 
 async function product(id: string, attachmentsKeepDays = 30, textKeepDays = 365): Promise<void> {

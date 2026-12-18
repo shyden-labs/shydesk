@@ -14,10 +14,10 @@ import { rotateSecret, saveCallback, saveProduct, savePunishments, saveReportRea
 import { appealToken, applyPunishment, liftPunishment } from '../../src/punishments/apply.ts';
 import type { Fetcher } from '../../src/punishments/send.ts';
 import { createReport } from '../../src/reports/create.ts';
-import { query, restD1 } from './d1.ts';
+import { localD1, query } from './d1.ts';
 
 const id = inject('databaseId');
-const db = restD1(id);
+const db = await localD1(id);
 const KEY = btoa(String.fromCharCode(...new Uint8Array(32).fill(8)));
 const env = { DB: db, TICKET_TOKEN_KEY: KEY };
 const REP: Staff = { email: 'appeals-rep@example.com', role: 'rep', products: ['it-app'] };

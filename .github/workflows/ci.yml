@@ -117,12 +117,10 @@ jobs:
         timeout-minutes: 10
       - run: npm run test:coverage
 
-  # The integration suite against real D1 on ShyDesk Non-Prod (shyden-labs/shydesk#15):
-  # one disposable database per run, created and deleted by the suite. `dev-ci`
-  # holds a D1-only token any branch may use; the deploy token stays in `dev`.
+  # The integration suite on workerd's D1, run on this runner by Miniflare (shyden-labs/shydesk#394):
+  # no Cloudflare key, and every connection outside the runner refused by the suite itself.
   integration:
     runs-on: ubuntu-26.04
-    environment: dev-ci
     permissions:
       contents: read
     steps:
@@ -133,17 +131,21 @@ jobs:
           version=$(sed -nE 's/^FROM node:([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' docker/node/Dockerfile)
           test -n "$version"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-      # This job holds a Cloudflare token, so it restores nothing from the cache (shyden-labs/shydesk#305).
+      # Node's download, kept between runs under its exact version (shyden-labs/shydesk#305):
+      # a Dockerfile bump misses this cache, so the new version downloads.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 5
+        with:
+          path: ${{ runner.tool_cache }}/node/${{ steps.node.outputs.version }}
+          key: node-${{ steps.node.outputs.version }}-${{ runner.os }}-${{ runner.arch }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         timeout-minutes: 5
         with:
           node-version: ${{ steps.node.outputs.version }}
+          cache: 'npm'
       - run: node scripts/npm-ci.ts
         timeout-minutes: 10
       - name: Integration suite
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npm run test:integration
 
   # The end-to-end suite on Playwright (shyden-labs/shydesk#176), on the desktop browsers the shared device

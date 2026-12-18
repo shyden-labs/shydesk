@@ -11,10 +11,10 @@ import type { Fetcher } from '../../src/punishments/send.ts';
 import { verify } from '../../src/punishments/sign.ts';
 import { createReport } from '../../src/reports/create.ts';
 import { offenderHistory } from '../../src/reports/history.ts';
-import { query, restD1 } from './d1.ts';
+import { localD1, query } from './d1.ts';
 
 const id = inject('databaseId');
-const db = restD1(id);
+const db = await localD1(id);
 const KEY = btoa(String.fromCharCode(...new Uint8Array(32).fill(9)));
 const env = { DB: db, TICKET_TOKEN_KEY: KEY };
 const REP: Staff = { email: 'rep@example.com', role: 'rep', products: ['it-pun'] };

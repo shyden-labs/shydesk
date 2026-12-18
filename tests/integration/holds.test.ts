@@ -23,9 +23,9 @@ import {
 import { getFile } from '../../src/desk/queries.ts';
 import { saveProduct, saveTicketType, supportTypeId } from '../../src/products.ts';
 import { DAY_MS, writeStatus, type TimerPlan } from '../../src/tickets/status.ts';
-import { restD1 } from './d1.ts';
+import { localD1 } from './d1.ts';
 
-const db = restD1(inject('databaseId'));
+const db = await localD1(inject('databaseId'));
 const REP: Staff = { email: 'holds-rep@example.com', role: 'rep', products: ['it-hold'] };
 const ADMIN: Staff = { email: 'holds-admin@example.com', role: 'admin', products: ['it-hold', 'it-hold-other'] };
 /** An admin of the first product only, for scope. */
