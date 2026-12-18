@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
-import { TABLES } from '../../public/embed-text.js';
+import { TABLES, wordsIn } from '../fixtures/customer-words.ts';
 
 // The shared support piece (shyden-labs/shydesk#19, shyden-labs/shydesk#20, shyden-labs/shydesk#21, shyden-labs/shydesk#24,
 // shyden-labs/shydesk#25, shyden-labs/shydesk#61): the
@@ -31,7 +31,6 @@ vi.mock('https://shydesk.test/embed-media.js', async () => ({
   ...stand.media,
 }));
 vi.mock('https://shydesk.test/embed-viewer.js', () => ({ openViewer: stand.openViewer }));
-vi.mock('https://shydesk.test/embed-text.js', async () => vi.importActual('../../public/embed-text.js'));
 
 type Route = (init: RequestInit | undefined) => Response | Promise<Response>;
 let routes: Record<string, Route> = {};
@@ -1114,12 +1113,11 @@ describe('the state a partner page reads', () => {
 // checked in tests/unit/embed-text.test.ts.
 describe('the page language', () => {
   const LANGUAGES = ['id', 'th', 'vi', 'zh'];
-  /** `english` in `language`; a line with no entry fails the test rather than passing as English. */
-  const words = (language: string) => (english: string) => {
-    const found = TABLES[language]?.[english];
-    if (found === undefined) throw new Error(`no ${language} line for "${english}"`);
-    return found;
-  };
+  const words = wordsIn;
+
+  beforeEach(() => {
+    for (const language of LANGUAGES) routes[`GET /embed-text/${language}.json`] = () => json(TABLES[language]);
+  });
 
   /** The first thing the piece says, before anything has loaded. */
   function firstLine(attribute: string | null, page: string | null) {
@@ -1224,5 +1222,19 @@ describe('the page language', () => {
     expect(root.querySelector('h2')?.textContent).toBe(t('Appeal this decision'));
     expect(Object.keys(controls(root))).toEqual([t('Email'), t('Message')]);
     expect(root.querySelector('button[type="submit"]')?.textContent).toBe(t('Send appeal'));
+  });
+
+  it('asks for the words of its own language alone, and for none in English', async () => {
+    routes['GET config'] = () => json(config);
+    await mount({ product: 'demo', view: 'contact', lang: 'th' }, words('th')('Complete the check below to send.'));
+    await mount({ product: 'demo', view: 'contact', lang: 'en' }, 'Complete the check below to send.');
+    expect(asked.map((one) => one.path).filter((path) => path.startsWith('/embed-text/'))).toEqual(['/embed-text/th.json']);
+  });
+
+  it('reads in English when ShyDesk has no words to send', async () => {
+    routes['GET config'] = () => json(config);
+    routes['GET /embed-text/vi.json'] = () => json({ error: 'gone' }, 404);
+    const { root } = await mount({ product: 'demo', view: 'contact', lang: 'vi' }, 'Complete the check below to send.');
+    expect(root.querySelector('button[type="submit"]')?.textContent).toBe('Send');
   });
 });

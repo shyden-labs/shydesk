@@ -106,7 +106,7 @@ export function wheelFactor(deltaY, deltaMode, pageHeight) {
   return NOTCH_ZOOM ** (-px / NOTCH_PX);
 }
 
-/** Everything the viewer says; public/embed-text.js has each line in the other languages (shyden-labs/shydesk#309). */
+/** Everything the viewer says; public/embed-text/ has each line in the other languages (shyden-labs/shydesk#309). */
 const WORDS = {
   viewer: 'Attachment viewer',
   status: 'Viewer status',

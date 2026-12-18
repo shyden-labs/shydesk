@@ -5,17 +5,13 @@
  * lines are checked in tests/unit/embed-text.test.ts.
  */
 import { expect, test } from './harness/test.ts';
-import { TABLES } from '../../public/embed-text.js';
+import { wordsIn } from '../fixtures/customer-words.ts';
 import { SEEDED_TICKET_TOKEN } from '../e2e/harness/local-shydesk.ts';
 import { tap, type } from './harness/input.ts';
 import { textHolding, touchSized } from './harness/read.ts';
 
 for (const language of ['id', 'th', 'vi', 'zh']) {
-  const t = (english: string): string => {
-    const found = TABLES[language]?.[english];
-    if (found === undefined) throw new Error(`no ${language} line for "${english}"`);
-    return found;
-  };
+  const t = wordsIn(language);
 
   test.describe(`the support piece in ${language}`, () => {
     test('the contact form, its status and what the API refuses are in the page language', async ({ page }) => {

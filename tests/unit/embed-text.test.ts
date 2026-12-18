@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { TABLES } from '../../public/embed-text.js';
+import { TABLES } from '../fixtures/customer-words.ts';
 import { MESSAGES } from '../../src/customer/messages.ts';
 
 // The shared piece's words in each language (shyden-labs/shydesk#309 AC1, AC2).

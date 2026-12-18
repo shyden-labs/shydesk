@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TABLES } from '../../public/embed-text.js';
 import { openViewer } from '../../public/embed-viewer.js';
+import { wordsIn } from '../fixtures/customer-words.ts';
 
 // The read-only viewer's page work (shyden-labs/shydesk#25, shyden-labs/shydesk#108):
 // what it puts on the page and how its controls, keys, wheel and pointers change it.
@@ -583,11 +583,7 @@ describe('inside the shared piece', () => {
 // shyden-labs/shydesk#309: the piece hands the viewer its language.
 describe('the viewer in another language', () => {
   it.each(['id', 'th', 'vi', 'zh'])('names every control, the file and its state in %s', async (language) => {
-    const t = (english: string) => {
-      const found = TABLES[language]?.[english];
-      if (found === undefined) throw new Error(`no ${language} line for "${english}"`);
-      return found;
-    };
+    const t = wordsIn(language);
     const items = [{ mime: 'image/jpeg', load: () => Promise.reject(new Error('gone')) }];
     const viewer = openViewer({ doc: document, host: document.body, items, start: 0, translate: t });
     const overlay = document.querySelector('.shydesk-viewer');

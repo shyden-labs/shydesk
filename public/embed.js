@@ -10,7 +10,9 @@
  * page's `--shydesk-*` custom properties, and calls `/support-api/...` on the
  * ShyDesk host this script came from, so the same file works on live and on
  * Non-Prod. The piece reads in its `lang`, else the page's, else English; the words in each
- * language are in public/embed-text.js (shyden-labs/shydesk#309).
+ * language are in public/embed-text/ (shyden-labs/shydesk#309), keyed by the English text as
+ * gettext does, so the API's messages are translated where they are shown. Never add or change a
+ * line there without reading it back through Google Cloud Translation.
  * Cloudflare's Turnstile widget lives in the element's light DOM, shown
  * through a slot, where Turnstile's own script can reach it.
  *
@@ -84,7 +86,7 @@
   };
 
   /**
-   * The first line of each language in public/embed-text.js, here so that a page in that language never
+   * The first line of each language in public/embed-text/, here so that a page in that language never
    * starts in English while its words load (tests/unit/embed-piece.test.ts holds the two the same).
    * @type {Record<string, string>}
    */
@@ -102,7 +104,7 @@
    */
   function languageOf(...tags) {
     const tag = tags.find((one) => one !== null && one !== '') ?? 'en';
-    const first = tag.toLowerCase().replace(/-.*$/, '');
+    const first = tag.toLowerCase().split('-', 1).join('');
     return Object.hasOwn(LOADING, first) ? first : 'en';
   }
 
@@ -214,9 +216,10 @@
       this.settle('loading', LOADING[language] ?? TEXT.loading);
       if (language === 'en') return;
       try {
-        const loaded = /** @type {unknown} */ (await import(/* @vite-ignore */ `${HOST}/embed-text.js`));
-        const { TABLES } = /** @type {typeof import('./embed-text.js')} */ (loaded);
-        Object.assign(this.words, TABLES[language]);
+        const answer = await fetch(`${HOST}/embed-text/${language}.json`);
+        if (!answer.ok) throw new Error(`the words answered ${String(answer.status)}`);
+        const raw = /** @type {unknown} */ (await answer.json());
+        this.words = /** @type {Record<string, string>} */ (raw);
       } catch {
         // Its words did not come: the piece still works, in English.
         return;

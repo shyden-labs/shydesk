@@ -11,10 +11,6 @@ vi.mock('https://shydesk.test/embed-viewer.js', () => {
   throw new Error('the viewer could not be fetched');
 });
 
-vi.mock('https://shydesk.test/embed-text.js', () => {
-  throw new Error('the words could not be fetched');
-});
-
 const scripts: HTMLScriptElement[] = [];
 
 beforeAll(async () => {

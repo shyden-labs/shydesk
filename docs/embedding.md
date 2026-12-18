@@ -44,7 +44,7 @@ In **Admin > Products**, add the product with:
   `<html lang>`; in any other language, or when its words cannot load, it reads in English.
   Set it when the page is made, before the piece is placed: a later change is not read.
   A page with a Content-Security-Policy already allows what this needs, the same ShyDesk
-  host as the piece itself (`/embed-text.js`).
+  host as the piece itself (`/embed-text/<language>.json`).
 
 The piece calls the ShyDesk it was loaded from, so a test page loads it from
 the Non-Prod ShyDesk (`https://shydesk.<non-prod-subdomain>.workers.dev/embed.js`)
