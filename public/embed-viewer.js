@@ -219,8 +219,9 @@ export function openViewer({ doc, host, items, start, onClose }) {
     const file = items[target.index];
     if (file === undefined) return;
     const name = `${kindOf(target.index)} ${String(target.index + 1)} full size`;
+    // preload=auto: WebKit never loads a WebKit-shrunk video under preload=metadata (shyden-labs/shydesk#188).
     const media = file.mime.startsWith('video/')
-      ? el('video', { controls: '', playsinline: '', preload: 'metadata', 'aria-label': name, draggable: 'false' })
+      ? el('video', { controls: '', playsinline: '', preload: 'auto', 'aria-label': name, draggable: 'false' })
       : el('img', { alt: name, 'aria-label': name, draggable: 'false' });
     shown = media;
     stage.replaceChildren(media);
@@ -246,12 +247,38 @@ export function openViewer({ doc, host, items, start, onClose }) {
     apply(target);
     file.load().then(
       (address) => {
-        if (shown === media) media.src = address;
+        if (shown !== media) return;
+        if (media instanceof HTMLVideoElement) reloadOnceIfRefused(media, name);
+        media.src = address;
       },
       () => {
         if (shown === media) line.textContent = `${name} could not be loaded.`;
       },
     );
+  };
+
+  /**
+   * WebKit's media player now and then refuses a blob: copy the page already holds, at once or by
+   * stalling with nothing loaded; loading the same copy again plays it (shyden-labs/shydesk#188). The
+   * video is loaded once more, and a second refusal says it could not be loaded.
+   */
+  /** HTMLMediaElement.HAVE_NOTHING: no data at all yet. */
+  const HAVE_NOTHING = 0;
+  const reloadOnceIfRefused = (/** @type {HTMLVideoElement} */ media, /** @type {string} */ name) => {
+    let reloaded = false;
+    const refused = () => {
+      if (shown !== media) return;
+      if (reloaded) {
+        line.textContent = `${name} could not be loaded.`;
+        return;
+      }
+      reloaded = true;
+      media.load();
+    };
+    media.addEventListener('error', refused);
+    media.addEventListener('stalled', () => {
+      if (media.readyState === HAVE_NOTHING) refused();
+    });
   };
 
   const zoomStep = (/** @type {number} */ factor) => {

@@ -86,13 +86,28 @@ export function socketConnection(socket: SmtpSocket): SmtpConnection {
 }
 
 /**
+ * Where each send's step times go (shyden-labs/shydesk#324): one line per
+ * send naming the host and each step, never an address. In the Worker the
+ * line is read with `wrangler tail`; the clock moves on each socket read.
+ */
+export interface DeliverLog {
+  clock?: () => number;
+  log?: (line: string) => void;
+}
+
+/**
  * A Deliver that sends each mail through the mail host named by the Worker's
  * SMTP_HOST setting, over a fresh STARTTLS socket on port 587.
  */
-export function socketDeliver(connect: Connect): Deliver {
+export function socketDeliver(connect: Connect, { clock = Date.now, log = console.log }: DeliverLog = {}): Deliver {
   return async (login, mail, host) => {
     if (!host) throw new Error('SMTP_HOST is not set');
     const socket = connect({ hostname: host, port: 587 }, { secureTransport: 'starttls', allowHalfOpen: false });
-    await sendSmtp(socketConnection(socket), login, mail, new Date());
+    const report = (times: Record<string, number>) => {
+      const entries = Object.entries(times);
+      const total = entries.reduce((sum, [, ms]) => sum + ms, 0);
+      log(`smtp ${host}: ${entries.map(([step, ms]) => `${step} ${String(ms)} ms`).join(', ')}, total ${String(total)} ms`);
+    };
+    await sendSmtp(socketConnection(socket), login, mail, new Date(), { clock, report });
   };
 }

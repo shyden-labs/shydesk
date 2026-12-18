@@ -28,7 +28,7 @@ In **Admin > Products**, add the product with:
 ## 2. Add the piece to the support page
 
 ```html
-<script src="https://shydesk.dpdns.org/embed.js" defer></script>
+<script src="https://support.shyden.co.uk/embed.js" defer></script>
 
 <shydesk-support product="shytalk" view="contact" lang="en"></shydesk-support>
 ```
@@ -64,8 +64,12 @@ it. It reads these custom properties from the page instead:
 | `--shydesk-error`            | Field error messages                                                |
 
 A page with a dark theme sets `--shydesk-text` and `--shydesk-background`;
-the fields follow them, so typed text stays readable. Set the two field
-properties only for fields coloured differently from the form.
+the fields follow them, so typed text stays readable. It also sets
+`--shydesk-border` and `--shydesk-error`, because their defaults (`#82828c` and
+`#b3261e`) are chosen for a light form: on a dark one, field borders need 3:1
+against the form background and error text 4.5:1 (WCAG 2.2 AA). The demo's dark
+page uses `#80808f` (4.26:1) and `#ffb4ab` (9.75:1) on `#1e1e26`. Set the two
+field properties only for fields coloured differently from the form.
 
 ```css
 shydesk-support {
@@ -73,6 +77,36 @@ shydesk-support {
   --shydesk-font: 'Inter', system-ui, sans-serif;
 }
 ```
+
+## Testing the piece
+
+A product's after-deploy smoke test checks the piece through one attribute:
+`data-state` on the `<shydesk-support>` element itself. It is in the page's
+own DOM, outside the shadow root, and it reads the same in every language,
+unlike the words on screen (shyden-labs/shydesk#339).
+
+| `data-state`   | Means                                                                                                        |
+| -------------- | ------------------------------------------------------------------------------------------------------------ |
+| `loading`      | The piece is waiting for ShyDesk's first answer.                                                             |
+| `ready`        | ShyDesk answered and the view is drawn: the contact form, the conversation with its reply box, or the decision (with its appeal form, or the reason it cannot be appealed). |
+| `link-invalid` | ShyDesk answered, but it does not know the ticket or appeal link. This still proves ShyDesk was reached.     |
+| `failed`       | The view cannot be used: ShyDesk refused or could not be reached (an origin not allowed, a refused DEV pass, a network failure), the product has no support type, or Turnstile's script did not load. |
+
+A smoke test waits for `ready` (or `link-invalid`, for a ticket or appeal page
+opened with a made-up link) and fails at once on `failed`:
+
+```ts
+await expect(page.locator('shydesk-support')).toHaveAttribute('data-state', /^(ready|failed)$/);
+await expect(page.locator('shydesk-support')).toHaveAttribute('data-state', 'ready');
+```
+
+The contact form being `ready` does not mean it can be sent yet: its Send
+button stays disabled until the Turnstile check passes.
+
+Only `data-state` and its four values are a promise. The status line's words,
+the field labels and the button names are interface copy: they change when
+the piece is translated (shyden-labs/shydesk#309), so a test that matches
+them will break.
 
 ## What the customer sees
 

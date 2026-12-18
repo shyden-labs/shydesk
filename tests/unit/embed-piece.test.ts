@@ -1004,3 +1004,105 @@ describe('the appeal view', () => {
     expect(view.form?.hidden).toBe(false);
   });
 });
+
+// What a partner's after-deploy smoke reads (shyden-labs/shydesk#339): one attribute on the piece itself,
+// in the page's own DOM, the same in every language, unlike the status line's words.
+describe('the state a partner page reads', () => {
+  const state = (piece: Element) => piece.getAttribute('data-state');
+
+  it('says loading until ShyDesk answers', () => {
+    vi.stubGlobal('fetch', () => new Promise<Response>(() => undefined));
+    const piece = document.createElement('shydesk-support');
+    piece.setAttribute('product', 'demo');
+    document.body.append(piece);
+    expect(state(piece)).toBe('loading');
+  });
+
+  it('says ready once the contact form is drawn', async () => {
+    routes['GET config'] = () => json(config);
+    const { piece } = await mount({ product: 'demo', view: 'contact' }, 'Complete the check below to send.');
+    expect(state(piece)).toBe('ready');
+  });
+
+  it('says failed when the contact config is refused', async () => {
+    routes['GET config'] = () => json({}, 403);
+    const { piece } = await mount({ product: 'demo' }, 'The support form could not load here.');
+    expect(state(piece)).toBe('failed');
+  });
+
+  it('says failed when the contact config cannot be fetched', async () => {
+    const { piece } = await mount({ product: 'demo' }, 'The support form could not load here.');
+    expect(state(piece)).toBe('failed');
+  });
+
+  it('says failed when the product has no support type', async () => {
+    routes['GET config'] = () => json({ ...config, types: [] });
+    const { piece } = await mount({ product: 'demo' }, 'The support form could not load here.');
+    expect(state(piece)).toBe('failed');
+  });
+
+  it('says ready once the conversation and its reply box are drawn', async () => {
+    location.hash = '#t=secret';
+    routes['GET ticket'] = () => json(thread);
+    routes['GET config'] = () => json(config);
+    const { piece, root } = await mount({ product: 'demo', view: 'ticket' }, '');
+    expect(state(piece)).toBe('ready');
+    expect(root.querySelector('textarea')).not.toBeNull();
+  });
+
+  it('says link-invalid when ShyDesk does not know the ticket link', async () => {
+    location.hash = '#t=old';
+    routes['GET ticket'] = () => json({}, 404);
+    const { piece } = await mount({ product: 'demo', view: 'ticket' }, 'This link is no longer valid.');
+    expect(state(piece)).toBe('link-invalid');
+  });
+
+  it('says failed when the conversation answers with an error', async () => {
+    routes['GET ticket'] = () => json({}, 500);
+    const { piece } = await mount({ product: 'demo', view: 'ticket' }, 'The support form could not load here.');
+    expect(state(piece)).toBe('failed');
+  });
+
+  it('says failed when the conversation cannot be fetched', async () => {
+    const { piece } = await mount({ product: 'demo', view: 'ticket' }, 'The support form could not load here.');
+    expect(state(piece)).toBe('failed');
+  });
+
+  it('says failed when the ticket config is refused after the conversation', async () => {
+    routes['GET ticket'] = () => json(thread);
+    routes['GET config'] = () => json({}, 403);
+    const { piece } = await mount({ product: 'demo', view: 'ticket' }, 'The support form could not load here.');
+    expect(state(piece)).toBe('failed');
+  });
+
+  it('says ready once the decision and its appeal form are drawn', async () => {
+    location.hash = '#appeal=notice-token';
+    routes['GET appeals'] = () => json({ label: 'Banned from chat for 7 days', can_appeal: true });
+    const { piece } = await mount({ product: 'demo', view: 'appeal' }, '');
+    expect(state(piece)).toBe('ready');
+  });
+
+  it('says ready when the decision is drawn with a named reason it cannot be appealed', async () => {
+    routes['GET appeals'] = () => json({ label: 'Banned', can_appeal: false, reason: 'lifted' });
+    const { piece } = await mount({ product: 'demo', view: 'appeal' }, 'This decision is no longer in force.');
+    expect(state(piece)).toBe('ready');
+  });
+
+  it('says failed when the decision cannot be appealed for no named reason', async () => {
+    routes['GET appeals'] = () => json({ label: 'Banned', can_appeal: false });
+    const { piece } = await mount({ product: 'demo', view: 'appeal' }, 'The support form could not load here.');
+    expect(state(piece)).toBe('failed');
+  });
+
+  it('says link-invalid when ShyDesk does not know the appeal link', async () => {
+    routes['GET appeals'] = () => json({}, 404);
+    const { piece } = await mount({ product: 'demo', view: 'appeal' }, 'This link is no longer valid.');
+    expect(state(piece)).toBe('link-invalid');
+  });
+
+  it('says failed when the appeal answers with an error', async () => {
+    routes['GET appeals'] = () => json({}, 500);
+    const { piece } = await mount({ product: 'demo', view: 'appeal' }, 'The support form could not load here.');
+    expect(state(piece)).toBe('failed');
+  });
+});

@@ -7,7 +7,8 @@
   "name": "shydesk",
   "main": "src/index.ts",
   "compatibility_date": "2026-10-20",
-  "workers_dev": false,
+  // shyden-labs/shydesk#273 AC1: live is also served on its workers.dev address, which support.shyden.co.uk's forwarder targets.
+  "workers_dev": true,
   // shyden-labs/shydesk#218: Workers Logs on; `--env dev` inherits it.
   "observability": { "enabled": true },
   // shyden-labs/shydesk#13: live is served on its own domain only.

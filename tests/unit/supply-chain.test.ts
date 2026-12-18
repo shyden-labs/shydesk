@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { withoutYamlComments, withoutYamlQuotes } from './source-text.ts';
+import { withoutPinnedShas, withoutYamlComments, withoutYamlQuotes } from './source-text.ts';
 import { leaks, parseGroups } from './dependabot-groups.ts';
 
 /**
@@ -121,7 +121,7 @@ const splitPins = (uses: Use[]) => {
 describe('the CI supply chain is pinned', () => {
   it('pins each action at one SHA in every workflow, judged over every pinned use', () => {
     const uses = externalUses();
-    expect({ pinned: uses.length, split: splitPins(uses) }).toEqual({ pinned: 17, split: [] });
+    expect({ pinned: uses.length, split: splitPins(uses) }).toEqual({ pinned: 34, split: [] });
   });
 
   it('names an action whose bump reached one workflow and missed another', () => {
@@ -293,13 +293,23 @@ const READ_STEP = [
   '    test -n "$version"',
   '    echo "version=$version" >> "$GITHUB_OUTPUT"',
 ];
+/** Node's download cache, the one step allowed between the read and setup-node (shyden-labs/shydesk#305). */
+const NODE_CACHE_STEP = [
+  /^- uses: actions\/cache@<sha>$/,
+  /^ {2}timeout-minutes: 5$/,
+  /^ {2}with:$/,
+  /^ {4}path: \$\{\{ runner\.tool_cache \}\}\/node\/\$\{\{ steps\.node\.outputs\.version \}\}$/,
+  /^ {4}key: node-\$\{\{ steps\.node\.outputs\.version \}\}-\$\{\{ runner\.os \}\}-\$\{\{ runner\.arch \}\}$/,
+];
+const isNodeCache = (step: string[]) =>
+  step.length === NODE_CACHE_STEP.length && NODE_CACHE_STEP.every((re, i) => re.test(step[i] as string));
 const TAKES_THE_READ = /^\s+node-version:\s*\$\{\{\s*steps\.node\.outputs\.version\s*\}\}\s*$/;
 
 /**
  * Every `actions/setup-node` step in one workflow, named with what is wrong:
  * it must take `node-version` from the read step, read no version file, and
- * come right after the read step, written exactly, or that workflow runs a
- * Node of its own choosing. A step runs from its `- ` line to the next line
+ * come right after the read step, written exactly, with at most Node's own
+ * download cache between them, or that workflow runs a Node of its own choosing. A step runs from its `- ` line to the next line
  * indented no deeper, so a later step's key is never credited to it.
  */
 const setupNodeSteps = (file: string, source: string): { where: string; wrong: string[] }[] => {
@@ -314,12 +324,17 @@ const setupNodeSteps = (file: string, source: string): { where: string; wrong: s
     let end = start + 1;
     while (end < lines.length && (lines[end] as string).trim() !== '' && indent(lines[end] as string) > dash) end++;
     const step = lines.slice(start, end);
-    let before = start - 1;
-    while (before > 0 && !((raw[before] as string).trimStart().startsWith('- ') && indent(raw[before] as string) === dash)) before--;
-    const previous = raw
-      .slice(before, start)
-      .filter((l) => l.trim() !== '')
-      .map((l) => l.slice(dash));
+    const stepBefore = (at: number): { from: number; text: string[] } => {
+      let from = at - 1;
+      while (from > 0 && !((raw[from] as string).trimStart().startsWith('- ') && indent(raw[from] as string) === dash)) from--;
+      const text = raw
+        .slice(from, at)
+        .filter((l) => l.trim() !== '')
+        .map((l) => withoutPinnedShas(l.slice(dash)));
+      return { from, text };
+    };
+    const next = stepBefore(start);
+    const previous = isNodeCache(next.text) ? stepBefore(next.from).text : next.text;
     const wrong = [
       ...(step.some((l) => TAKES_THE_READ.test(l)) ? [] : ["does not take the read step's version"]),
       ...(step.some((l) => /^\s+node-version-file:/.test(l)) ? ['reads a version file'] : []),
@@ -329,7 +344,7 @@ const setupNodeSteps = (file: string, source: string): { where: string; wrong: s
   });
 };
 
-/** The exact Node the Dockerfile pins, or what is wrong with it: `FROM node:26.<minor>.<patch>` at or above 26.3.0, then `USER node` (shyden-labs/shydesk#291). */
+/** The exact Node the Dockerfile pins, or what is wrong with it: `FROM node:26.<minor>.<patch>` at or above 26.15.0 (the 2026-12-07 security release, shyden-labs/shydesk#382), then `USER node` (shyden-labs/shydesk#291). */
 const nodePin = (text: string): { version: string } | { wrong: string } => {
   const lines = text.split('\n');
   if (lines.at(-1) === '') lines.pop();
@@ -337,7 +352,7 @@ const nodePin = (text: string): { version: string } | { wrong: string } => {
   const [line, user] = lines as [string, string];
   const pin = /^FROM node:26\.(\d+)\.(\d+)$/.exec(line);
   if (pin === null) return { wrong: `${line} is not FROM node:26.<minor>.<patch>` };
-  if (Number(pin[1]) < 3) return { wrong: `${line} is below 26.3.0` };
+  if (Number(pin[1]) < 15) return { wrong: `${line} is below 26.15.0, the 2026-12-07 security release` };
   if (user !== 'USER node') return { wrong: `${user} is not USER node, so the image would run as root (SonarCloud S6471)` };
   return { version: `26.${pin[1] as string}.${pin[2] as string}` };
 };
@@ -345,7 +360,7 @@ const nodePin = (text: string): { version: string } | { wrong: string } => {
 describe('the template runs one Node and one runner, pinned exactly', () => {
   it(`every job runs on ${[...RUNNERS].join(' or ')}, judged over every runs-on read`, () => {
     const runners = workflowFiles().flatMap((f) => runnersIn(f, workflow(f)));
-    expect({ read: runners.length, floating: floating(runners) }).toEqual({ read: 8, floating: [] });
+    expect({ read: runners.length, floating: floating(runners) }).toEqual({ read: 11, floating: [] });
   });
 
   const job = (runsOn: string) => ['jobs:', '  build:', `    runs-on:${runsOn}`, '    steps:', '      - run: true', ''].join('\n');
@@ -377,12 +392,19 @@ describe('the template runs one Node and one runner, pinned exactly', () => {
 
   it("every setup-node step takes the read step's version and follows it, judged over every step read", () => {
     const steps = workflowFiles().flatMap((f) => setupNodeSteps(f, workflow(f)));
-    expect({ read: steps.length, wrong: steps.filter(({ wrong }) => wrong.length > 0) }).toEqual({ read: 8, wrong: [] });
+    expect({ read: steps.length, wrong: steps.filter(({ wrong }) => wrong.length > 0) }).toEqual({ read: 11, wrong: [] });
   });
 
   const steps = (...lines: string[]) => ['    steps:', ...lines, ''].join('\n');
   const READ = READ_STEP.map((line) => `      ${line}`);
   const SETUP = [`      - uses: actions/setup-node@${SHA}`, '        with:', '          node-version: ${{ steps.node.outputs.version }}'];
+  const NODE_CACHE_PLANT = [
+    `      - uses: actions/cache@${SHA}`,
+    '        timeout-minutes: 5',
+    '        with:',
+    '          path: ${{ runner.tool_cache }}/node/${{ steps.node.outputs.version }}',
+    '          key: node-${{ steps.node.outputs.version }}-${{ runner.os }}-${{ runner.arch }}',
+  ];
   const wrongIn = (text: string) => setupNodeSteps('ci.yml', text).map(({ wrong }) => wrong);
 
   it.each([
@@ -408,6 +430,17 @@ describe('the template runs one Node and one runner, pinned exactly', () => {
       [['does not follow the read step']],
     ],
     ['has a step between the read and itself', steps(...READ, '      - run: true', ...SETUP), [['does not follow the read step']]],
+    [
+      'has another cache between the read and itself',
+      steps(...READ, ...NODE_CACHE_PLANT.map((l) => l.replace('key: node-', 'key: other-node-')), ...SETUP),
+      [['does not follow the read step']],
+    ],
+    ["has Node's cache between the read and itself", steps(...READ, ...NODE_CACHE_PLANT, ...SETUP), [[]]],
+    [
+      "has Node's cache and another step between",
+      steps(...READ, '      - run: true', ...NODE_CACHE_PLANT, ...SETUP),
+      [['does not follow the read step']],
+    ],
     [
       'has no with: at all',
       steps(...READ, `      - uses: actions/setup-node@${SHA}`, '      - run: npm ci'),
@@ -480,14 +513,24 @@ describe('the template runs one Node and one runner, pinned exactly', () => {
     ['another image', 'FROM nodejs:26.12.1\nUSER node\n', 'FROM nodejs:26.12.1 is not FROM node:26.<minor>.<patch>'],
     ['a suffixed tag', 'FROM node:26.12.1-alpine\nUSER node\n', 'FROM node:26.12.1-alpine is not FROM node:26.<minor>.<patch>'],
     ['another major', 'FROM node:27.0.0\nUSER node\n', 'FROM node:27.0.0 is not FROM node:26.<minor>.<patch>'],
-    ['a version below 26.3.0', 'FROM node:26.2.9\nUSER node\n', 'FROM node:26.2.9 is below 26.3.0'],
+    ['a version below 26.3.0', 'FROM node:26.2.9\nUSER node\n', 'FROM node:26.2.9 is below 26.15.0, the 2026-12-07 security release'],
+    [
+      '26.13.1, before the 2026-12-07 security release',
+      'FROM node:26.13.1\nUSER node\n',
+      'FROM node:26.13.1 is below 26.15.0, the 2026-12-07 security release',
+    ],
+    [
+      '26.14.9, the last patch below the floor',
+      'FROM node:26.14.9\nUSER node\n',
+      'FROM node:26.14.9 is below 26.15.0, the 2026-12-07 security release',
+    ],
     [
       'two FROM lines',
-      'FROM node:26.12.1\nFROM node:26.13.0\n',
-      'FROM node:26.13.0 is not USER node, so the image would run as root (SonarCloud S6471)',
+      'FROM node:26.15.0\nFROM node:26.16.0\n',
+      'FROM node:26.16.0 is not USER node, so the image would run as root (SonarCloud S6471)',
     ],
     ['no USER line', 'FROM node:26.12.1\n', 'holds 1 lines, not two'],
-    ['the root user', 'FROM node:26.12.1\nUSER root\n', 'USER root is not USER node, so the image would run as root (SonarCloud S6471)'],
+    ['the root user', 'FROM node:26.15.0\nUSER root\n', 'USER root is not USER node, so the image would run as root (SonarCloud S6471)'],
     ['a third line', 'FROM node:26.12.1\nUSER node\nRUN true\n', 'holds 3 lines, not two'],
     ['nothing', '', 'holds 0 lines, not two'],
   ])('refuses a Dockerfile holding %s', (_, text, wrong) => {
@@ -495,7 +538,7 @@ describe('the template runs one Node and one runner, pinned exactly', () => {
   });
 
   it('accepts a pin with no final newline', () => {
-    expect(nodePin('FROM node:26.3.0\nUSER node')).toEqual({ version: '26.3.0' });
+    expect(nodePin('FROM node:26.15.0\nUSER node')).toEqual({ version: '26.15.0' });
   });
 
   it('has Dependabot bump the Dockerfile within major 26, on develop', () => {

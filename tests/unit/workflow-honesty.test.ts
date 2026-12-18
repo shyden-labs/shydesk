@@ -18,7 +18,7 @@ const read = (f: string) => readFileSync(`${WORKFLOWS}/${f}`, 'utf8');
 
 describe('every workflow', () => {
   it('is judged', () => {
-    expect(files).toEqual(['check-release-cut.yml', 'ci.yml', 'deploy-dev.yml', 'deploy-prod.yml', 'sonarcloud.yml']);
+    expect(files).toEqual(['check-release-cut.yml', 'ci.yml', 'deploy-dev.yml', 'deploy-prod.yml', 'smoke.yml', 'sonarcloud.yml']);
   });
 
   // npx fetches the newest release when a package is not installed, so a typo or a lockfile change
