@@ -49,7 +49,7 @@ const BARE = TEXTS.filter(({ file, text }) => count(text) > count(withoutComment
 
 describe('issue references in comments and docs', () => {
   it('reads the dot-directories a copy carries', () => {
-    expect(FILES).toEqual(expect.arrayContaining(['.husky/pre-commit', '.github/workflows/checks.yml', 'README.md']));
+    expect(FILES).toEqual(expect.arrayContaining(['.husky/pre-commit', '.github/workflows/pull-request.yml', 'README.md']));
   });
 
   it('cite owner/repo#N in full, never a bare #N', () => {

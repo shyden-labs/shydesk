@@ -7,7 +7,8 @@ request. Every finding is fixed as SonarCloud suggests; none is excluded.
 
 ## What the template gives you
 
-- `.github/workflows/sonarcloud.yml`, a reusable workflow with one job,
+- repo-template's `.github/workflows/sonarcloud.yml`, a reusable workflow that
+  `pull-request.yml` calls at a release, with one job,
   `sonarcloud`. It fails when `SONAR_TOKEN` is missing, then scans with
   `SonarSource/sonarqube-scan-action`, reading the coverage report that
   `checks.yml`'s `verify` job uploads in the same run (artifact

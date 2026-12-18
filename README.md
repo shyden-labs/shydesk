@@ -25,7 +25,7 @@ and project tooling.
 
 | File | What it does |
 | --- | --- |
-| `.github/workflows/pull-request.yml`, `checks.yml`, `sonarcloud.yml`, `workflow-lint.yml`, `dependabot-automerge.yml` | Every pull request's checks, copied from repo-template v0.3.1 (shyden-labs/shydesk#374): install, build, format check, lint, typecheck, unit tests with coverage, integration, dependency review, the pull request title, the SonarCloud quality gate, and the workflow checks (GitHub's checker, shellcheck, zizmor, the actions lockfile). Dependabot's patch and minor updates merge themselves once every check passes. |
+| `.github/workflows/pull-request.yml` | Every pull request's checks, each a call to repo-template's reusable workflows at one release (v0.4.2), which Dependabot moves to each new release (shyden-labs/shydesk#374): install, build, format check, lint, typecheck, unit tests with coverage, integration, dependency review, the pull request title, the SonarCloud quality gate, and the workflow checks (GitHub's checker, shellcheck, zizmor, the actions lockfile). Dependabot's patch and minor updates merge themselves once every check passes. |
 | `.github/dependabot.yml` | Version updates for npm, GitHub Actions and the Node pin, each waiting 7 days. |
 | `docker/node/Dockerfile` | CI's one exact Node version (`FROM node:<major>.<minor>.<patch>`), bumped by Dependabot as a pull request of its own (shyden-labs/repo-template#143). |
 | `scripts/npm-ci.ts` | Every workflow installs through it: `npm ci` that fails on any warning npm prints, naming each line (shyden-labs/repo-template#140). |

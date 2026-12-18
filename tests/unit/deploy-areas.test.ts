@@ -19,7 +19,7 @@ describe('undeployedPaths', () => {
         'docs/superpowers/specs/2026-11-03-shydesk-v1-design.md',
         'tests/unit/deploy-areas.test.ts',
         'scripts/deploy-dev.ts',
-        '.github/workflows/checks.yml',
+        '.github/workflows/pull-request.yml',
         '.husky/pre-commit',
         'README.md',
         'audit-exceptions.json',
