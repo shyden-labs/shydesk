@@ -33,6 +33,8 @@ export function embedRoutes(): Hono<{ Bindings: EmbedEnv }> {
     return served;
   };
   routes.get('/embed-media.js', serveImported);
+  // The piece's words in other languages (shyden-labs/shydesk#309), imported on a page in one of them.
+  routes.get('/embed-text.js', serveImported);
   routes.get('/embed-video.js', serveImported);
   // The read-only media viewer (shyden-labs/shydesk#25), imported on the first preview opened.
   routes.get('/embed-viewer.js', serveImported);

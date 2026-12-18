@@ -106,14 +106,48 @@ export function wheelFactor(deltaY, deltaMode, pageHeight) {
   return NOTCH_ZOOM ** (-px / NOTCH_PX);
 }
 
+/** Everything the viewer says; public/embed-text.js has each line in the other languages (shyden-labs/shydesk#309). */
+const WORDS = {
+  viewer: 'Attachment viewer',
+  status: 'Viewer status',
+  stage: 'Viewer stage',
+  previous: 'Previous',
+  next: 'Next',
+  zoomOut: 'Zoom out',
+  zoomIn: 'Zoom in',
+  rotateLeft: 'Rotate left',
+  rotateRight: 'Rotate right',
+  close: 'Close viewer',
+  photoState: 'Photo {n} of {count}, zoom {zoom}%, rotated {angle}°',
+  videoState: 'Video {n} of {count}, zoom {zoom}%, rotated {angle}°',
+  photoName: 'Photo {n} full size',
+  videoName: 'Video {n} full size',
+  photoFailed: 'Photo {n} full size could not be loaded.',
+  videoFailed: 'Video {n} full size could not be loaded.',
+};
+
+/** @typedef {(english: string) => string} Translate a line in the viewer's language */
+
+/** @type {Translate} */
+const inEnglish = (english) => english;
+
+/**
+ * `line` with each `{name}` slot filled.
+ * @param {string} line
+ * @param {Record<string, number>} values
+ */
+const fill = (line, values) => line.replace(/\{(\w+)\}/g, (_slot, /** @type {string} */ name) => String(values[name]));
+
 /**
  * What the viewer shows, in words, for its status line.
  * @param {ViewerState} s
  * @param {number} count
- * @param {string} kind "Photo" or "Video"
+ * @param {'Photo' | 'Video'} kind
+ * @param {Translate} [translate]
  */
-export function stateLine(s, count, kind) {
-  return `${kind} ${String(s.index + 1)} of ${String(count)}, zoom ${String(Math.round(s.zoom * 100))}%, rotated ${String(s.rotation)}°`;
+export function stateLine(s, count, kind, translate = inEnglish) {
+  const line = translate(kind === 'Video' ? WORDS.videoState : WORDS.photoState);
+  return fill(line, { n: s.index + 1, count, zoom: Math.round(s.zoom * 100), angle: s.rotation });
 }
 
 /** One wheel notch, or one press of a zoom control, zooms by this much. */
@@ -157,11 +191,11 @@ const VIEWER_CSS = `
  * the arrow keys, a sideways drag or swipe, and the controls move between
  * files; Esc and "Close viewer" close it and give focus back. Nothing in it
  * can change a file.
- * @param {{ doc: Document, host: Node, items: ViewerFile[], start: number, onClose?: () => void, translate?: (english: string) => string }} options
+ * @param {{ doc: Document, host: Node, items: ViewerFile[], start: number, onClose?: () => void, translate?: Translate }} options
  *   `host` holds the overlay: the page's body, or the shared piece's shadow root.
  * @returns {{ close: () => void }}
  */
-export function openViewer({ doc, host, items, start, onClose }) {
+export function openViewer({ doc, host, items, start, onClose, translate = inEnglish }) {
   const count = items.length;
   // Inside the piece's shadow root, the document only knows the piece itself has focus.
   const returnFocus = host instanceof ShadowRoot ? host.activeElement : doc.activeElement;
@@ -189,7 +223,7 @@ export function openViewer({ doc, host, items, start, onClose }) {
     class: 'shydesk-viewer',
     role: 'dialog',
     'aria-modal': 'true',
-    'aria-label': 'Attachment viewer',
+    'aria-label': translate(WORDS.viewer),
     tabindex: '-1',
   });
   // A constructed sheet, which a page CSP without style-src 'unsafe-inline' still applies, added
@@ -200,15 +234,15 @@ export function openViewer({ doc, host, items, start, onClose }) {
   const styled = host instanceof ShadowRoot ? host : doc;
   styled.adoptedStyleSheets = [...styled.adoptedStyleSheets, sheet];
   const controls = el('div', { class: 'controls' });
-  const line = el('p', { class: 'line', role: 'status', 'aria-label': 'Viewer status' });
-  const stage = el('div', { class: 'stage', 'aria-label': 'Viewer stage' });
+  const line = el('p', { class: 'line', role: 'status', 'aria-label': translate(WORDS.status) });
+  const stage = el('div', { class: 'stage', 'aria-label': translate(WORDS.stage) });
 
   const kindOf = (/** @type {number} */ index) => (items[index]?.mime.startsWith('video/') ? 'Video' : 'Photo');
 
   /** Applies `target` to what is shown and to the status line. */
   const apply = (/** @type {ViewerState} */ target) => {
     state = target;
-    line.textContent = stateLine(state, count, kindOf(state.index));
+    line.textContent = stateLine(state, count, kindOf(state.index), translate);
     if (shown !== null) {
       shown.style.transform = `translate(${String(state.panX)}px, ${String(state.panY)}px) scale(${String(state.zoom)}) rotate(${String(state.rotation)}deg)`;
     }
@@ -218,7 +252,9 @@ export function openViewer({ doc, host, items, start, onClose }) {
   const showFile = (/** @type {ViewerState} */ target) => {
     const file = items[target.index];
     if (file === undefined) return;
-    const name = `${kindOf(target.index)} ${String(target.index + 1)} full size`;
+    const isVideo = kindOf(target.index) === 'Video';
+    const name = fill(translate(isVideo ? WORDS.videoName : WORDS.photoName), { n: target.index + 1 });
+    const failed = fill(translate(isVideo ? WORDS.videoFailed : WORDS.photoFailed), { n: target.index + 1 });
     // preload=auto: WebKit never loads a WebKit-shrunk video under preload=metadata (shyden-labs/shydesk#188).
     const media = file.mime.startsWith('video/')
       ? el('video', { controls: '', playsinline: '', preload: 'auto', 'aria-label': name, draggable: 'false' })
@@ -248,11 +284,11 @@ export function openViewer({ doc, host, items, start, onClose }) {
     file.load().then(
       (address) => {
         if (shown !== media) return;
-        if (media instanceof HTMLVideoElement) reloadOnceIfRefused(media, name);
+        if (media instanceof HTMLVideoElement) reloadOnceIfRefused(media, failed);
         media.src = address;
       },
       () => {
-        if (shown === media) line.textContent = `${name} could not be loaded.`;
+        if (shown === media) line.textContent = failed;
       },
     );
   };
@@ -264,12 +300,12 @@ export function openViewer({ doc, host, items, start, onClose }) {
    */
   /** HTMLMediaElement.HAVE_NOTHING: no data at all yet. */
   const HAVE_NOTHING = 0;
-  const reloadOnceIfRefused = (/** @type {HTMLVideoElement} */ media, /** @type {string} */ name) => {
+  const reloadOnceIfRefused = (/** @type {HTMLVideoElement} */ media, /** @type {string} */ failed) => {
     let reloaded = false;
     const refused = () => {
       if (shown !== media) return;
       if (reloaded) {
-        line.textContent = `${name} could not be loaded.`;
+        line.textContent = failed;
         return;
       }
       reloaded = true;
@@ -287,43 +323,43 @@ export function openViewer({ doc, host, items, start, onClose }) {
   /** @type {[string, () => void][]} */
   const actions = [
     [
-      'Previous',
+      WORDS.previous,
       () => {
         showFile(prev(state, count));
       },
     ],
     [
-      'Next',
+      WORDS.next,
       () => {
         showFile(next(state, count));
       },
     ],
     [
-      'Zoom out',
+      WORDS.zoomOut,
       () => {
         zoomStep(1 / ZOOM_STEP);
       },
     ],
     [
-      'Zoom in',
+      WORDS.zoomIn,
       () => {
         zoomStep(ZOOM_STEP);
       },
     ],
     [
-      'Rotate left',
+      WORDS.rotateLeft,
       () => {
         apply(rotate(state, -1));
       },
     ],
     [
-      'Rotate right',
+      WORDS.rotateRight,
       () => {
         apply(rotate(state, 1));
       },
     ],
     [
-      'Close viewer',
+      WORDS.close,
       () => {
         close();
       },
@@ -331,7 +367,7 @@ export function openViewer({ doc, host, items, start, onClose }) {
   ];
   for (const [label, act] of actions) {
     const button = el('button', { type: 'button' });
-    button.textContent = label;
+    button.textContent = translate(label);
     button.addEventListener('click', act);
     controls.append(button);
   }
