@@ -13,9 +13,9 @@ const WORKFLOW = '.github/workflows/deploy-dev.yml';
 const workflow = () => withoutYamlQuotes(withoutYamlComments(readFileSync(WORKFLOW, 'utf8')));
 
 describe('deploy-dev', () => {
-  it('runs on every push to develop, on every pull request as a rehearsal, and otherwise only by hand', () => {
+  it('runs on every push to develop or main, on every pull request as a rehearsal, and otherwise only by hand', () => {
     expect(topLevel(workflow(), 'on')).toBe(
-      ['on:', '  push:', '    branches: [develop]', '  pull_request:', '  workflow_dispatch:'].join('\n'),
+      ['on:', '  push:', '    branches: [develop, main]', '  pull_request:', '  workflow_dispatch:'].join('\n'),
     );
   });
 
