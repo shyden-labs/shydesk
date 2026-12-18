@@ -12,7 +12,8 @@ export default {
     include: ['tests/integration/**/*.test.ts'],
     globalSetup: ['tests/integration/global-setup.ts'],
     // Prints the assertions each test ran (shyden-labs/shydesk#132).
-    setupFiles: ['tests/integration/assertion-log.ts'],
+    // The second refuses every connection outside the runner (shyden-labs/shydesk#394).
+    setupFiles: ['tests/integration/assertion-log.ts', 'tests/integration/outside-network-setup.ts'],
     // One shared database: a file reading the running total must not see another file change it.
     fileParallelism: false,
     testTimeout: 60_000,
