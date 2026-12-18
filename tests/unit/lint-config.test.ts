@@ -73,7 +73,6 @@ describe('eslint.config.js', () => {
       'coverage/',
       'node_modules/',
       '.assets/',
-      'scripts/workflow-lint/dist/',
     ]);
   });
 });

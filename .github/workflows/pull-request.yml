@@ -1,5 +1,6 @@
-# Every pull request's checks, copied from repo-template v0.3.1 (shyden-labs/shydesk#374); the
-# template's own self-test stays in the template.
+# Every pull request's checks: each job calls repo-template's reusable workflow at release v0.4.2, and
+# Dependabot moves the calls to each new release (shyden-labs/shydesk#374, shyden-labs/repo-template#361).
+# The template's own self-test stays in the template.
 name: pull-request
 on:
   # `edited` so a retitled pull request is checked again: without it, a title edit starts no run and the
@@ -16,7 +17,7 @@ jobs:
       contents: read
       pull-requests: read
       id-token: write
-    uses: $/.github/workflows/checks.yml
+    uses: shyden-labs/repo-template/.github/workflows/checks.yml@b3d8e18d0eae3eca92ee9cd85f91d7c8020c6990 # v0.4.2
     secrets:
       codecov-token: ${{ secrets.CODECOV_TOKEN }}
 
@@ -24,9 +25,10 @@ jobs:
   sonarcloud:
     needs: checks
     permissions:
+      actions: read # the called workflow downloads this run's artifact
       contents: read
       pull-requests: read
-    uses: $/.github/workflows/sonarcloud.yml
+    uses: shyden-labs/repo-template/.github/workflows/sonarcloud.yml@b3d8e18d0eae3eca92ee9cd85f91d7c8020c6990 # v0.4.2
     with:
       sonar-organization: shyden-labs
       sonar-project-key: shyden-labs_shydesk
@@ -36,14 +38,15 @@ jobs:
     secrets:
       sonar-token: ${{ secrets.SONAR_TOKEN }}
 
+  # GitHub's checker and shellcheck, zizmor and the lockfile check, on every workflow and action.
   workflow-lint:
     permissions:
       contents: read
-    uses: $/.github/workflows/workflow-lint.yml
+    uses: shyden-labs/repo-template/.github/workflows/workflow-lint.yml@b3d8e18d0eae3eca92ee9cd85f91d7c8020c6990 # v0.4.2
 
   # Dependabot's patch and minor updates merge themselves once every required check passes.
   dependabot-automerge:
     permissions:
       contents: write # the squash merge, when auto-merge fires
       pull-requests: write # turning auto-merge on
-    uses: $/.github/workflows/dependabot-automerge.yml
+    uses: shyden-labs/repo-template/.github/workflows/dependabot-automerge.yml@b3d8e18d0eae3eca92ee9cd85f91d7c8020c6990 # v0.4.2
