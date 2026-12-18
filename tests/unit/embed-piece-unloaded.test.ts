@@ -11,6 +11,10 @@ vi.mock('https://shydesk.test/embed-viewer.js', () => {
   throw new Error('the viewer could not be fetched');
 });
 
+vi.mock('https://shydesk.test/embed-text.js', () => {
+  throw new Error('the words could not be fetched');
+});
+
 const scripts: HTMLScriptElement[] = [];
 
 beforeAll(async () => {
@@ -82,5 +86,15 @@ describe('a page where the viewer cannot be fetched', () => {
     await vi.waitFor(() => {
       expect(root.querySelector('p[role="status"]')?.textContent).toBe('The file viewer could not open. Try again.');
     });
+  });
+});
+
+describe('a page whose language cannot be fetched', () => {
+  it('reads in English rather than not at all', async () => {
+    document.documentElement.setAttribute('lang', 'th');
+    route({ config: () => Response.json({}, { status: 500 }) });
+    const root = await mount('contact', 'The support form could not load here.');
+    document.documentElement.removeAttribute('lang');
+    expect(root.querySelector('p[role="status"]')?.getAttribute('aria-label')).toBe('Support status');
   });
 });

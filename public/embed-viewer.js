@@ -157,7 +157,7 @@ const VIEWER_CSS = `
  * the arrow keys, a sideways drag or swipe, and the controls move between
  * files; Esc and "Close viewer" close it and give focus back. Nothing in it
  * can change a file.
- * @param {{ doc: Document, host: Node, items: ViewerFile[], start: number, onClose?: () => void }} options
+ * @param {{ doc: Document, host: Node, items: ViewerFile[], start: number, onClose?: () => void, translate?: (english: string) => string }} options
  *   `host` holds the overlay: the page's body, or the shared piece's shadow root.
  * @returns {{ close: () => void }}
  */

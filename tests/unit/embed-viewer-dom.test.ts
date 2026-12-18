@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TABLES } from '../../public/embed-text.js';
 import { openViewer } from '../../public/embed-viewer.js';
 
 // The read-only viewer's page work (shyden-labs/shydesk#25, shyden-labs/shydesk#108):
@@ -576,5 +577,32 @@ describe('inside the shared piece', () => {
     focus.mockClear();
     viewer.close();
     expect(focus).not.toHaveBeenCalled();
+  });
+});
+
+// shyden-labs/shydesk#309: the piece hands the viewer its language.
+describe('the viewer in another language', () => {
+  it.each(['id', 'th', 'vi', 'zh'])('names every control, the file and its state in %s', async (language) => {
+    const t = (english: string) => {
+      const found = TABLES[language]?.[english];
+      if (found === undefined) throw new Error(`no ${language} line for "${english}"`);
+      return found;
+    };
+    const items = [{ mime: 'image/jpeg', load: () => Promise.reject(new Error('gone')) }];
+    const viewer = openViewer({ doc: document, host: document.body, items, start: 0, translate: t });
+    const overlay = document.querySelector('.shydesk-viewer');
+    const line = overlay?.querySelector('[role="status"]');
+    expect(overlay?.getAttribute('aria-label')).toBe(t('Attachment viewer'));
+    expect(line?.getAttribute('aria-label')).toBe(t('Viewer status'));
+    expect(overlay?.querySelector('.stage')?.getAttribute('aria-label')).toBe(t('Viewer stage'));
+    expect([...(overlay?.querySelectorAll('button') ?? [])].map((one) => one.textContent)).toEqual(
+      ['Previous', 'Next', 'Zoom out', 'Zoom in', 'Rotate left', 'Rotate right', 'Close viewer'].map(t),
+    );
+    expect(overlay?.querySelector('img')?.alt).toBe(t('Photo {n} full size').replace('{n}', '1'));
+    const state = t('Photo {n} of {count}, zoom {zoom}%, rotated {angle}°');
+    expect(line?.textContent).toBe(state.replace('{n}', '1').replace('{count}', '1').replace('{zoom}', '100').replace('{angle}', '0'));
+    await flush();
+    expect(line?.textContent).toBe(t('Photo {n} full size could not be loaded.').replace('{n}', '1'));
+    viewer.close();
   });
 });

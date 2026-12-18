@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
+import { TABLES } from '../../public/embed-text.js';
 
 // The shared support piece (shyden-labs/shydesk#19, shyden-labs/shydesk#20, shyden-labs/shydesk#21, shyden-labs/shydesk#24,
 // shyden-labs/shydesk#25, shyden-labs/shydesk#61): the
@@ -30,6 +31,7 @@ vi.mock('https://shydesk.test/embed-media.js', async () => ({
   ...stand.media,
 }));
 vi.mock('https://shydesk.test/embed-viewer.js', () => ({ openViewer: stand.openViewer }));
+vi.mock('https://shydesk.test/embed-text.js', async () => vi.importActual('../../public/embed-text.js'));
 
 type Route = (init: RequestInit | undefined) => Response | Promise<Response>;
 let routes: Record<string, Route> = {};
@@ -125,6 +127,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   document.body.replaceChildren();
+  document.documentElement.removeAttribute('lang');
   location.hash = '';
 });
 
@@ -1104,5 +1107,122 @@ describe('the state a partner page reads', () => {
     routes['GET appeals'] = () => json({}, 500);
     const { piece } = await mount({ product: 'demo', view: 'appeal' }, 'The support form could not load here.');
     expect(state(piece)).toBe('failed');
+  });
+});
+
+// shyden-labs/shydesk#309: the words come from the language table; the tables' own lines are
+// checked in tests/unit/embed-text.test.ts.
+describe('the page language', () => {
+  const LANGUAGES = ['id', 'th', 'vi', 'zh'];
+  /** `english` in `language`; a line with no entry fails the test rather than passing as English. */
+  const words = (language: string) => (english: string) => {
+    const found = TABLES[language]?.[english];
+    if (found === undefined) throw new Error(`no ${language} line for "${english}"`);
+    return found;
+  };
+
+  /** The first thing the piece says, before anything has loaded. */
+  function firstLine(attribute: string | null, page: string | null) {
+    if (page !== null) document.documentElement.setAttribute('lang', page);
+    const piece = document.createElement('shydesk-support');
+    if (attribute !== null) piece.setAttribute('lang', attribute);
+    document.body.append(piece);
+    return piece.shadowRoot?.querySelector('p[role="status"]')?.textContent;
+  }
+
+  it.each([
+    ['id', null, 'id'],
+    ['th', null, 'th'],
+    ['vi', null, 'vi'],
+    ['zh', null, 'zh'],
+    ['zh-Hans', null, 'zh'],
+    ['zh-CN', null, 'zh'],
+    ['ID-id', null, 'id'],
+    [null, 'th', 'th'],
+    ['', 'vi-VN', 'vi'],
+    ['id', 'th', 'id'],
+  ])('lang=%j on a page in %j says it is loading in %s at once', (attribute, page, language) => {
+    expect(firstLine(attribute, page)).toBe(words(language)('Loading the support form…'));
+  });
+
+  it.each([
+    ['en', 'id'],
+    ['fr', 'id'],
+    [null, 'fr'],
+    [null, null],
+    ['constructor', null],
+  ])('lang=%j on a page in %j says it is loading in English', (attribute, page) => {
+    expect(firstLine(attribute, page)).toBe('Loading the support form…');
+  });
+
+  it.each(LANGUAGES)('the contact form reads in %s, with the words the API refuses a request in', async (lang) => {
+    const t = words(lang);
+    routes['GET config'] = () => json(config);
+    routes['POST tickets'] = () => json({ errors: { email: 'Enter a valid email address.', subject: 'A line with no entry.' } }, 400);
+    const { root, piece, status } = await mount({ product: 'demo', view: 'contact', lang }, t('Complete the check below to send.'));
+    const fields = controls(root);
+    expect(Object.keys(fields)).toEqual([t('Email'), t('Subject'), t('Category'), t('Message'), 'Order', 'Platform', 'Mood']);
+    const options = [...(fields[t('Category')]?.options ?? [])].map((one) => [one.value, one.textContent]);
+    expect(options).toEqual([
+      ['question', t('Question')],
+      ['bug', t('Something is not working')],
+      ['mystery', 'mystery'],
+    ]);
+    expect(root.querySelector('.picker-name')?.textContent).toBe(t('Photos and videos'));
+    expect(piece.querySelector('input[type="file"]')?.getAttribute('aria-label')).toBe(t('Photos and videos'));
+    expect(root.querySelector('p[role="status"]')?.getAttribute('aria-label')).toBe(t('Support status'));
+    expect(root.querySelector('button[type="submit"]')?.textContent).toBe(t('Send'));
+    await vi.waitFor(() => {
+      expect(stand.turnstile.render).toHaveBeenCalled();
+    });
+    const turnstile = stand.turnstile.render.mock.calls.at(-1)?.[1] as { callback: (token: string) => void };
+    turnstile.callback('token');
+    expect(status()).toBe(t('Ready to send'));
+    submit(root.querySelector('form'));
+    await vi.waitFor(() => {
+      expect(status()).toBe(t('Check the fields marked below.'));
+    });
+    const errors = [...root.querySelectorAll('.error')].map((one) => one.textContent).filter((line) => line !== '');
+    expect(errors).toEqual([t('Enter a valid email address.'), 'A line with no entry.']);
+  });
+
+  it.each(LANGUAGES)('a ticket page reads in %s, and hands the viewer the same words', async (lang) => {
+    const t = words(lang);
+    location.hash = '#t=secret';
+    routes['GET ticket'] = () => json(thread);
+    routes['GET config'] = () => json(config);
+    const { root } = await mount({ product: 'demo', view: 'ticket', lang }, '');
+    const log = root.querySelector('[role="log"]');
+    expect(log?.getAttribute('aria-label')).toBe(t('Conversation'));
+    expect([...(log?.querySelectorAll('strong') ?? [])].map((one) => one.textContent)).toEqual([t('You'), t('Support')]);
+    const previews = [...(log?.querySelectorAll<HTMLButtonElement>('button.preview') ?? [])];
+    expect(previews.map((one) => one.getAttribute('aria-label'))).toEqual([
+      t('Open photo {n}').replace('{n}', '1'),
+      t('Open video {n}').replace('{n}', '2'),
+    ]);
+    expect([...(log?.querySelectorAll('article > p:not(.text)') ?? [])].map((one) => one.textContent)).toEqual([
+      `${t('Attachment')}, 2 KB`,
+      t('Attachment removed after 30 days.'),
+      `${t('Video')}, 3 KB`,
+    ]);
+    expect(root.querySelector('textarea')?.getAttribute('aria-label')).toBe(t('Reply'));
+    expect(root.querySelector('button[type="submit"]')?.textContent).toBe(t('Send reply'));
+    previews[0]?.click();
+    await vi.waitFor(() => {
+      expect(stand.openViewer).toHaveBeenCalledTimes(1);
+    });
+    const { translate } = stand.openViewer.mock.calls[0]?.[0] as { translate: (english: string) => string };
+    expect(translate('Close viewer')).toBe(t('Close viewer'));
+  });
+
+  it.each(LANGUAGES)('the appeal view reads in %s', async (lang) => {
+    const t = words(lang);
+    location.hash = '#appeal=notice-token';
+    routes['GET appeals'] = () => json({ label: 'Banned from chat for 7 days', can_appeal: true });
+    const { root } = await mount({ product: 'demo', view: 'appeal', lang }, '');
+    expect(root.querySelector('section')?.getAttribute('aria-label')).toBe(t('Decision'));
+    expect(root.querySelector('h2')?.textContent).toBe(t('Appeal this decision'));
+    expect(Object.keys(controls(root))).toEqual([t('Email'), t('Message')]);
+    expect(root.querySelector('button[type="submit"]')?.textContent).toBe(t('Send appeal'));
   });
 });
