@@ -62,6 +62,7 @@ describe('smoke.yml', () => {
     expect(steps().map((step) => step.split('\n')[0]?.trim())).toEqual([
       '- uses: actions/checkout@<sha>',
       '- id: node',
+      '- name: Download Node',
       '- uses: actions/setup-node@<sha>',
       '- name: Mint the DEV pass',
       '- name: Install',
@@ -99,7 +100,7 @@ describe('smoke.yml', () => {
   });
 
   it('downloads Node, the packages and the browser fresh, each under its own time limit', () => {
-    expect(steps().filter((step) => step.includes('timeout-minutes: 5') || step.includes('timeout-minutes: 10')).length).toBe(4);
+    expect(steps().filter((step) => step.includes('timeout-minutes: 5') || step.includes('timeout-minutes: 10')).length).toBe(5);
     expect(stepNamed('Install')).toBe(
       ['      - name: Install', '        timeout-minutes: 10', '        run: node scripts/npm-ci.ts'].join('\n'),
     );

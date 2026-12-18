@@ -293,7 +293,7 @@ const READ_STEP = [
   '    test -n "$version"',
   '    echo "version=$version" >> "$GITHUB_OUTPUT"',
 ];
-/** Node's download cache, the one step allowed between the read and setup-node (shyden-labs/shydesk#305). */
+/** Node's download cache, allowed between the read and setup-node (shyden-labs/shydesk#305). */
 const NODE_CACHE_STEP = [
   /^- uses: actions\/cache@<sha>$/,
   /^ {2}timeout-minutes: 5$/,
@@ -303,13 +303,22 @@ const NODE_CACHE_STEP = [
 ];
 const isNodeCache = (step: string[]) =>
   step.length === NODE_CACHE_STEP.length && NODE_CACHE_STEP.every((re, i) => re.test(step[i] as string));
+/** Node's download, tried again when it fails, allowed right before setup-node (shyden-labs/shydesk#408). */
+const NODE_DOWNLOAD_STEP = [
+  '- name: Download Node',
+  '  timeout-minutes: 5',
+  '  env:',
+  '    NODE_VERSION: ${{ steps.node.outputs.version }}',
+  '  run: scripts/node-download.sh "$NODE_VERSION"',
+];
+const isNodeDownload = (step: string[]) => JSON.stringify(step) === JSON.stringify(NODE_DOWNLOAD_STEP);
 const TAKES_THE_READ = /^\s+node-version:\s*\$\{\{\s*steps\.node\.outputs\.version\s*\}\}\s*$/;
 
 /**
  * Every `actions/setup-node` step in one workflow, named with what is wrong:
  * it must take `node-version` from the read step, read no version file, and
  * come right after the read step, written exactly, with at most Node's own
- * download cache between them, or that workflow runs a Node of its own choosing. A step runs from its `- ` line to the next line
+ * download cache and download between them, or that workflow runs a Node of its own choosing. A step runs from its `- ` line to the next line
  * indented no deeper, so a later step's key is never credited to it.
  */
 const setupNodeSteps = (file: string, source: string): { where: string; wrong: string[] }[] => {
@@ -333,7 +342,8 @@ const setupNodeSteps = (file: string, source: string): { where: string; wrong: s
         .map((l) => withoutPinnedShas(l.slice(dash)));
       return { from, text };
     };
-    const next = stepBefore(start);
+    const nearest = stepBefore(start);
+    const next = isNodeDownload(nearest.text) ? stepBefore(nearest.from) : nearest;
     const previous = isNodeCache(next.text) ? stepBefore(next.from).text : next.text;
     const wrong = [
       ...(step.some((l) => TAKES_THE_READ.test(l)) ? [] : ["does not take the read step's version"]),
@@ -405,6 +415,7 @@ describe('the template runs one Node and one runner, pinned exactly', () => {
     '          path: ${{ runner.tool_cache }}/node/${{ steps.node.outputs.version }}',
     '          key: node-${{ steps.node.outputs.version }}-${{ runner.os }}-${{ runner.arch }}',
   ];
+  const NODE_DOWNLOAD_PLANT = NODE_DOWNLOAD_STEP.map((line) => `      ${line}`);
   const wrongIn = (text: string) => setupNodeSteps('ci.yml', text).map(({ wrong }) => wrong);
 
   it.each([
@@ -436,6 +447,13 @@ describe('the template runs one Node and one runner, pinned exactly', () => {
       [['does not follow the read step']],
     ],
     ["has Node's cache between the read and itself", steps(...READ, ...NODE_CACHE_PLANT, ...SETUP), [[]]],
+    ["has Node's download between the read and itself", steps(...READ, ...NODE_DOWNLOAD_PLANT, ...SETUP), [[]]],
+    ["has Node's cache, then its download, between", steps(...READ, ...NODE_CACHE_PLANT, ...NODE_DOWNLOAD_PLANT, ...SETUP), [[]]],
+    [
+      'has a download of another version between',
+      steps(...READ, ...NODE_DOWNLOAD_PLANT.map((l) => l.replace('"$NODE_VERSION"', '24.0.0')), ...SETUP),
+      [['does not follow the read step']],
+    ],
     [
       "has Node's cache and another step between",
       steps(...READ, '      - run: true', ...NODE_CACHE_PLANT, ...SETUP),
