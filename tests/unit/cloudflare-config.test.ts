@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import config from '../../cloudflare.config.ts';
-import { DATABASES } from '../../scripts/release.ts';
 
 /**
  * What cf deploys (shyden-labs/shydesk#386): the Worker as each mode describes it, `prod` for the live
@@ -28,12 +27,6 @@ describe('cloudflare.config.ts', () => {
       workersDev: true,
       observability: { enabled: true },
     });
-  });
-
-  // The release commands take a database by its id alone (shyden-labs/shydesk#365).
-  it("a release to live uses live's own database", () => {
-    expect(workerIn('prod').env).toMatchObject({ DB: { id: DATABASES.prod } });
-    expect(DATABASES.prod).toMatch(/^[0-9a-f-]{36}$/);
   });
 
   // The API docs (shyden-labs/shydesk#26) are served only through the Worker's staff check in src/api/docs.ts.

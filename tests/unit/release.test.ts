@@ -18,6 +18,12 @@ const CODE = 'output/v1/workers/default/bundle/index.js';
 const PROD_DB = DATABASES.prod ?? 'no live database';
 
 describe('a release step', () => {
+  // cf takes a database by its id alone, so the id is written in both places.
+  it("uses live's database as cloudflare.config.ts names it", () => {
+    const live = /^const PROD = \{$[^]*?\bDB: bindings\.d1\(\{ name: 'shydesk', id: '([0-9a-f-]{36})' \}\)/m;
+    expect(live.exec(readFileSync('cloudflare.config.ts', 'utf8'))?.[1]).toBe(DATABASES.prod);
+  });
+
   it('builds every environment once and packs them into release/build.tgz, naming the code by its SHA-256', () => {
     expect(plan(['build'], {})).toEqual([
       ['rm', '-rf', 'release'],
