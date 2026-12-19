@@ -6,7 +6,8 @@ import { MESSAGES } from '../../src/customer/messages.ts';
 // (global rule, 2026-11-02): nothing a customer reads says we, us, our, I,
 // me, my, the team or solo (shyden-labs/shydesk#19 AC4). This reads every
 // string literal in the shared piece and every message the customer API sends.
-const BANNED = /\b(we|us|our|ours|i|me|my|mine|team|solo)\b/i;
+// Edges are any letter's, not only a-z's: the piece's Vietnamese "tải" holds no "i" (shyden-labs/shydesk#309).
+const BANNED = /(?<!\p{L})(we|us|our|ours|i|me|my|mine|team|solo)(?!\p{L})/iu;
 const PIECE = readFileSync(new URL('../../public/embed.js', import.meta.url), 'utf8');
 
 /** Every '...', "..." and `...` literal in the source, comments left out. */
@@ -24,6 +25,7 @@ describe('customer copy', () => {
   it('catches a banned word', () => {
     expect(BANNED.test('Our team will reply')).toBe(true);
     expect(BANNED.test('Reply from support')).toBe(false);
+    expect(BANNED.test('Đang tải')).toBe(false);
   });
 
   it.each(literals(PIECE).filter((s) => /[a-z] [a-z]/i.test(s)))('piece text "%s" has no banned word', (text) => {

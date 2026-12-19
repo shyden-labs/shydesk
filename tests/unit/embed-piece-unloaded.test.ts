@@ -84,3 +84,13 @@ describe('a page where the viewer cannot be fetched', () => {
     });
   });
 });
+
+describe('a page whose language cannot be fetched', () => {
+  it('reads in English rather than not at all', async () => {
+    document.documentElement.setAttribute('lang', 'th');
+    route({ config: () => Response.json({}, { status: 500 }) });
+    const root = await mount('contact', 'The support form could not load here.');
+    document.documentElement.removeAttribute('lang');
+    expect(root.querySelector('p[role="status"]')?.getAttribute('aria-label')).toBe('Support status');
+  });
+});

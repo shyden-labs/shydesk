@@ -78,13 +78,17 @@ export function seedSql(suiteOrigin: string, otherOrigins: readonly string[] = [
   ].join('\n');
 }
 
-/** The demo page with its piece loaded from `shydesk` for `product`. */
-export function demoPage(html: string, shydesk: string, product: string): string {
+/** The demo page with its piece loaded from `shydesk` for `product`, page and piece both in `language`. */
+export function demoPage(html: string, shydesk: string, product: string, language = 'en'): string {
+  if (!/^[a-z]{2}(-[a-z]+)?$/i.test(language)) throw new Error(`${language} is not a language tag`);
   if (!PRODUCT_ID.test(product)) throw new Error(`${product} is not a product id`);
   if (!html.includes(`${NON_PROD_SHYDESK}/embed.js`) || !html.includes('product="demo"')) {
     throw new Error('the demo page no longer loads the Non-Prod piece for product "demo"');
   }
-  return html.replace(`${NON_PROD_SHYDESK}/embed.js`, `${shydesk}/embed.js`).replace('product="demo"', `product="${product}"`);
+  return html
+    .replace(`${NON_PROD_SHYDESK}/embed.js`, `${shydesk}/embed.js`)
+    .replace('product="demo"', `product="${product}"`)
+    .replaceAll('lang="en"', `lang="${language}"`);
 }
 
 /**

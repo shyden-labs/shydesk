@@ -124,10 +124,10 @@ function servePages(port: number): Promise<Server> {
     }
     const demo = DEMO_PAGES[path];
     if (demo !== undefined) {
-      const product = new URL(request.url ?? '/', 'https://x').searchParams.get('product') ?? 'demo';
+      const query = new URL(request.url ?? '/', 'https://x').searchParams;
       try {
         const local = shydeskOrigin(`http://${request.headers.host ?? ''}`);
-        const page = demoPage(readFileSync(demo, 'utf8'), local, product);
+        const page = demoPage(readFileSync(demo, 'utf8'), local, query.get('product') ?? 'demo', query.get('lang') ?? 'en');
         response.writeHead(200, { 'content-type': TYPES['.html'], 'content-security-policy': pageStylePolicy(page) }).end(page);
       } catch (error) {
         response.writeHead(400, { 'content-type': 'text/plain' }).end((error as Error).message);

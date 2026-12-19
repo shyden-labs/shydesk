@@ -115,6 +115,13 @@ describe('demoPage', () => {
     );
   });
 
+  it('sets the page and its piece to the language asked for, and refuses anything that is not one', () => {
+    const page = demoPage('<html lang="en">' + html, 'http://localhost:8787', 'demo', 'zh-Hans');
+    expect(page).toContain('<html lang="zh-Hans">');
+    expect(page).not.toContain('lang="en"');
+    expect(() => demoPage(html, 'http://localhost:8787', 'demo', '"><script>')).toThrow('not a language tag');
+  });
+
   it('refuses a product id that is not plain', () => {
     expect(() => demoPage(html, 'http://localhost:8787', '"><script>')).toThrow('not a product id');
   });
