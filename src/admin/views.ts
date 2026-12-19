@@ -1,7 +1,18 @@
 import { html } from 'hono/html';
 import type { HtmlEscapedString } from 'hono/utils/html';
 import { overdueLine, type Overdue } from '../desk/overdue.ts';
-import type { ApiKeySummary, Canned, Moderation, Product, PunishmentDef, StaffInput, SupportField, TicketType } from '../products.ts';
+import {
+  PIECE_LANGUAGES,
+  type ApiKeySummary,
+  type Canned,
+  type Moderation,
+  type PieceLanguage,
+  type Product,
+  type PunishmentDef,
+  type StaffInput,
+  type SupportField,
+  type TicketType,
+} from '../products.ts';
 
 /**
  * The admin settings pages (shyden-labs/shydesk#17). Plain server-rendered
@@ -177,12 +188,29 @@ export const fieldsToText = (fields: SupportField[]): string =>
     .map((f) => [f.label, f.kind, f.required ? 'required' : 'optional', ...(f.options?.length ? [f.options.join(', ')] : [])].join('; '))
     .join('\n');
 
+/** The fields' words in `language` (shyden-labs/shydesk#309), one field per line, as its textarea shows them. */
+export const wordsToText = (fields: SupportField[], language: PieceLanguage): string =>
+  fields
+    .flatMap((f) => f.words?.[language] ?? [])
+    .map((w) => [w.label, ...(w.options ? [w.options.join(', ')] : [])].join('; '))
+    .join('\n');
+
+/** The support form's textareas for other languages. */
+const wordBoxes = (words: Record<PieceLanguage, string>) =>
+  (Object.entries(PIECE_LANGUAGES) as [PieceLanguage, string][]).map(
+    ([language, name]) =>
+      html` <label for="words_${language}"
+          >The fields in ${name}, one line each in the same order: label; options for a choice list. Empty shows English.</label
+        >
+        <textarea id="words_${language}" name="words_${language}" rows="4" lang="${language}">${words[language]}</textarea>`,
+  );
+
 export interface ProductPageData {
   product: Product;
   form?: ProductForm;
   type: TicketType | null;
   /** What was typed in the support form when it was refused. */
-  supportForm?: { name: string; fields: string };
+  supportForm?: { name: string; fields: string; words: Record<PieceLanguage, string> };
   canned: Canned[];
   keys: ApiKeySummary[];
   /** Release 2 settings (shyden-labs/shydesk#58): never the signing secret itself. */
@@ -256,7 +284,12 @@ const moderationSection = (d: ProductPageData): Page => {
 /** A product's settings: the product, its support fields, canned replies and API keys. */
 export const productPage = (d: ProductPageData): Page => {
   const id = d.product.id;
-  const support = d.supportForm ?? { name: d.type?.name ?? '', fields: fieldsToText(d.type?.fields ?? []) };
+  const saved = d.type?.fields ?? [];
+  const support = d.supportForm ?? {
+    name: d.type?.name ?? '',
+    fields: fieldsToText(saved),
+    words: { id: wordsToText(saved, 'id'), th: wordsToText(saved, 'th'), vi: wordsToText(saved, 'vi'), zh: wordsToText(saved, 'zh') },
+  };
   return layout(
     d.product.name,
     html`<h2>Settings</h2>
@@ -272,7 +305,7 @@ export const productPage = (d: ProductPageData): Page => {
         <label for="supportName">Ticket type name</label>
         <input id="supportName" name="name" value="${support.name}" required />
         <label for="fields">Extra fields, one per line: label; text or select; required or optional; options for a choice list</label>
-        <textarea id="fields" name="fields" rows="4">${support.fields}</textarea>
+        <textarea id="fields" name="fields" rows="4">${support.fields}</textarea>${wordBoxes(support.words)}
         <button type="submit">Save support fields</button>
       </form>
 

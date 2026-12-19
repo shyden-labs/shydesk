@@ -23,7 +23,9 @@ In **Admin > Products**, add the product with:
 - **Ticket page URL**: the page that shows a customer's ticket. The private
   link is this URL followed by `#t=<token>`. The token stays in the fragment,
   so it never reaches any server log.
-- A **support type** with any extra fields the form should ask for.
+- A **support type** with any extra fields the form should ask for, and their
+  labels and choices in the piece's other languages (a language left empty
+  shows English).
 
 ## 2. Add the piece to the support page
 
