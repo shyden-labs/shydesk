@@ -476,8 +476,8 @@ describe('replying', () => {
     async (language) => {
       const { post, mails } = setup({ tickets: [{ ...(await sealed('the-token')), language }] });
       expect((await post('/desk/tickets/t1/reply', { body: 'We fixed it' })).headers.get('Location')).toBe('/desk/tickets/t1?mail=sent');
-      expect(mails[0]?.subject).toBe(emailIn(language, 'ShyTalk').subject);
-      expect(mails[0]?.text).toContain(emailIn(language, 'ShyTalk').view);
+      expect(mails[0]?.subject).toBe(emailIn(language, 'Product shytalk').subject);
+      expect(mails[0]?.text).toContain(emailIn(language, 'Product shytalk').view);
     },
   );
 

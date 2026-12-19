@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { noticeSubject, sendNoReply, type Deliver, type MailEnv } from '../../src/mail/notify.ts';
+import { sendNoReply, type Deliver, type MailEnv } from '../../src/mail/notify.ts';
 import { SmtpError } from '../../src/mail/smtp.ts';
+import { customerWords } from '../../src/mail/words.ts';
 import type { Product } from '../../src/products.ts';
 import { standInDb } from './d1-stand-in.ts';
 import { EMAIL_LANGUAGES, emailIn } from '../fixtures/email-words.ts';
@@ -81,7 +82,7 @@ describe('the notice', () => {
         'mail.example',
       ],
     ]);
-    expect(noticeSubject('Yawelo Idle')).toBe('Your Yawelo Idle support request');
+    expect(customerWords(null).subject('Yawelo Idle')).toBe('Your Yawelo Idle support request');
   });
 
   it.each(EMAIL_LANGUAGES)(

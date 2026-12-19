@@ -881,6 +881,10 @@ components:
             type: string
         turnstileToken:
           type: string
+        language:
+          type: string
+          enum: [en, id, th, vi, zh]
+          description: The language the form was shown in. The customer's emails are written in it; any other value, or none, gives English.
     TicketCreated:
       type: object
       additionalProperties: false

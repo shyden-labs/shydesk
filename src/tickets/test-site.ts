@@ -1,3 +1,6 @@
+import { customerWords } from '../mail/words.ts';
+import type { PieceLanguage } from '../products.ts';
+
 /**
  * Tickets from a product's TEST site (shyden-labs/shydesk#263; Shyden 2026-11-22):
  * they reach the live desk marked TEST, link to the TEST site's own ticket page,
@@ -5,10 +8,8 @@
  */
 
 /** The reply a TEST site's customer gets, in the wording Shyden approved on 2026-11-22. */
-export const testSiteReply = (productName: string): string =>
-  `Thanks for trying the test version of ${productName}. Your message has arrived safely. ` +
-  `Requests from the live version of ${productName} are always answered first, so messages from the test version ` +
-  `have no set reply time and may not always get a reply. Every report still helps make ${productName} better.`;
+export const testSiteReply = (productName: string, language?: PieceLanguage | null): string =>
+  customerWords(language).testSite(productName);
 
 /**
  * The product's ticket page, moved onto the TEST site the ticket came from. The live page for a

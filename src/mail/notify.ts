@@ -1,19 +1,15 @@
 import type { D1Database } from '@cloudflare/workers-types';
 import type { PieceLanguage, Product } from '../products.ts';
 import type { SmtpLogin, SmtpMail } from './smtp.ts';
+import { customerWords } from './words.ts';
 
 /**
  * The no-reply notice sent when a ticket changes (shyden-labs/shydesk#18).
- * Its copy is fixed and the same for a new ticket and every later notice
+ * Its copy is fixed per language (words.ts) and the same for a new ticket and every later notice
  * (shyden-labs/shydesk#272): the product name and the private link, never any reply text. A send is counted against the
  * product's monthly share before anything is delivered, and a failure is
  * returned as `failed` for the caller to show; nothing is sent twice.
  */
-
-/** The one subject every notice carries, naming the product (shyden-labs/shydesk#272). */
-export function noticeSubject(productName: string): string {
-  return `Your ${productName} support request`;
-}
 
 /** Hands one mail to the SMTP server under the sender's login. In the Worker: `sendSmtp` over a socket. */
 /** `host` is the Worker's SMTP_HOST setting, which may be unset; a Deliver refuses to send without it. */
@@ -117,13 +113,15 @@ export async function sendNoReply(
   let noticeId: string | null = null;
   try {
     const { login, host } = senderLogin(env.SMTP_LOGINS, product.senderAddress);
+    const words = customerWords(about.language);
+    const support = words.support(product.name);
     const lead = about.lead === undefined ? '' : `${about.lead}\r\n\r\n`;
     const mail: SmtpMail = {
       from: product.senderAddress,
-      fromName: `${product.name} support`,
+      fromName: support,
       to,
-      subject: noticeSubject(product.name),
-      text: `${product.name} support\r\n\r\n${lead}Your support request can be viewed here: ${link}`,
+      subject: words.subject(product.name),
+      text: `${support}\r\n\r\n${lead}${words.view} ${link}`,
     };
     // Written down before it leaves, so a bounce that comes back fast finds its row (shyden-labs/shydesk#232).
     if (env.BOUNCE_DOMAIN !== undefined) {
