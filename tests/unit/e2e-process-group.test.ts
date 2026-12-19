@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { stopGroup } from '../e2e/harness/process-group.ts';
 
-// The e2e suite's local ShyDesk is `npx wrangler dev`, which starts wrangler and workerd under it. Killing only
+// The e2e suite's local ShyDesk is `vite preview`, which starts workerd under it. Killing only
 // the process spawn returned left them holding port 8787, so the next suite start talked to the old server with
 // its database deleted (shyden-labs/shydesk#335, probe run 46326389481).
 const child = (pid: number | undefined) => ({ pid });

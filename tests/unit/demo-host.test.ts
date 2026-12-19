@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { parse } from 'yaml';
+import demoHost from '../../demo-host/cloudflare.config.ts';
 
 // The demo support page (shyden-labs/shydesk#19) is its own static Worker on
 // the Non-Prod account, and the dev deploy upserts its product into
@@ -9,19 +9,13 @@ const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta
 const NON_PROD_SUBDOMAIN = 'shydesk-non-prod';
 
 describe('the demo host', () => {
-  // JSONC with comments: YAML reads it once the comment lines are dropped.
-  const config = parse(read('demo-host/wrangler.jsonc').replace(/^\s*\/\/.*$/gm, '')) as Record<string, unknown>;
-  const origin = `https://${String(config.name)}.${NON_PROD_SUBDOMAIN}.workers.dev`;
+  const { worker } = demoHost;
+  const origin = `https://${worker.name}.${NON_PROD_SUBDOMAIN}.workers.dev`;
   const seed = read('demo-host/seed.sql');
 
   it('is a static page on workers.dev with no Worker code', () => {
-    expect(config).toEqual({
-      $schema: '../node_modules/wrangler/config-schema.json',
-      name: 'shydesk-demo',
-      compatibility_date: expect.any(String) as unknown,
-      workers_dev: true,
-      assets: { directory: './public' },
-    });
+    // Its files are the folder the deploy names (.github/workflows/deploy-dev.yml): `cf deploy public`.
+    expect(worker).toEqual({ name: 'shydesk-demo', compatibilityDate: '2026-10-20', workersDev: true, assets: {} });
   });
 
   it("allows the demo product only on the demo page's own origin, and gives it a support type", () => {

@@ -201,7 +201,7 @@ describe('socketDeliver', () => {
     expect(log.closed).toBe(1);
   });
 
-  // shyden-labs/shydesk#324: one line per send, read with `wrangler tail`, naming no address.
+  // shyden-labs/shydesk#324: one line per send, read in Workers Logs, naming no address.
   it('logs the host and the time of each step, with the total, and no address', async () => {
     let call = 0;
     let at = 0;

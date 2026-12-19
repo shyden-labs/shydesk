@@ -1,7 +1,7 @@
 /**
  * What every e2e run needs before its first test, whichever runner drives it
- * (shyden-labs/shydesk#176): this branch's ShyDesk under `wrangler dev` with a
- * fresh local D1, the suite's pages and the demo pages on one port, and a
+ * (shyden-labs/shydesk#176): this branch's ShyDesk, built and served by
+ * Vite with a fresh local D1, the suite's pages and the demo pages on one port, and a
  * sign-in key for the rep. WebdriverIO's config and Playwright's global setup
  * both start the suite here, so the two runs test the same thing.
  */
@@ -11,19 +11,25 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import { extname, join, normalize } from 'node:path';
-import { NPX_CLI } from '../../../scripts/command-path.ts';
+import { buildApiDocs } from '../../../scripts/build-api-docs.ts';
 import {
   E2E_ACCESS_AUD,
   E2E_ACCESS_TEAM,
   E2E_REP,
+  SHYDESK_PORT,
+  databaseArgs,
   demoPage,
+  localShydeskEnv,
   pageStylePolicy,
   seedSql,
   shydeskOrigin,
-  wranglerDevArgs,
 } from './local-shydesk.ts';
 import { stopGroup } from './process-group.ts';
 
+const CF = 'node_modules/cf/bin/cf';
+const VITE = 'node_modules/vite/bin/vite.js';
+/** The local ShyDesk's own configuration (shyden-labs/shydesk#386). */
+const SHYDESK = 'tests/e2e/harness/shydesk';
 const PAGES = 'tests/e2e/pages';
 const DEMO_PAGES: Record<string, string> = {
   'contact.html': 'demo-host/public/index.html',
@@ -69,23 +75,23 @@ async function accessStandIn(): Promise<string> {
 }
 
 /**
- * Starts this branch's ShyDesk under `wrangler dev` with a fresh local D1
- * (migrations, then the seed) and waits until /health answers, failing at
+ * Builds this branch's ShyDesk and serves the build with a fresh local D1
+ * (migrations, then the seed), then waits until /health answers, failing at
  * SHYDESK_START_MS naming the log.
  */
 async function startShydesk({ runsDir, base, suiteOrigins }: SuiteOptions): Promise<ChildProcess> {
   const state = join(runsDir, 'shydesk-state');
   const shydesk = shydeskOrigin(base);
-  const seed = join(runsDir, 'seed.sql');
-  writeFileSync(seed, seedSql(base, suiteOrigins));
-  const local = ['--local', '--persist-to', state];
-  execFileSync(process.execPath, [NPX_CLI, 'wrangler', 'd1', 'migrations', 'apply', 'DB', ...local], { stdio: 'inherit' });
-  execFileSync(process.execPath, [NPX_CLI, 'wrangler', 'd1', 'execute', 'DB', ...local, '--file', seed], { stdio: 'inherit' });
+  for (const args of databaseArgs(state, seedSql(base, suiteOrigins))) execFileSync(process.execPath, [CF, ...args], { stdio: 'inherit' });
+  const env = { ...process.env, ...localShydeskEnv(state, await accessStandIn()) };
+  buildApiDocs('.', '.assets');
+  execFileSync(process.execPath, [VITE, 'build', SHYDESK], { stdio: 'inherit', env });
   const log = join(runsDir, 'shydesk.log');
   writeFileSync(log, '');
-  const server = spawn(process.execPath, [NPX_CLI, ...wranglerDevArgs(state, await accessStandIn())], {
+  const server = spawn(process.execPath, [VITE, 'preview', SHYDESK, '--host', '0.0.0.0', '--port', String(SHYDESK_PORT), '--strictPort'], {
     stdio: ['ignore', 'pipe', 'pipe'],
-    // Its own process group, so stopping it stops the wrangler and workerd it starts (shyden-labs/shydesk#335).
+    env,
+    // Its own process group, so stopping it stops the workerd it starts (shyden-labs/shydesk#335).
     detached: true,
   });
   const append = (chunk: Buffer) => {

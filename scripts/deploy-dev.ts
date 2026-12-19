@@ -3,7 +3,7 @@
  *
  *   node scripts/deploy-dev.ts changed-files.txt "$GITHUB_OUTPUT"
  *
- * The Worker area (src/, public/, migrations/, openapi/, demo-host/, wrangler.jsonc and the npm
+ * The Worker area (src/, public/, migrations/, openapi/, demo-host/, what cf reads and the npm
  * dependencies in package.json and package-lock.json)
  * deploys, the demo support page with it (shyden-labs/shydesk#19), and
  * the script appends `worker=true` to the step output for the workflow's
@@ -15,8 +15,8 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { runIfEntry } from './cli.ts';
 
 const WORKER_FOLDERS = ['src', 'public', 'migrations', 'openapi', 'demo-host'];
-// The Worker bundles its npm dependencies and wrangler builds and deploys it (shyden-labs/shydesk#288).
-const WORKER_FILES = ['wrangler.jsonc', 'package.json', 'package-lock.json'];
+// The Worker bundles its npm dependencies and cf builds and deploys it (shyden-labs/shydesk#288).
+const WORKER_FILES = ['cloudflare.config.ts', 'vite.config.ts', 'package.json', 'package-lock.json'];
 const NEVER_DEPLOYED_FOLDERS = ['docs', 'tests', 'scripts', '.github', '.husky', '.githooks'];
 const NEVER_DEPLOYED_FILES = [
   'README.md',
@@ -70,7 +70,7 @@ export function verdict(paths: string[]): { code: number; worker: boolean; lines
       code: 0,
       worker: true,
       lines: [
-        'Deploying the Worker and the demo page: a file under src/, public/, migrations/, openapi/, demo-host/, wrangler.jsonc, package.json or package-lock.json changed.',
+        'Deploying the Worker and the demo page: a file under src/, public/, migrations/, openapi/, demo-host/, cloudflare.config.ts, vite.config.ts, package.json or package-lock.json changed.',
       ],
     };
   }

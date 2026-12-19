@@ -13,7 +13,7 @@ import { socketDeliver, type SmtpSocket } from './mail/socket.ts';
 import { deskRoutes, type DeskBindings } from './desk/routes.ts';
 import { uploadRoutes, type UploadBindings } from './uploads/routes.ts';
 
-// The Durable Object classes wrangler.jsonc binds must be exported from the entry point.
+// The Durable Object classes cloudflare.config.ts binds must be exported from the entry point.
 export { TicketTimer } from './timers/ticket-timer.ts';
 import { handleBounce, type BounceEnv, type BounceMessage } from './mail/bounces.ts';
 

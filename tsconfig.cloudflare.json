@@ -1,8 +1,17 @@
 {
-  "//": "cloudflare.config.ts and its test alone. cf's own type files need Cloudflare's globals, which clash with the browser and Node types the rest uses, so they are not checked here; our two files are (shyden-labs/shydesk#386).",
+  "//": "The cloudflare.config.ts files and the tests that read them. cf's own type files need Cloudflare's globals, which clash with the browser and Node types the rest uses, so they are not checked here; ours are (shyden-labs/shydesk#386).",
   "extends": "./tsconfig.json",
   "compilerOptions": { "composite": true, "noEmit": false, "emitDeclarationOnly": true, "outDir": ".cloudflare/tsc", "skipLibCheck": true },
-  "include": ["cloudflare.config.ts", "tests/unit/cloudflare-config.test.ts"],
+  "include": [
+    "cloudflare.config.ts",
+    "demo-host/cloudflare.config.ts",
+    "tests/e2e/harness/shydesk/cloudflare.config.ts",
+
+    "tests/unit/cloudflare-config.test.ts",
+    "tests/unit/demo-host.test.ts",
+    "tests/unit/e2e-shydesk-config.test.ts",
+    "tests/unit/pse-registration-doc.test.ts"
+  ],
   "exclude": ["node_modules"],
   "references": []
 }

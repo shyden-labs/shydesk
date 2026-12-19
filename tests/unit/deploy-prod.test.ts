@@ -67,11 +67,13 @@ describe('deploy-prod', () => {
 
   it('migrates and deploys the live Worker, never the dev one, refusing a missing secret', () => {
     const text = workflow();
-    // `--env=""` names the top-level (live) Worker, so wrangler does not warn that no environment was chosen.
-    // (The text is read with quotes removed, so `--env=""` reads as `--env=`.)
-    expect(text).toContain('./node_modules/.bin/wrangler d1 migrations apply shydesk --remote --env=\n');
-    expect(text).toMatch(/^ *\.\/node_modules\/\.bin\/wrangler deploy --env=$/m);
-    expect(text).not.toMatch(/--env\s+dev/);
+    // The database goes by its id, the only name cf takes: live's, as cloudflare.config.ts gives it for `prod`.
+    expect(text).toMatch(/^ *\.\/node_modules\/\.bin\/cf d1 migrations apply ac3be099-947d-4afc-9859-46fd3e4f52a8 --mode prod$/m);
+    expect(text).toMatch(/^ *\.\/node_modules\/\.bin\/cf deploy --mode prod$/m);
+    expect(text.indexOf('node scripts/build-api-docs.ts')).toBeLessThan(text.indexOf('cf deploy --mode prod'));
+    expect(text).toContain('node scripts/build-api-docs.ts');
+    expect(text).not.toMatch(/--mode[= ]+dev/);
+    expect(text).not.toContain('482eef16-a848-488a-a1fa-e859031aabd1');
     expect(text).not.toContain('--dry-run');
     expect(text).toContain('::error title=No $name in the prod environment::');
   });

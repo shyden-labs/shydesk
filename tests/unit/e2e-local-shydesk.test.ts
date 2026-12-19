@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { hashKey } from '../../src/products.ts';
 import { createHash } from 'node:crypto';
+import { join } from 'node:path';
 import {
+  databaseArgs,
+  localShydeskEnv,
   demoPage,
   pageStylePolicy,
   seedSql,
   shydeskOrigin,
-  wranglerDevArgs,
   DEVICE_WORDS,
   NON_PROD_SHYDESK,
   SEEDED_TICKET_TOKEN,
@@ -14,6 +16,8 @@ import {
 } from '../../tests/e2e/harness/local-shydesk.ts';
 import { desktopProjects } from '@shyden-labs/playwright-devices/desktop';
 import { TARGETS } from '../../tests/e2e/harness/targets.ts';
+
+const LOCAL_DATABASE = '00000000-0000-4000-8000-000000000001';
 
 // The e2e suite runs this branch's ShyDesk locally (shyden-labs/shydesk#19):
 // a demo product allowed on the suite's own origin, one allowed only
@@ -134,34 +138,32 @@ describe('demoPage', () => {
   });
 });
 
-describe('wranglerDevArgs', () => {
-  it('runs locally on every address on 8787 with the Turnstile always-pass test keys and its own state folder', () => {
-    expect(wranglerDevArgs('/runs/state', '{"keys":[]}')).toEqual([
-      'wrangler',
-      'dev',
-      'tests/e2e/harness/worker.ts',
-      '--local',
-      '--ip',
-      '0.0.0.0',
-      '--port',
-      '8787',
-      '--persist-to',
-      '/runs/state',
-      '--var',
-      'TURNSTILE_SITE_KEY:1x00000000000000000000AA',
-      '--var',
-      'TURNSTILE_SECRET:1x0000000000000000000000000000000AA',
-      '--var',
-      `TICKET_TOKEN_KEY:${btoa(String.fromCharCode(...new Uint8Array(32).fill(7)))}`,
-      '--var',
-      'ACCESS_TEAM_DOMAIN:shydesk-e2e.example',
-      '--var',
-      'ACCESS_AUD:shydesk-e2e',
-      '--var',
-      'FIRST_ADMIN_EMAIL:e2e-admin@example.com',
-      '--var',
-      'E2E_ACCESS_JWKS:{"keys":[]}',
+describe('the commands that run the local ShyDesk', () => {
+  it('applies the migrations, then the seed, to the local database in the state folder', () => {
+    expect(databaseArgs('/runs/state', '-- seed')).toEqual([
+      ['d1', 'migrations', 'apply', LOCAL_DATABASE, '--local', '--persist-to', '/runs/state', '--dir', 'migrations', '--mode', 'prod'],
+      // `=`, as the seed may start with the dashes of a comment.
+      ['d1', 'raw', LOCAL_DATABASE, '--local', '--persist-to', '/runs/state', '--mode', 'prod', '--sql=-- seed'],
     ]);
+  });
+
+  it('gives the local Worker the Turnstile always-pass test keys, the stand-in sign-in and its own state folder', () => {
+    expect(localShydeskEnv('/runs/state', '{"keys":[]}')).toEqual({
+      SHYDESK_E2E_STATE: '/runs/state',
+      SHYDESK_E2E_DATABASE: LOCAL_DATABASE,
+      TURNSTILE_SITE_KEY: '1x00000000000000000000AA',
+      TURNSTILE_SECRET: '1x0000000000000000000000000000000AA',
+      TICKET_TOKEN_KEY: btoa(String.fromCharCode(...new Uint8Array(32).fill(7))),
+      ACCESS_TEAM_DOMAIN: 'shydesk-e2e.example',
+      ACCESS_AUD: 'shydesk-e2e',
+      FIRST_ADMIN_EMAIL: 'e2e-admin@example.com',
+      E2E_ACCESS_JWKS: '{"keys":[]}',
+    });
+  });
+
+  // Vite reads a relative folder from its own root, cf from the folder it runs in, so the two would part.
+  it('names the state folder in full, so the Worker reads the database cf filled', () => {
+    expect(localShydeskEnv('.e2e-runs/state', '').SHYDESK_E2E_STATE).toBe(join(process.cwd(), '.e2e-runs/state'));
   });
 });
 

@@ -18,7 +18,7 @@ test touches needs one. The helpers use Appium's native layer: a real touch,
 real key presses and the phone's own photo picker.
 
 Before any target starts, the suite runs this branch's ShyDesk locally
-(`wrangler dev` on port 8787, a fresh local D1 with the migrations and a seed,
+(built and served by Vite on port 8787, a fresh local D1 with the migrations and a seed,
 Cloudflare's always-pass Turnstile test keys; `tests/e2e/harness/local-shydesk.ts`),
 so a pull request tests its own code. `/contact.html` serves the demo support
 page (`demo-host/public/index.html`) with its piece loaded from that ShyDesk;

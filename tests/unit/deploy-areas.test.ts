@@ -6,7 +6,7 @@ import { undeployedPaths, workerChanged, verdict, main } from '../../scripts/dep
 
 /**
  * The dev deploy's areas (shyden-labs/shydesk#14): the Worker (src/,
- * public/, migrations/, openapi/, wrangler.jsonc, package.json, package-lock.json) deploys; docs, tests, scripts,
+ * public/, migrations/, openapi/, cloudflare.config.ts, vite.config.ts, package.json, package-lock.json) deploys; docs, tests, scripts,
  * workflows, hooks and root config never do. A change outside both fails,
  * naming the path, so new deployable code can never land without a dev deploy
  * defined for it.
@@ -51,8 +51,8 @@ describe('undeployedPaths', () => {
   });
 
   it('names every path no area covers, and leaves out the Worker area', () => {
-    expect(undeployedPaths(['docs/a.md', 'src/worker.ts', 'wrangler.toml', 'elsewhere/index.html'])).toEqual([
-      'wrangler.toml',
+    expect(undeployedPaths(['docs/a.md', 'src/worker.ts', 'netlify.toml', 'elsewhere/index.html'])).toEqual([
+      'netlify.toml',
       'elsewhere/index.html',
     ]);
   });
@@ -72,8 +72,8 @@ describe('undeployedPaths', () => {
 });
 
 describe('workerChanged', () => {
-  it('is true for a change under src/, public/ or migrations/, or to wrangler.jsonc', () => {
-    for (const path of ['src/index.ts', 'public/embed.js', 'migrations/0001_init.sql', 'wrangler.jsonc']) {
+  it('is true for a change under src/, public/ or migrations/, or to what cf reads', () => {
+    for (const path of ['src/index.ts', 'public/embed.js', 'migrations/0001_init.sql', 'cloudflare.config.ts', 'vite.config.ts']) {
       expect(workerChanged([path]), path).toBe(true);
     }
   });
@@ -84,7 +84,7 @@ describe('workerChanged', () => {
     expect(workerChanged(['demo-host/public/index.html'])).toBe(true);
   });
 
-  // The Worker bundles its npm dependencies and wrangler builds and deploys it, so a dependency
+  // The Worker bundles its npm dependencies and cf builds and deploys it, so a dependency
   // change is a Worker change (shyden-labs/shydesk#288).
   it('is true for a change to package.json or package-lock.json', () => {
     expect(workerChanged(['package.json']), 'package.json').toBe(true);
@@ -97,9 +97,9 @@ describe('workerChanged', () => {
     expect(undeployedPaths(['openapi/shydesk.v1.yaml'])).toEqual([]);
   });
 
-  // A prefix match would let `srcmap/` or `wrangler.jsonc.bak` deploy the Worker.
+  // A prefix match would let `srcmap/` or `cloudflare.config.ts.bak` deploy the Worker.
   it('is false for docs alone, and for names that only start like a Worker path', () => {
-    expect(workerChanged(['docs/a.md', 'srcmap/a.ts', 'public-old/a.js', 'wrangler.jsonc.bak'])).toBe(false);
+    expect(workerChanged(['docs/a.md', 'srcmap/a.ts', 'public-old/a.js', 'cloudflare.config.ts.bak'])).toBe(false);
   });
 });
 
@@ -117,7 +117,7 @@ describe('verdict', () => {
       code: 0,
       worker: true,
       lines: [
-        'Deploying the Worker and the demo page: a file under src/, public/, migrations/, openapi/, demo-host/, wrangler.jsonc, package.json or package-lock.json changed.',
+        'Deploying the Worker and the demo page: a file under src/, public/, migrations/, openapi/, demo-host/, cloudflare.config.ts, vite.config.ts, package.json or package-lock.json changed.',
       ],
     });
   });

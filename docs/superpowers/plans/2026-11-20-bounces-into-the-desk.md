@@ -62,8 +62,8 @@
 
 **Files:**
 - Create: `migrations/0006_notices.sql`
-- Modify: `src/mail/notify.ts`, `src/desk/routes.ts` (reply route ~line 304 and `notifyCustomer`), `src/customer/contact.ts:175`, `src/customer/appeal.ts:80`, `src/timers/retention.ts` (`deleteText` batch), `wrangler.jsonc` (`BOUNCE_DOMAIN` in the dev env's `vars` only)
-- Test: `tests/unit/notify.test.ts`, `tests/unit/retention.test.ts`, `tests/integration/mail-share.test.ts`, `tests/integration/schema.test.ts`, `tests/unit/wrangler-config.test.ts`
+- Modify: `src/mail/notify.ts`, `src/desk/routes.ts` (reply route ~line 304 and `notifyCustomer`), `src/customer/contact.ts:175`, `src/customer/appeal.ts:80`, `src/timers/retention.ts` (`deleteText` batch), `cloudflare.config.ts` (`BOUNCE_DOMAIN` in the dev env's `vars` only)
+- Test: `tests/unit/notify.test.ts`, `tests/unit/retention.test.ts`, `tests/integration/mail-share.test.ts`, `tests/integration/schema.test.ts`, `tests/unit/cloudflare-config.test.ts`
 
 **Interfaces:**
 - Consumes: `SmtpMail.envelopeFrom` (Task 1).
@@ -78,8 +78,8 @@
   - `a failed send deletes its notice row and gives the share back` (Review Focus 5).
   - `a used-up share writes no row`.
 - [ ] **Step 2:** Failing test in `tests/unit/retention.test.ts`: `deleteText deletes the ticket's notices in the same batch, while closed and not held` (the batch holds `DELETE FROM notices WHERE <whileClosed>` before the tickets statements).
-- [ ] **Step 3:** Failing integration tests: `schema.test.ts` sees the `notices` columns above; `mail-share.test.ts` `a reply notice row names its message, a new-ticket notice row has message_id null` (real D1, through the contact and reply routes with a stub `deliver`); `wrangler-config.test.ts` `dev sets BOUNCE_DOMAIN to shydeskdev.dpdns.org and live sets none`.
-- [ ] **Step 4:** Run `npx vitest run tests/unit/notify.test.ts tests/unit/retention.test.ts tests/unit/wrangler-config.test.ts`; all new ones fail. (Integration runs in CI.)
+- [ ] **Step 3:** Failing integration tests: `schema.test.ts` sees the `notices` columns above; `mail-share.test.ts` `a reply notice row names its message, a new-ticket notice row has message_id null` (real D1, through the contact and reply routes with a stub `deliver`); `cloudflare-config.test.ts` `dev sets BOUNCE_DOMAIN to shydeskdev.dpdns.org and live sets none`.
+- [ ] **Step 4:** Run `npx vitest run tests/unit/notify.test.ts tests/unit/retention.test.ts tests/unit/cloudflare-config.test.ts`; all new ones fail. (Integration runs in CI.)
 - [ ] **Step 5:** Implement. Callers pass `{ ticketId, messageId }`: contact and appeal take the `id` that `createTicket` / `createAppeal` already return and `messageId: null`; the reply route keeps the `crypto.randomUUID()` it inserts and hands it through `notifyCustomer`.
 - [ ] **Step 6:** Unit tests pass; `npm run typecheck`, lint, and unit coverage at 100% (`npm run test:unit -- --coverage`).
 - [ ] **Step 7:** Commit `Write each notice down and send it from its own bounce address (Refs shyden-labs/shydesk#232)`. PR, CI green, squash-merge to `develop`; dev deploys.
@@ -131,7 +131,7 @@ Proves every sender server accepts the new envelope sender before Task 3 is buil
   - `a raw body over 1 MB is rejected unread` (`message.rawSize`).
 - [ ] **Step 2: Failing integration tests** (real D1): `a second report for the same notice is rejected and the first stays` (Review Focus 2); `a report for a notice whose ticket text was deleted is rejected` (Review Focus 1, through `deleteText`).
 - [ ] **Step 3:** Run the unit file: fail. Implement. Pass; coverage 100%.
-- [ ] **Step 4:** Commit `Record failed delivery reports on their notice (Refs shyden-labs/shydesk#232)`; PR, green, merge; dev deploys. Then Task G0 Step 5 (catch-all to the Worker), and resend (b) for each server: `npx wrangler d1 execute` on dev (read-only `SELECT bounced_at, bounce_status FROM notices WHERE id = ?`) shows each bounce within 5 minutes. Evidence on the ticket.
+- [ ] **Step 4:** Commit `Record failed delivery reports on their notice (Refs shyden-labs/shydesk#232)`; PR, green, merge; dev deploys. Then Task G0 Step 5 (catch-all to the Worker), and resend (b) for each server: `cf d1 raw` on dev (read-only `SELECT bounced_at, bounce_status FROM notices WHERE id = ?`) shows each bounce within 5 minutes. Evidence on the ticket.
 
 ### Task 5: Desk shows bounces
 
@@ -150,5 +150,5 @@ Proves every sender server accepts the new envelope sender before Task 3 is buil
 
 ### Task 6: Live (Shyden's approval)
 
-- [ ] **Step 1:** At the release that ships Tasks 1–5, ask Shyden to approve: Email Routing catch-all to the `shydesk` Worker and the SPF TXT on `shydesk.dpdns.org`, and `BOUNCE_DOMAIN: "shydesk.dpdns.org"` in live `vars` (with the `wrangler-config` test changed first).
+- [ ] **Step 1:** At the release that ships Tasks 1–5, ask Shyden to approve: Email Routing catch-all to the `shydesk` Worker and the SPF TXT on `shydesk.dpdns.org`, and `BOUNCE_DOMAIN: "shydesk.dpdns.org"` in live `vars` (with the `cloudflare-config` test changed first).
 - [ ] **Step 2:** After the release, one live notice per sender server to a readable mailbox shows the bounce envelope with `X-MAILBABY-ORIGIN: PASS`. Evidence on the ticket, then close by hand.
