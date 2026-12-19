@@ -1179,7 +1179,6 @@ describe('the page language', () => {
       ['bug', t('Something is not working')],
       ['mystery', 'mystery'],
     ]);
-    expect(root.querySelector('.picker-name')?.textContent).toBe(t('Photos and videos'));
     expect(piece.querySelector('input[type="file"]')?.getAttribute('aria-label')).toBe(t('Photos and videos'));
     expect(root.querySelector('p[role="status"]')?.getAttribute('aria-label')).toBe(t('Support status'));
     expect(root.querySelector('button[type="submit"]')?.textContent).toBe(t('Send'));

@@ -113,9 +113,12 @@
     .panel { display: grid; gap: 12px; padding: 16px; border-radius: 12px; background: var(--shydesk-background, #ffffff); }
     .field { display: grid; gap: 4px; }
     .attachments { min-height: 1px; overflow-wrap: anywhere; white-space: pre-line; }
-    .picker-name { font-weight: 600; }
+    .pick { position: relative; display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-height: 44px; padding: 10px 16px; border-radius: 8px; border: 1px solid var(--shydesk-border, #82828c); background: var(--shydesk-field-background, var(--shydesk-background, #ffffff)); color: var(--shydesk-field-text, var(--shydesk-text, #1b1b1f)); font-weight: 600; }
+    .pick::before { content: '+'; content: '+' / ''; }
+    .pick:focus-within { outline: 3px solid var(--shydesk-accent, #4b3fd8); outline-offset: 2px; }
     .text { white-space: pre-wrap; }
-    ::slotted(input) { font: inherit; min-width: 0; box-sizing: border-box; min-height: 44px; }
+    /* The real file input, unseen over the whole button; !important, as the product page's own input styles would win. */
+    ::slotted(input) { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; margin: 0 !important; opacity: 0 !important; cursor: pointer; }
     label { display: grid; gap: 4px; font-weight: 600; }
     input, select, textarea, button { box-sizing: border-box; min-height: 44px; }
     input, select, textarea { font: inherit; font-weight: 400; padding: 10px; min-width: 0; border-radius: 8px; border: 1px solid var(--shydesk-border, #82828c); background: var(--shydesk-field-background, var(--shydesk-background, #ffffff)); color: var(--shydesk-field-text, var(--shydesk-text, #1b1b1f)); }
@@ -406,11 +409,7 @@
         field('category', this.text.category, category),
         field('message', this.text.message, message),
         ...extras.map((x) => field(`fields.${x.label}`, x.name, x.control)),
-        make('div', { class: 'field' }, [
-          make('span', { class: 'picker-name' }, [this.text.attach]),
-          make('slot', { name: 'picker' }),
-          pickerError,
-        ]),
+        make('div', { class: 'field' }, [this.fileButton(), pickerError]),
         uploads.lines,
         make('slot', { name: 'turnstile' }),
         checkError,
@@ -508,6 +507,17 @@
           }
         })();
       });
+    }
+
+    /**
+     * The button the file picker lies over (shyden-labs/shydesk#417): the browser writes its own button in its
+     * own language, so the piece draws one in the page's. A screen reader hears the input's name, the same words.
+     */
+    fileButton() {
+      return make('div', { class: 'pick' }, [
+        make('span', { 'aria-hidden': 'true' }, [this.text.attach]),
+        make('slot', { name: 'picker' }),
+      ]);
     }
 
     /**
@@ -703,12 +713,7 @@
       const uploads = this.attachmentField(config, () => {
         send.disabled = uploads.busy();
       });
-      const form = make('form', { class: 'panel' }, [
-        box,
-        make('div', { class: 'field' }, [make('span', { class: 'picker-name' }, [this.text.attach]), make('slot', { name: 'picker' })]),
-        uploads.lines,
-        send,
-      ]);
+      const form = make('form', { class: 'panel' }, [box, make('div', { class: 'field' }, [this.fileButton()]), uploads.lines, send]);
       form.addEventListener('submit', (event) => {
         event.preventDefault();
         void (async () => {
