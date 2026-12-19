@@ -1,13 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { hashKey } from '../../src/products.ts';
+import { createHash } from 'node:crypto';
 import {
   demoPage,
+  pageStylePolicy,
   seedSql,
   shydeskOrigin,
   wranglerDevArgs,
+  DEVICE_WORDS,
   NON_PROD_SHYDESK,
   SEEDED_TICKET_TOKEN,
+  seededAppealToken,
 } from '../../tests/e2e/harness/local-shydesk.ts';
+import { desktopProjects } from '@shyden-labs/playwright-devices/desktop';
+import { TARGETS } from '../../tests/e2e/harness/targets.ts';
 
 // The e2e suite runs this branch's ShyDesk locally (shyden-labs/shydesk#19):
 // a demo product allowed on the suite's own origin, one allowed only
@@ -24,7 +30,9 @@ describe('seedSql', () => {
 
   it('seeds a rep on both products and a canned reply with placeholders', () => {
     expect(sql).toContain("INSERT INTO staff (email, role, created_at) VALUES ('e2e-rep@example.com', 'rep', 0)");
-    expect(sql).toContain("('e2e-rep@example.com', 'demo'), ('e2e-rep@example.com', 'demo-elsewhere')");
+    expect(sql).toContain(
+      "('e2e-rep@example.com', 'demo'), ('e2e-rep@example.com', 'demo-elsewhere'), ('e2e-rep@example.com', 'demo-test')",
+    );
     expect(sql).toContain('Hello {{customer_email}}, about {{ticket_subject}}.');
   });
 
@@ -32,6 +40,34 @@ describe('seedSql', () => {
     expect(sql).toContain(`'${await hashKey(SEEDED_TICKET_TOKEN)}'`);
     expect(sql).toMatch(/INSERT INTO attachments[^;]*'deleted'/);
     expect(sql).not.toContain(SEEDED_TICKET_TOKEN);
+  });
+
+  // shyden-labs/shydesk#61: each target appeals its own punishment, as every target runs against one seeded ShyDesk.
+  it('seeds a report and one active, unappealed punishment per target, found by its appeal token alone', async () => {
+    expect(sql).toMatch(/INSERT INTO ticket_types[^;]*'demo:report', 'demo', 'report'/);
+    expect(sql).toMatch(/INSERT INTO tickets[^;]*'seeded-report', 'demo', 'demo:report'/);
+    for (const target of TARGETS) {
+      const token = seededAppealToken(target);
+      expect(token).toBe(`e2e-appeal-${target}`);
+      expect(sql).toMatch(
+        new RegExp(`INSERT INTO punishments[^;]*'seeded-ban-${target}', 'demo', 'seeded-report'[^;]*'${await hashKey(token)}'`),
+      );
+      expect(sql).not.toContain(token);
+    }
+    expect(sql).not.toContain('INSERT INTO appeals');
+    expect(sql).not.toMatch(/lifted_at/);
+  });
+
+  // shyden-labs/shydesk#176: the Playwright suite's browsers each appeal their own punishment too.
+  it('seeds one unappealed punishment per Playwright desktop browser, found by its appeal token alone', async () => {
+    for (const browser of desktopProjects().map((project) => project.name ?? '')) {
+      const token = seededAppealToken(browser);
+      expect(token).toBe(`e2e-appeal-${browser}`);
+      expect(sql.match(new RegExp(`'seeded-ban-${browser}'`, 'g'))).toHaveLength(1);
+      expect(sql).toMatch(
+        new RegExp(`INSERT INTO punishments[^;]*'seeded-ban-${browser}', 'demo', 'seeded-report'[^;]*'${await hashKey(token)}'`),
+      );
+    }
   });
 
   it('allows the demo product only on the suite origin, with its ticket page there', () => {
@@ -44,14 +80,34 @@ describe('seedSql', () => {
     expect(sql).toContain("100, 'https://elsewhere.example/privacy-en.html', 'https://elsewhere.example/privacy-id.html', 0);");
   });
 
+  it('also allows the demo product on the other origins a target reads the suite from', () => {
+    expect(seedSql('http://192.168.1.7:8765', ['http://localhost:8765', 'http://192.168.1.7:8765'])).toContain(
+      `'http://192.168.1.7:8765/support/ticket', '["http://192.168.1.7:8765","http://localhost:8765"]'`,
+    );
+  });
+
+  it('refuses another origin that would break out of the SQL', () => {
+    expect(() => seedSql('http://localhost:8765', ["http://x'; --"])).toThrow('not a plain origin');
+  });
+
   it('allows the second product only somewhere else', () => {
     expect(sql).toContain(
       `('demo-elsewhere', 'Elsewhere', 'no-reply@example.com', 'https://elsewhere.example/support/ticket', '["https://elsewhere.example"]'`,
     );
   });
 
-  it('gives the demo product a support type with a required Device field', () => {
-    expect(sql).toContain(`('demo:support', 'demo', 'support', 'Support', '[{"label":"Device","kind":"text","required":true}]', '[]', 1)`);
+  // shyden-labs/shydesk#263: a product whose TEST site is the suite, its live site elsewhere.
+  it('seeds a TEST product whose TEST origins are the suite origins and whose live page is elsewhere', () => {
+    expect(seedSql('http://192.168.1.7:8765', ['http://localhost:8765'])).toContain(
+      `('demo-test', 'Demo Test', 'no-reply@example.com', 'https://live.demo-test.example/support/ticket?product=demo-test', '["https://live.demo-test.example"]', '["http://192.168.1.7:8765","http://localhost:8765"]'`,
+    );
+    expect(sql).toContain(`('demo-test:support', 'demo-test', 'support', 'Support', '[]', '[]', 1)`);
+  });
+
+  it('gives the demo product a support type with a required Device field, named in each language', () => {
+    const fields = [{ label: 'Device', kind: 'text', required: true, words: DEVICE_WORDS }];
+    expect(sql).toContain(`('demo:support', 'demo', 'support', 'Support', '${JSON.stringify(fields)}', '[]', 1)`);
+    expect(Object.keys(DEVICE_WORDS)).toEqual(['id', 'th', 'vi', 'zh']);
   });
 
   it('refuses an origin that would break out of the SQL', () => {
@@ -68,14 +124,11 @@ describe('demoPage', () => {
     );
   });
 
-  it('sets the piece to the language asked for (shyden-labs/shydesk#78)', () => {
-    expect(demoPage(html, 'http://localhost:8787', 'demo', 'id')).toBe(
-      `<script src="http://localhost:8787/embed.js" defer></script>\n<shydesk-support product="demo" view="contact" lang="id"></shydesk-support>`,
-    );
-  });
-
-  it('refuses a language that is not a plain language code', () => {
-    expect(() => demoPage(html, 'http://localhost:8787', 'demo', '"><script>')).toThrow('not a language code');
+  it('sets the page and its piece to the language asked for, and refuses anything that is not one', () => {
+    const page = demoPage('<html lang="en">' + html, 'http://localhost:8787', 'demo', 'zh-Hans');
+    expect(page).toContain('<html lang="zh-Hans">');
+    expect(page).not.toContain('lang="en"');
+    expect(() => demoPage(html, 'http://localhost:8787', 'demo', '"><script>')).toThrow('not a language tag');
   });
 
   it('refuses a product id that is not plain', () => {
@@ -115,5 +168,20 @@ describe('wranglerDevArgs', () => {
       '--var',
       'E2E_ACCESS_JWKS:{"keys":[]}',
     ]);
+  });
+});
+
+// shyden-labs/shydesk#266: the suite serves its pages under a CSP that admits the page's own <style>
+// blocks by hash and nothing else inline, so the piece must style itself without 'unsafe-inline'.
+describe('pageStylePolicy', () => {
+  const hash = (css: string) => `'sha256-${createHash('sha256').update(css).digest('base64')}'`;
+
+  it("admits each of the page's own style blocks by hash, and no other inline style", () => {
+    const html = '<style>body { margin: 0 }</style><p>x</p><style>\n  p { color: red }\n</style>';
+    expect(pageStylePolicy(html)).toBe(`style-src 'self' ${hash('body { margin: 0 }')} ${hash('\n  p { color: red }\n')}`);
+  });
+
+  it("admits only 'self' on a page with no style block", () => {
+    expect(pageStylePolicy('<p>x</p>')).toBe("style-src 'self'");
   });
 });

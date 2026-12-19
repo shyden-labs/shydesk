@@ -9,8 +9,10 @@
  * The piece draws in its own shadow root, takes its colours and font from the
  * page's `--shydesk-*` custom properties, and calls `/support-api/...` on the
  * ShyDesk host this script came from, so the same file works on live and on
- * Non-Prod. `lang` picks the privacy notice's language and policy link
- * (Indonesian for `id`, English otherwise); the rest of the piece is English.
+ * Non-Prod. The piece reads in its `lang`, else the page's, else English; the words in each
+ * language are in public/embed-text/ (shyden-labs/shydesk#309), keyed by the English text as
+ * gettext does, so the API's messages are translated where they are shown. Never add or change a
+ * line there without reading it back through Google Cloud Translation.
  * Cloudflare's Turnstile widget lives in the element's light DOM, shown
  * through a slot, where Turnstile's own script can reach it.
  *
@@ -26,7 +28,7 @@
   const TEXT = {
     loading: 'Loading the support form…',
     cannotLoad: 'The support form could not load here.',
-    // shyden-labs/shydesk#78: wording approved by Shyden 2026-11-11; the Indonesian copy is NOTICE_ID below.
+    // shyden-labs/shydesk#78: wording approved by Shyden 2026-11-11.
     kept: 'Messages are kept for {text} days, and photos and videos for {attachments} days, after the request is closed.',
     privacyNotice: 'Privacy notice',
     privacyPolicy: 'Privacy policy',
@@ -59,6 +61,8 @@
     attachment: 'Attachment',
     video: 'Video',
     preview: 'Attachment preview',
+    openPhoto: 'Open photo {n}',
+    openVideo: 'Open video {n}',
     attach: 'Photos and videos',
     attachments: 'Attachments',
     uploading: 'uploading…',
@@ -67,16 +71,13 @@
     wrongType: 'Only photos and MP4 videos can be attached.',
     tooMany: 'Attach up to 10 files.',
     notUploaded: 'The file could not be uploaded. Try again.',
-  };
-
-  /**
-   * The privacy notice for a page whose `lang` is Indonesian (shyden-labs/shydesk#78): written from the
-   * approved English, read back by Google Cloud Translation and read by Shyden, 2026-11-11.
-   */
-  const NOTICE_ID = {
-    kept: 'Pesan disimpan selama {text} hari, serta foto dan video selama {attachments} hari, setelah permintaan ditutup.',
-    privacyNotice: 'Pemberitahuan privasi',
-    privacyPolicy: 'Kebijakan privasi',
+    decision: 'Decision',
+    appealTitle: 'Appeal this decision',
+    sendAppeal: 'Send appeal',
+    appealSent: 'Appeal sent. Keep this private link to follow it:',
+    appealFailed: 'The appeal could not be sent. Try again.',
+    already_appealed: 'An appeal for this decision was already sent.',
+    lifted: 'This decision is no longer in force.',
   };
 
   /** @type {Record<string, string>} */
@@ -88,15 +89,44 @@
     other: 'Something else',
   };
 
+  /**
+   * The first line of each language in public/embed-text/, here so that a page in that language never
+   * starts in English while its words load (tests/unit/embed-piece.test.ts holds the two the same).
+   * @type {Record<string, string>}
+   */
+  const LOADING = {
+    id: 'Memuat formulir dukungan…',
+    th: 'กำลังโหลดแบบฟอร์มขอความช่วยเหลือ…',
+    vi: 'Đang tải biểu mẫu hỗ trợ…',
+    zh: '正在加载支持表单…',
+  };
+
+  /**
+   * The language to read in: the first that names one, by its first part, so `zh-Hans` is `zh`. One with
+   * no words here reads in English, and so does a page that names none.
+   * @param {(string | null)[]} tags
+   */
+  function languageOf(...tags) {
+    const tag = tags.find((one) => one !== null && one !== '') ?? 'en';
+    const first = tag.toLowerCase().split('-', 1).join('');
+    return Object.hasOwn(LOADING, first) ? first : 'en';
+  }
+
   const CSS = `
     :host { display: block; font-family: var(--shydesk-font, system-ui, sans-serif); color: var(--shydesk-text, #1b1b1f); }
     .panel { display: grid; gap: 12px; padding: 16px; border-radius: 12px; background: var(--shydesk-background, #ffffff); }
     .field { display: grid; gap: 4px; }
     .attachments { min-height: 1px; overflow-wrap: anywhere; white-space: pre-line; }
-    .picker-name { font-weight: 600; }
-    ::slotted(input) { font: inherit; min-width: 0; }
+    .pick { position: relative; display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-height: 44px; padding: 10px 16px; border-radius: 8px; border: 1px solid var(--shydesk-border, #82828c); background: var(--shydesk-field-background, var(--shydesk-background, #ffffff)); color: var(--shydesk-field-text, var(--shydesk-text, #1b1b1f)); font-weight: 600; }
+    .pick::before { content: '+'; content: '+' / ''; }
+    .pick:focus-within { outline: 3px solid var(--shydesk-accent, #4b3fd8); outline-offset: 2px; }
+    .text { white-space: pre-wrap; }
+    /* The real file input, unseen over the whole button, its 1px border included; !important, as the product page's own input styles would win. */
+    ::slotted(input) { position: absolute !important; inset: -1px !important; width: calc(100% + 2px) !important; height: calc(100% + 2px) !important; margin: 0 !important; opacity: 0 !important; cursor: pointer; }
     label { display: grid; gap: 4px; font-weight: 600; }
-    input, select, textarea { font: inherit; font-weight: 400; padding: 10px; min-width: 0; border-radius: 8px; border: 1px solid var(--shydesk-border, #c8c8d0); background: #ffffff; color: inherit; }
+    input, select, textarea, button { box-sizing: border-box; min-height: 44px; }
+    input, select, textarea { font: inherit; font-weight: 400; padding: 10px; min-width: 0; border-radius: 8px; border: 1px solid var(--shydesk-border, #82828c); background: var(--shydesk-field-background, var(--shydesk-background, #ffffff)); color: var(--shydesk-field-text, var(--shydesk-text, #1b1b1f)); }
+    select { -webkit-appearance: none; appearance: none; padding-right: 36px; background-image: linear-gradient(45deg, transparent 50%, var(--shydesk-field-text, var(--shydesk-text, #1b1b1f)) 50%), linear-gradient(135deg, var(--shydesk-field-text, var(--shydesk-text, #1b1b1f)) 50%, transparent 50%); background-position: calc(100% - 20px) 50%, calc(100% - 15px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
     textarea { min-height: 140px; resize: vertical; }
     :focus-visible { outline: 3px solid var(--shydesk-accent, #4b3fd8); outline-offset: 2px; }
     button { font: inherit; font-weight: 600; padding: 12px 16px; border: 0; border-radius: 8px; cursor: pointer; background: var(--shydesk-accent, #4b3fd8); color: var(--shydesk-accent-text, #ffffff); }
@@ -109,7 +139,8 @@
   `;
 
   /**
-   * @typedef {{ label: string, kind: 'text' | 'select', required: boolean, options?: string[] }} SupportField
+   * @typedef {{ label: string, options?: string[] }} FieldWords
+   * @typedef {{ label: string, kind: 'text' | 'select', required: boolean, options?: string[], words?: Record<string, FieldWords> }} SupportField
    * @typedef {{ id: string, name: string, fields: SupportField[] }} SupportType
    * @typedef {{ product: { id: string, name: string }, types: SupportType[], categories: string[], maxAttachments: number, maxVideoSeconds: number, turnstileSiteKey: string, privacy: { en: string, id: string }, keepDays: { attachments: number, text: number } }} FormConfig
    * @typedef {{ render(target: HTMLElement, options: Record<string, unknown>): string, reset(widget: string): void }} TurnstileApi
@@ -165,12 +196,59 @@
       this.statusLine = make('p', { role: 'status', 'aria-live': 'polite', 'aria-label': TEXT.status });
       this.token = '';
       this.begun = false;
+      this.text = TEXT;
+      /** @type {Record<string, string>} */
+      this.words = {};
+      /** The language the piece reads in: English until its words have come. */
+      this.language = 'en';
+    }
+
+    /**
+     * A line in the piece's language; one with no entry stays as it is.
+     * @param {string} english
+     */
+    inLanguage(english) {
+      return this.words[english] ?? english;
+    }
+
+    /**
+     * What ShyDesk said was wrong, in the piece's language, or `fallback` when it did not say.
+     * @param {string | undefined} error
+     * @param {string} fallback
+     */
+    refusal(error, fallback) {
+      return error === undefined ? fallback : this.inLanguage(error);
+    }
+
+    /** Takes the words of the piece's language, saying it is loading in that language meanwhile. */
+    async speak() {
+      const language = languageOf(this.getAttribute('lang'), document.documentElement.lang);
+      this.settle('loading', LOADING[language] ?? TEXT.loading);
+      if (language === 'en') return;
+      try {
+        const answer = await fetch(`${HOST}/embed-text/${language}.json`);
+        if (!answer.ok) throw new Error(`the words answered ${String(answer.status)}`);
+        const raw = /** @type {unknown} */ (await answer.json());
+        this.words = /** @type {Record<string, string>} */ (raw);
+      } catch {
+        // Its words did not come: the piece still works, in English.
+        return;
+      }
+      this.language = language;
+      const lines = Object.entries(TEXT).map(([name, english]) => [name, this.inLanguage(english)]);
+      const translated = /** @type {unknown} */ (Object.fromEntries(lines));
+      this.text = /** @type {typeof TEXT} */ (translated);
+      this.statusLine.setAttribute('aria-label', this.text.status);
     }
 
     connectedCallback() {
       if (this.begun) return;
       this.begun = true;
-      this.shadow.append(make('style', {}, [CSS]), this.statusLine);
+      // A constructed sheet, which a page CSP without style-src 'unsafe-inline' still applies (shyden-labs/shydesk#266).
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(CSS);
+      this.shadow.adoptedStyleSheets = [sheet];
+      this.shadow.append(this.statusLine);
       void this.load();
     }
 
@@ -179,13 +257,28 @@
       this.statusLine.textContent = line;
     }
 
+    /**
+     * Says `line`, and marks the piece with `state` for a partner page to read in any language
+     * (shyden-labs/shydesk#339; docs/embedding.md, "Testing the piece").
+     * @param {'loading' | 'ready' | 'link-invalid' | 'failed'} state
+     * @param {string} line
+     */
+    settle(state, line) {
+      this.dataset.state = state;
+      this.tell(line);
+    }
+
     /** @param {string} route */
     endpoint(route) {
       return `${HOST}/support-api/${route}?product=${encodeURIComponent(this.getAttribute('product') ?? '')}`;
     }
 
     async load() {
-      this.tell(TEXT.loading);
+      await this.speak();
+      if (this.getAttribute('view') === 'appeal') {
+        await this.loadAppeal();
+        return;
+      }
       if (this.getAttribute('view') === 'ticket') {
         await this.loadTicket();
         return;
@@ -206,11 +299,11 @@
         config = /** @type {FormConfig} */ (raw);
       } catch {
         // A page whose origin the product does not allow gets no CORS header, so the browser refuses the answer.
-        this.tell(TEXT.cannotLoad);
+        this.settle('failed', this.text.cannotLoad);
         return;
       }
       const type = config.types[0];
-      if (type === undefined) this.tell(TEXT.cannotLoad);
+      if (type === undefined) this.settle('failed', this.text.cannotLoad);
       else this.buildForm(config, type);
     }
 
@@ -223,14 +316,14 @@
      */
     async attach(file, config, attachedIds, say) {
       if (attachedIds.length >= config.maxAttachments) {
-        say(TEXT.tooMany);
+        say(this.text.tooMany);
         return;
       }
-      const loaded = /** @type {unknown} */ (await import(`${HOST}/embed-media.js`));
+      const loaded = /** @type {unknown} */ (await import(/* @vite-ignore */ `${HOST}/embed-media.js`));
       const media = /** @type {typeof import('./embed-media.js')} */ (loaded);
       const shape = media.uploadShape(file.type);
       if (shape === null) {
-        say(TEXT.wrongType);
+        say(this.text.wrongType);
         return;
       }
       /** @type {Blob | null} */
@@ -238,17 +331,17 @@
       if (shape.kind === 'video') {
         const seconds = await media.videoSeconds(file);
         if (seconds !== null && seconds > config.maxVideoSeconds) {
-          say(TEXT.tooLong);
+          say(this.text.tooLong);
           return;
         }
-        say(TEXT.uploading);
+        say(this.text.uploading);
         chosen = media.pickSmaller(file, await media.shrinkVideo(file));
       } else {
         const shrunk = await media.shrinkImage(file);
         chosen = shape.mustConvert ? shrunk : media.pickSmaller(file, shrunk);
       }
       if (chosen === null) {
-        say(TEXT.wrongType);
+        say(this.text.wrongType);
         return;
       }
       const sent = await media.uploadAttachment({
@@ -260,11 +353,11 @@
         mime: chosen === file || shape.kind === 'video' ? shape.mime : 'image/jpeg',
         thumbnail: await media.thumbnailOf(file, shape.kind),
         onProgress: (done) => {
-          say(`${TEXT.uploading} ${String(Math.round(done * 100))} %`);
+          say(`${this.text.uploading} ${String(Math.round(done * 100))} %`);
         },
       });
       attachedIds.push(sent.id);
-      say(`${TEXT.attached}, ${String(media.kilobytes(sent.bytes))} KB`);
+      say(`${this.text.attached}, ${String(media.kilobytes(sent.bytes))} KB`);
     }
 
     /**
@@ -293,23 +386,24 @@
         make(
           'select',
           {},
-          config.categories.map((value) => make('option', { value }, [CATEGORY_LABELS[value] ?? value])),
+          config.categories.map((value) => make('option', { value }, [this.inLanguage(CATEGORY_LABELS[value] ?? value)])),
         )
       );
       const message = /** @type {HTMLTextAreaElement} */ (make('textarea', { maxlength: '10000', required: '' }));
-      /** @type {{ label: string, control: HTMLInputElement | HTMLSelectElement }[]} */
+      /** @type {{ label: string, name: string, control: HTMLInputElement | HTMLSelectElement }[]} */
       const extras = type.fields.map((f) => {
+        const words = f.words?.[this.language];
         const control =
           f.kind === 'select'
             ? /** @type {HTMLSelectElement} */ (
                 make('select', {}, [
-                  make('option', { value: '' }, [TEXT.pick]),
-                  ...(f.options ?? []).map((o) => make('option', { value: o }, [o])),
+                  make('option', { value: '' }, [this.text.pick]),
+                  ...(f.options ?? []).map((o, i) => make('option', { value: o }, [words?.options?.[i] ?? o])),
                 ])
               )
             : /** @type {HTMLInputElement} */ (make('input', { type: 'text', maxlength: '1000' }));
         if (f.required) control.setAttribute('required', '');
-        return { label: f.label, control };
+        return { label: f.label, name: words?.label ?? f.label, control };
       });
       const checkError = make('span', { class: 'error' });
       errorFor.set('turnstileToken', checkError);
@@ -318,28 +412,24 @@
       const uploads = this.attachmentField(config, () => {
         updateSend();
       });
-      const send = /** @type {HTMLButtonElement} */ (make('button', { type: 'submit', disabled: '' }, [TEXT.send]));
-      // Above Send: what is kept and for how long, and the policy in the visitor's language (shyden-labs/shydesk#78).
-      const indonesian = (this.getAttribute('lang') ?? '').toLowerCase().startsWith('id');
-      const policyUrl = indonesian ? config.privacy.id : config.privacy.en;
-      const copy = indonesian ? NOTICE_ID : TEXT;
-      const kept = copy.kept.replace('{text}', String(config.keepDays.text)).replace('{attachments}', String(config.keepDays.attachments));
-      const notice = make('p', { class: 'notice', 'aria-label': copy.privacyNotice }, [
+      const send = /** @type {HTMLButtonElement} */ (make('button', { type: 'submit', disabled: '' }, [this.text.send]));
+      // Above Send: what is kept and for how long, and the product's policy. Policies exist in English and Indonesian (shyden-labs/shydesk#78).
+      const kept = this.text.kept
+        .replace('{text}', String(config.keepDays.text))
+        .replace('{attachments}', String(config.keepDays.attachments));
+      const policyUrl = this.language === 'id' ? config.privacy.id : config.privacy.en;
+      const notice = make('p', { class: 'notice', 'aria-label': this.text.privacyNotice }, [
         `${kept} `,
-        make('a', { href: policyUrl, target: '_blank', rel: 'noopener', 'aria-label': copy.privacyPolicy }, [copy.privacyPolicy]),
+        make('a', { href: policyUrl, target: '_blank', rel: 'noopener', 'aria-label': this.text.privacyPolicy }, [this.text.privacyPolicy]),
       ]);
 
       const form = make('form', { class: 'panel', novalidate: '' }, [
-        field('email', TEXT.email, email),
-        field('subject', TEXT.subject, subject),
-        field('category', TEXT.category, category),
-        field('message', TEXT.message, message),
-        ...extras.map((x) => field(`fields.${x.label}`, x.label, x.control)),
-        make('div', { class: 'field' }, [
-          make('span', { class: 'picker-name' }, [TEXT.attach]),
-          make('slot', { name: 'picker' }),
-          pickerError,
-        ]),
+        field('email', this.text.email, email),
+        field('subject', this.text.subject, subject),
+        field('category', this.text.category, category),
+        field('message', this.text.message, message),
+        ...extras.map((x) => field(`fields.${x.label}`, x.name, x.control)),
+        make('div', { class: 'field' }, [this.fileButton(), pickerError]),
         uploads.lines,
         make('slot', { name: 'turnstile' }),
         checkError,
@@ -347,11 +437,19 @@
         send,
       ]);
       this.shadow.insertBefore(form, this.statusLine);
-      this.tell(TEXT.needsCheck);
+      this.settle('ready', this.text.needsCheck);
 
       const updateSend = () => {
         send.disabled = this.token === '' || uploads.busy();
       };
+      // A refusal stays on the status line until the customer changes the form, so Turnstile's
+      // new token never hides why the request was refused (shyden-labs/shydesk#242).
+      let refused = false;
+      form.addEventListener('input', () => {
+        if (!refused) return;
+        refused = false;
+        this.tell(this.token === '' ? this.text.needsCheck : this.text.ready);
+      });
 
       const holder = make('div', { slot: 'turnstile' });
       // In the light DOM too: WebDriver file input does not reach inside a shadow root on Safari (shyden-labs/shydesk#21).
@@ -365,17 +463,17 @@
             callback: (/** @type {string} */ token) => {
               this.token = token;
               updateSend();
-              this.tell(TEXT.ready);
+              if (!refused) this.tell(this.text.ready);
             },
             'expired-callback': () => {
               this.token = '';
               send.disabled = true;
-              this.tell(TEXT.needsCheck);
+              this.tell(this.text.needsCheck);
             },
           });
         },
         () => {
-          this.tell(TEXT.cannotLoad);
+          this.settle('failed', this.text.cannotLoad);
         },
       );
 
@@ -384,7 +482,7 @@
         void (async () => {
           for (const line of errorFor.values()) line.textContent = '';
           send.disabled = true;
-          this.tell(TEXT.sending);
+          this.tell(this.text.sending);
           /** @type {Response} */
           let answer;
           try {
@@ -399,11 +497,12 @@
                 fields: Object.fromEntries(extras.map((x) => [x.label, x.control.value])),
                 attachmentIds: uploads.ids,
                 turnstileToken: this.token,
+                language: this.language,
               }),
             });
           } catch {
             updateSend();
-            this.tell(TEXT.notSent);
+            this.tell(this.text.notSent);
             return;
           }
           const raw = /** @type {unknown} */ (await answer.json().catch(() => ({})));
@@ -415,9 +514,10 @@
           }
           for (const [key, line] of Object.entries(body.errors ?? {})) {
             const target = errorFor.get(key);
-            if (target !== undefined) target.textContent = line;
+            if (target !== undefined) target.textContent = this.inLanguage(line);
           }
-          this.tell(body.errors === undefined ? (body.error ?? TEXT.notSent) : TEXT.fixFields);
+          this.tell(body.errors === undefined ? this.refusal(body.error, this.text.notSent) : this.text.fixFields);
+          refused = true;
           // Each Turnstile token is good for one try; the widget makes a new one.
           this.token = '';
           const id = widget;
@@ -431,6 +531,17 @@
     }
 
     /**
+     * The button the file picker lies over (shyden-labs/shydesk#417): the browser writes its own button in its
+     * own language, so the piece draws one in the page's. A screen reader hears the input's name, the same words.
+     */
+    fileButton() {
+      return make('div', { class: 'pick' }, [
+        make('span', { 'aria-hidden': 'true' }, [this.text.attach]),
+        make('slot', { name: 'picker' }),
+      ]);
+    }
+
+    /**
      * The file picker and the lines saying how each file is going. Files go one at a
      * time, so a phone is never sending several large files at once.
      * @param {FormConfig} config
@@ -438,9 +549,9 @@
      */
     attachmentField(config, changed) {
       const picker = /** @type {HTMLInputElement} */ (
-        make('input', { type: 'file', multiple: '', accept: 'image/*,video/*', slot: 'picker', 'aria-label': TEXT.attach })
+        make('input', { type: 'file', multiple: '', accept: 'image/*,video/*', slot: 'picker', 'aria-label': this.text.attach })
       );
-      const lines = make('div', { class: 'attachments', role: 'status', 'aria-live': 'polite', 'aria-label': TEXT.attachments });
+      const lines = make('div', { class: 'attachments', role: 'status', 'aria-live': 'polite', 'aria-label': this.text.attachments });
       /** The ids of the files fully uploaded. */
       const ids = /** @type {string[]} */ ([]);
       /** One line per file, in a single text so the status reads the same on every browser. */
@@ -454,14 +565,14 @@
             said[at] = `${file.name}: ${words}`;
             lines.textContent = said.join('\n');
           };
-          say(TEXT.uploading);
+          say(this.text.uploading);
           uploading += 1;
           changed();
           queue = queue.then(async () => {
             try {
               await this.attach(file, config, ids, say);
             } catch (error) {
-              say(error instanceof Error ? error.message : TEXT.notUploaded);
+              say(error instanceof Error ? this.inLanguage(error.message) : this.text.notUploaded);
             }
             uploading -= 1;
             changed();
@@ -484,13 +595,127 @@
     }
 
     /** The header carrying the link's token: it goes in no URL, so no server log holds it. */
+    /** The ban notice token, read from the fragment and sent only in its own header (shyden-labs/shydesk#61). */
+    get appealToken() {
+      return new URLSearchParams(location.hash.slice(1)).get('appeal') ?? '';
+    }
+
+    /**
+     * What ShyDesk said about an appeal, as a line for the customer: its named refusal, or `fallback`.
+     * @param {string | undefined} code
+     * @param {string} fallback
+     */
+    appealLine(code, fallback) {
+      return code === 'already_appealed' || code === 'lifted' ? this.text[code] : fallback;
+    }
+
+    /** The appeal view: the decision a ban notice names, and one appeal of it (shyden-labs/shydesk#61). */
+    async loadAppeal() {
+      /** @type {{ label: string, can_appeal: boolean, reason?: string } | null} */
+      let decision = null;
+      try {
+        const answer = await fetch(this.endpoint('appeals'), { headers: { 'ShyDesk-Appeal': this.appealToken } });
+        if (answer.status === 404) {
+          this.settle('link-invalid', this.text.linkInvalid);
+          return;
+        }
+        if (answer.ok) {
+          const raw = /** @type {unknown} */ (await answer.json());
+          decision = /** @type {{ label: string, can_appeal: boolean, reason?: string }} */ (raw);
+        }
+      } catch {
+        // Said below, as for any answer that is not the decision.
+      }
+      if (decision === null) {
+        this.settle('failed', this.text.cannotLoad);
+        return;
+      }
+      this.shadow.insertBefore(
+        make('section', { class: 'panel', 'aria-label': this.text.decision }, [
+          make('h2', {}, [this.text.appealTitle]),
+          make('p', {}, [decision.label]),
+        ]),
+        this.statusLine,
+      );
+      if (!decision.can_appeal) {
+        const line = this.appealLine(decision.reason, this.text.cannotLoad);
+        this.settle(line === this.text.cannotLoad ? 'failed' : 'ready', line);
+        return;
+      }
+
+      const email = /** @type {HTMLInputElement} */ (make('input', { type: 'email', autocomplete: 'email', required: '' }));
+      const words = /** @type {HTMLTextAreaElement} */ (make('textarea', { maxlength: '10000', required: '' }));
+      const emailError = make('span', { class: 'error', id: 'shydesk-appeal-email-error' });
+      const wordsError = make('span', { class: 'error', id: 'shydesk-appeal-message-error' });
+      email.setAttribute('aria-describedby', emailError.id);
+      words.setAttribute('aria-describedby', wordsError.id);
+      const button = /** @type {HTMLButtonElement} */ (make('button', { type: 'submit' }, [this.text.sendAppeal]));
+      const form = make('form', { class: 'panel', novalidate: '' }, [
+        make('div', { class: 'field' }, [make('label', {}, [this.text.email, email]), emailError]),
+        make('div', { class: 'field' }, [make('label', {}, [this.text.message, words]), wordsError]),
+        button,
+      ]);
+      form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        void this.sendAppeal(form, button, email.value, words.value, { email: emailError, message: wordsError });
+      });
+      this.shadow.insertBefore(form, this.statusLine);
+      this.settle('ready', '');
+    }
+
+    /**
+     * Sends the appeal once and shows how it went: the private link, each field's error, or why it was refused.
+     * @param {HTMLElement} form
+     * @param {HTMLButtonElement} button
+     * @param {string} email
+     * @param {string} message
+     * @param {Record<string, HTMLElement>} errors
+     */
+    async sendAppeal(form, button, email, message, errors) {
+      for (const line of Object.values(errors)) line.textContent = '';
+      button.disabled = true;
+      this.tell(this.text.sending);
+      /** @type {Response} */
+      let answer;
+      try {
+        answer = await fetch(this.endpoint('appeals'), {
+          method: 'POST',
+          headers: { 'ShyDesk-Appeal': this.appealToken, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, message }),
+        });
+      } catch {
+        button.disabled = false;
+        this.tell(this.text.appealFailed);
+        return;
+      }
+      const raw = /** @type {unknown} */ (await answer.json().catch(() => ({})));
+      const body = /** @type {{ ticket_url?: string, email_sent?: boolean, errors?: Record<string, string>, error?: string }} */ (raw);
+      if (answer.status === 201 && typeof body.ticket_url === 'string') {
+        form.hidden = true;
+        const link = make('a', { href: body.ticket_url, 'aria-label': this.text.privateLink }, [body.ticket_url]);
+        this.shadow.insertBefore(make('div', { class: 'panel' }, [make('p', {}, [this.text.appealSent]), link]), this.statusLine);
+        this.tell(body.email_sent === true ? this.text.mailed : this.text.notMailed);
+        return;
+      }
+      button.disabled = false;
+      if (body.errors !== undefined) {
+        for (const [field, line] of Object.entries(body.errors)) {
+          const shown = errors[field];
+          if (shown !== undefined) shown.textContent = this.inLanguage(line);
+        }
+        this.tell(this.text.fixFields);
+        return;
+      }
+      this.tell(this.appealLine(body.error, this.refusal(body.error, this.text.appealFailed)));
+    }
+
     ticketHeaders() {
       return { Authorization: `Ticket ${new URLSearchParams(location.hash.slice(1)).get('t') ?? ''}` };
     }
 
     /** The private link's conversation, with the box to answer in. */
     async loadTicket() {
-      const thread = make('div', { class: 'panel', role: 'log', 'aria-label': TEXT.conversation });
+      const thread = make('div', { class: 'panel', role: 'log', 'aria-label': this.text.conversation });
       if (!(await this.showThread(thread))) return;
       /** @type {FormConfig} */
       let config;
@@ -500,26 +725,21 @@
         const raw = /** @type {unknown} */ (await answer.json());
         config = /** @type {FormConfig} */ (raw);
       } catch {
-        this.tell(TEXT.cannotLoad);
+        this.settle('failed', this.text.cannotLoad);
         return;
       }
-      const box = make('textarea', { 'aria-label': TEXT.reply, required: '' });
+      const box = make('textarea', { 'aria-label': this.text.reply, required: '' });
       const message = /** @type {HTMLTextAreaElement} */ (box);
-      const send = /** @type {HTMLButtonElement} */ (make('button', { type: 'submit' }, [TEXT.sendReply]));
+      const send = /** @type {HTMLButtonElement} */ (make('button', { type: 'submit' }, [this.text.sendReply]));
       const uploads = this.attachmentField(config, () => {
         send.disabled = uploads.busy();
       });
-      const form = make('form', { class: 'panel' }, [
-        box,
-        make('div', { class: 'field' }, [make('span', { class: 'picker-name' }, [TEXT.attach]), make('slot', { name: 'picker' })]),
-        uploads.lines,
-        send,
-      ]);
+      const form = make('form', { class: 'panel' }, [box, make('div', { class: 'field' }, [this.fileButton()]), uploads.lines, send]);
       form.addEventListener('submit', (event) => {
         event.preventDefault();
         void (async () => {
           send.disabled = true;
-          this.tell(TEXT.sending);
+          this.tell(this.text.sending);
           const said = await this.sendReply(message.value, uploads.ids);
           send.disabled = false;
           if (said !== null) {
@@ -529,14 +749,14 @@
           message.value = '';
           uploads.clear();
           await this.showThread(thread);
-          this.tell(TEXT.replySent);
+          this.tell(this.text.replySent);
         })();
       });
       // In the light DOM, as on the contact form: WebDriver file input does not reach inside a shadow root on Safari.
       this.append(uploads.picker);
       this.shadow.insertBefore(thread, this.statusLine);
       this.shadow.insertBefore(form, this.statusLine);
-      this.tell('');
+      this.settle('ready', '');
     }
 
     /**
@@ -554,9 +774,9 @@
         });
         if (answer.status === 201) return null;
         const raw = /** @type {unknown} */ (await answer.json().catch(() => ({})));
-        return /** @type {{ error?: string }} */ (raw).error ?? TEXT.notReplied;
+        return this.refusal(/** @type {{ error?: string }} */ (raw).error, this.text.notReplied);
       } catch {
-        return TEXT.notReplied;
+        return this.text.notReplied;
       }
     }
 
@@ -571,15 +791,15 @@
       try {
         answer = await fetch(this.endpoint('ticket'), { headers: this.ticketHeaders() });
       } catch {
-        this.tell(TEXT.cannotLoad);
+        this.settle('failed', this.text.cannotLoad);
         return false;
       }
       if (answer.status === 404) {
-        this.tell(TEXT.linkInvalid);
+        this.settle('link-invalid', this.text.linkInvalid);
         return false;
       }
       if (!answer.ok) {
-        this.tell(TEXT.cannotLoad);
+        this.settle('failed', this.text.cannotLoad);
         return false;
       }
       const raw = /** @type {unknown} */ (await answer.json());
@@ -591,8 +811,8 @@
         make('h2', {}, [ticket.subject]),
         ...messages.map((one) =>
           make('article', {}, [
-            make('strong', {}, [one.author === 'staff' ? TEXT.staff : TEXT.customer]),
-            make('p', { style: 'white-space: pre-wrap' }, [one.body]),
+            make('strong', {}, [one.author === 'staff' ? this.text.staff : this.text.customer]),
+            make('p', { class: 'text' }, [one.body]),
             ...one.attachments.map((file) => this.attachmentLine(file, file.removed ? previews : ++previews, stored)),
           ]),
         ),
@@ -607,13 +827,13 @@
      * @param {ThreadAttachment[]} stored every stored file of the thread, which the viewer moves through
      */
     attachmentLine(file, number, stored) {
-      if (file.removed) return make('p', {}, [TEXT.removed]);
-      const name = file.mime.startsWith('video/') ? TEXT.video : TEXT.attachment;
-      const kind = file.mime.startsWith('video/') ? 'video' : 'photo';
+      if (file.removed) return make('p', {}, [this.text.removed]);
+      const name = file.mime.startsWith('video/') ? this.text.video : this.text.attachment;
+      const opens = file.mime.startsWith('video/') ? this.text.openVideo : this.text.openPhoto;
       const picture = make('img', {
-        alt: `${TEXT.preview} ${String(number)}`,
+        alt: `${this.text.preview} ${String(number)}`,
         width: '160',
-        'aria-label': `${TEXT.preview} ${String(number)}`,
+        'aria-label': `${this.text.preview} ${String(number)}`,
       });
       // A plain image request cannot carry the token, so the preview comes through fetch.
       void fetch(this.endpoint(`files/${encodeURIComponent(file.id)}/thumb`), { headers: this.ticketHeaders() })
@@ -626,7 +846,7 @@
           picture.remove();
         });
       // The preview opens the read-only viewer on this file (shyden-labs/shydesk#25).
-      const open = make('button', { type: 'button', class: 'preview', 'aria-label': `Open ${kind} ${String(number)}` }, [picture]);
+      const open = make('button', { type: 'button', class: 'preview', 'aria-label': opens.replace('{n}', String(number)) }, [picture]);
       open.addEventListener('click', () => {
         void this.openViewer(stored, number - 1);
       });
@@ -644,10 +864,10 @@
     async openViewer(stored, start) {
       let viewer;
       try {
-        const loaded = /** @type {unknown} */ (await import(`${HOST}/embed-viewer.js`));
+        const loaded = /** @type {unknown} */ (await import(/* @vite-ignore */ `${HOST}/embed-viewer.js`));
         viewer = /** @type {typeof import('./embed-viewer.js')} */ (loaded);
       } catch {
-        this.tell(TEXT.cannotOpen);
+        this.tell(this.text.cannotOpen);
         return;
       }
       /** @type {Map<string, Promise<string>>} */
@@ -666,6 +886,7 @@
         doc: document,
         host: this.shadow,
         start,
+        translate: (english) => this.inLanguage(english),
         items: stored.map((file) => ({ mime: file.mime, load: () => load(file.id) })),
         onClose: () => {
           for (const copy of copies.values()) {
@@ -689,9 +910,9 @@
     showLink(form, holder, link, emailSent) {
       form.hidden = true;
       holder.remove();
-      const anchor = make('a', { href: link, 'aria-label': TEXT.privateLink }, [link]);
-      this.shadow.insertBefore(make('div', { class: 'panel' }, [make('p', {}, [TEXT.sent]), anchor]), this.statusLine);
-      this.tell(emailSent ? TEXT.mailed : TEXT.notMailed);
+      const anchor = make('a', { href: link, 'aria-label': this.text.privateLink }, [link]);
+      this.shadow.insertBefore(make('div', { class: 'panel' }, [make('p', {}, [this.text.sent]), anchor]), this.statusLine);
+      this.tell(emailSent ? this.text.mailed : this.text.notMailed);
     }
   }
 

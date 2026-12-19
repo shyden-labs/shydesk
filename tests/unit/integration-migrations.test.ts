@@ -2,15 +2,24 @@ import { readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { MIGRATIONS } from '../integration/global-setup.ts';
 
-// The integration database is built from MIGRATIONS (tests/integration/global-setup.ts), so a
-// migration missing from that list leaves the suite on an old schema (CI run 42678743933:
-// "table products has no column named privacy_url_en", shyden-labs/shydesk#78).
-describe('the integration database', () => {
-  it('applies every migration in migrations/, in order', () => {
-    const files = readdirSync(new URL('../../migrations', import.meta.url))
-      .filter((name) => name.endsWith('.sql'))
+// The integration database is built from a hand-kept list; a migration missing
+// from it leaves its tables out of every integration run (shyden-labs/shydesk#232,
+// where 0006_notices.sql was missed).
+describe('the integration database migrations', () => {
+  it('lists every file in migrations/, in order', () => {
+    const files = readdirSync('migrations')
+      .filter((f) => f.endsWith('.sql'))
       .sort()
-      .map((name) => `migrations/${name}`);
+      .map((f) => `migrations/${f}`);
     expect(MIGRATIONS).toEqual(files);
+  });
+});
+
+// Most integration tests are journeys of 10–30 REST calls to D1 at up to about 2 s each on a slow day; a
+// 10 s limit failed correct changes (shyden-labs/shydesk#247). A hang still fails, at a minute.
+describe('the integration time limit', () => {
+  it("gives each test a journey's time, a minute", async () => {
+    const { default: integration } = await import('../../vitest.integration.config.ts');
+    expect(integration.test.testTimeout).toBe(60_000);
   });
 });

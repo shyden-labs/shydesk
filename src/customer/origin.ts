@@ -1,3 +1,4 @@
+import { clientIp, type ForwarderBindings } from '../client-ip.ts';
 import type { MiddlewareHandler } from 'hono';
 import type { Env } from '../env.ts';
 import { productForOrigin, type Product } from '../products.ts';
@@ -5,8 +6,9 @@ import { MESSAGES } from './messages.ts';
 
 /** What /support-api handlers see: the product being asked about and the caller's IP. */
 export interface CustomerEnv {
-  Bindings: Env;
-  Variables: { product: Product; clientIp: string };
+  Bindings: Env & ForwarderBindings;
+  /** testOrigin: the TEST site the call came from (shyden-labs/shydesk#263), null for a live one. */
+  Variables: { product: Product; clientIp: string; testOrigin: string | null };
 }
 
 /**
@@ -21,17 +23,25 @@ export function requireProductOrigin(): MiddlewareHandler<CustomerEnv> {
     const productId = c.req.query('product') ?? '';
     const origin = c.req.header('Origin') ?? '';
     const product = productId && origin ? await productForOrigin(c.env.DB, productId, origin) : null;
-    if (!product) return c.json({ error: MESSAGES.notFound }, 404);
-    c.header('Access-Control-Allow-Origin', origin);
+    // The header carries the product's own stored origin, the one the request's matched exactly,
+    // so nothing from the request is echoed (SonarCloud tssecurity:S8348; shyden-labs/shydesk#181).
+    const live = product?.allowedOrigins.find((listed) => listed === origin);
+    const test = product?.testOrigins.find((listed) => listed === origin);
+    const allowed = live ?? test;
+    if (!product || allowed === undefined) return c.json({ error: MESSAGES.notFound }, 404);
+    c.header('Access-Control-Allow-Origin', allowed);
     c.header('Vary', 'Origin');
     if (c.req.method === 'OPTIONS') {
       c.header('Access-Control-Allow-Methods', 'GET, POST, PUT');
-      c.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      // The appeal token's own header is allowed on the appeals path alone (shyden-labs/shydesk#61).
+      const appeal = c.req.path === '/support-api/appeals' ? ', ShyDesk-Appeal' : '';
+      c.header('Access-Control-Allow-Headers', `Content-Type, Authorization${appeal}`);
       c.header('Access-Control-Max-Age', '600');
       return c.body(null, 204);
     }
     c.set('product', product);
-    c.set('clientIp', c.req.header('CF-Connecting-IP') ?? '');
+    c.set('clientIp', clientIp(c.req.raw.headers, c.env.FORWARDER_SECRET));
+    c.set('testOrigin', test ?? null);
     return next();
   };
 }

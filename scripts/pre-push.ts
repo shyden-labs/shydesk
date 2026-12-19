@@ -25,6 +25,7 @@ import { mkdtempSync, readFileSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runIfEntry } from './cli.ts';
+import { commandPath, NPM_CLI } from './command-path.ts';
 
 /** The npm scripts run on each commit, in this order. */
 export const CHECKS = ['format:check', 'lint', 'typecheck'];
@@ -55,13 +56,16 @@ export function parseUpdates(stdin: string): Update[] {
 }
 
 /**
- * The commits an update pushes, oldest first: those after the remote's tip,
- * or, for a new branch, every one that no branch of the remote holds. A
- * deleted branch pushes none.
+ * The commits an update pushes that the remote lacks, oldest first: those
+ * after the remote's tip that no branch of the remote holds, as git's sample
+ * pre-push hook does (shyden-labs/shydesk#401). A merge that brings main's
+ * commits onto another branch checks none of main's again. A deleted branch
+ * pushes none.
  */
 export function commitsToCheck(update: Update, remote: string, git: (args: string[]) => string): string[] {
   if (update.localSha === ZERO) return [];
-  const range = update.remoteSha === ZERO ? [update.localSha, '--not', `--remotes=${remote}`] : [`${update.remoteSha}..${update.localSha}`];
+  const tip = update.remoteSha === ZERO ? [] : [update.remoteSha];
+  const range = [update.localSha, '--not', ...tip, `--remotes=${remote}`];
   return git(['rev-list', '--reverse', ...range])
     .split('\n')
     .filter((sha) => sha !== '');
@@ -75,7 +79,7 @@ function checkCommit(sha: string, root: string, git: (args: string[]) => string)
     symlinkSync(join(root, 'node_modules'), join(dir, 'node_modules'));
     for (const check of CHECKS) {
       try {
-        execFileSync('npm', ['run', '--silent', check], { cwd: dir, stdio: 'inherit' });
+        execFileSync(process.execPath, [NPM_CLI, 'run', '--silent', check], { cwd: dir, stdio: 'inherit' });
       } catch {
         throw new Error(`pre-push: ${check} failed on ${sha.slice(0, 12)}: nothing pushed`);
       }
@@ -89,8 +93,8 @@ function checkCommit(sha: string, root: string, git: (args: string[]) => string)
 export function main(args: string[], stdin: string = readFileSync(0, 'utf8')): number {
   const [remote] = args;
   if (remote === undefined) throw new Error('usage: node scripts/pre-push.ts <remote> <url>, with the updates on stdin');
-  const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
-  const git = (gitArgs: string[]) => execFileSync('git', gitArgs, { cwd: root, encoding: 'utf8' });
+  const root = execFileSync(commandPath('git'), ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
+  const git = (gitArgs: string[]) => execFileSync(commandPath('git'), gitArgs, { cwd: root, encoding: 'utf8' });
   const commits = [...new Set(parseUpdates(stdin).flatMap((update) => commitsToCheck(update, remote, git)))];
   for (const sha of commits) checkCommit(sha, root, git);
   process.stderr.write(`pre-push: format, lint and typecheck passed on ${commits.length} pushed commit(s)\n`);

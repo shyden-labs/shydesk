@@ -62,22 +62,18 @@ describe('buildApiDocs', () => {
 describe('the shared piece', () => {
   // shyden-labs/shydesk#19: the same build puts public/embed.js at the
   // assets root, where the Worker serves it as /embed.js.
-  it('copies the media code unchanged to <out>/embed-media.js', () => {
+  it.each([
+    ['the media code', 'embed-media.js'],
+    ['the viewer (shyden-labs/shydesk#25)', 'embed-viewer.js'],
+    ['the shared piece', 'embed.js'],
+    ['the id words (shyden-labs/shydesk#309)', 'embed-text/id.json'],
+    ['the th words (shyden-labs/shydesk#309)', 'embed-text/th.json'],
+    ['the vi words (shyden-labs/shydesk#309)', 'embed-text/vi.json'],
+    ['the zh words (shyden-labs/shydesk#309)', 'embed-text/zh.json'],
+  ])('copies %s unchanged to <out>/%s', (_what, file) => {
     const dir = out();
     buildApiDocs(ROOT, dir);
-    expect(readFileSync(join(dir, 'embed-media.js')).equals(readFileSync(join(ROOT, 'public/embed-media.js')))).toBe(true);
-  });
-
-  it('copies the viewer unchanged to <out>/embed-viewer.js (shyden-labs/shydesk#25)', () => {
-    const dir = out();
-    buildApiDocs(ROOT, dir);
-    expect(readFileSync(join(dir, 'embed-viewer.js')).equals(readFileSync(join(ROOT, 'public/embed-viewer.js')))).toBe(true);
-  });
-
-  it('is copied unchanged to <out>/embed.js', () => {
-    const dir = out();
-    buildApiDocs(ROOT, dir);
-    expect(readFileSync(join(dir, 'embed.js')).equals(readFileSync(join(ROOT, 'public/embed.js')))).toBe(true);
+    expect(readFileSync(join(dir, file)).equals(readFileSync(join(ROOT, 'public', file)))).toBe(true);
   });
 });
 
@@ -88,6 +84,10 @@ describe('the docs page', () => {
   it('loads only its own files, with no inline script', () => {
     expect([...page.matchAll(/(?:src|href)="([^"]+)"/g)].map((m) => m[1])).toEqual(['swagger-ui.css', 'swagger-ui-bundle.js', 'init.js']);
     expect(page).not.toMatch(/<script>(?!<\/script>)/);
+  });
+
+  it('loads its start-up script as a module, so the script can await at the top level (shyden-labs/shydesk#291)', () => {
+    expect(page).toContain('<script type="module" src="init.js"></script>');
   });
 
   it('shows the spec served beside it', () => {

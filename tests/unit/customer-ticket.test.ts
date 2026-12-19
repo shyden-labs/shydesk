@@ -1,10 +1,12 @@
-import type { R2Bucket } from '@cloudflare/workers-types';
+import type { DurableObjectNamespace, R2Bucket } from '@cloudflare/workers-types';
 import { describe, expect, it } from 'vitest';
 import { ticketRoutes } from '../../src/customer/ticket.ts';
 import { MESSAGES } from '../../src/customer/messages.ts';
 import { hashKey } from '../../src/products.ts';
 import type { TimerPlan } from '../../src/tickets/status.ts';
+import type { TicketTimer } from '../../src/timers/ticket-timer.ts';
 import { standInDb } from './d1-stand-in.ts';
+import { EMAIL_LANGUAGES, emailIn } from '../fixtures/email-words.ts';
 
 // The customer's private ticket page (shyden-labs/shydesk#23). The token lives
 // in the link's fragment, reaches ShyDesk only in a header, and is only ever
@@ -17,6 +19,7 @@ const product = (id: string) => ({
   sender_address: 'no-reply@shytalk.app',
   ticket_page_url: `${ORIGIN}/support/ticket`,
   allowed_origins_json: JSON.stringify([ORIGIN]),
+  test_origins_json: '[]',
   monthly_email_share: 100,
   attachments_keep_days: 30,
   text_keep_days: 365,
@@ -32,10 +35,20 @@ async function world(
     thumbType?: string;
     thumbKey?: string | null;
     usableFails?: boolean;
+    /** The TEST site the ticket came from (shyden-labs/shydesk#263). */
+    testOrigin?: string;
+    language?: string;
   } = {},
 ) {
   const hash = await hashKey(TOKEN);
-  const ticket = { id: 't1', subject: 'It broke', status: options.status ?? 'waiting', created_at: 5 };
+  const ticket = {
+    id: 't1',
+    subject: 'It broke',
+    status: options.status ?? 'waiting',
+    created_at: 5,
+    test_origin: options.testOrigin ?? null,
+    language: options.language ?? null,
+  };
   const inserted: unknown[][] = [];
   const attached: unknown[][] = [];
   const plans: TimerPlan[] = [];
@@ -91,7 +104,7 @@ async function world(
         return Promise.resolve();
       },
     }),
-  };
+  } as unknown as DurableObjectNamespace<TicketTimer>;
   const app = ticketRoutes();
   const call = (path: string, init: RequestInit = {}, productId = 'shytalk', token: string | null = TOKEN) =>
     app.request(
@@ -127,6 +140,39 @@ describe('reading a ticket', () => {
         { author: 'staff', body: 'On it', createdAt: 6, attachments: [] },
       ],
     });
+  });
+
+  // shyden-labs/shydesk#263 AC3: the test-version reply is the desk's first message in a TEST ticket's thread.
+  // The product here is named by its id, so the reply names "shytalk".
+  it("puts the test-version reply first among the desk's messages on a TEST ticket", async () => {
+    const w = await world({ testOrigin: 'https://test.shytalk.app' });
+    const { messages } = (await (await w.call('/support-api/ticket')).json()) as { messages: { author: string; body: string }[] };
+    expect(messages.map((m) => m.author)).toEqual(['customer', 'staff', 'staff']);
+    expect(messages[1]).toEqual({
+      author: 'staff',
+      body:
+        'Thanks for trying the test version of shytalk. Your message has arrived safely. Requests from the live version of shytalk ' +
+        'are always answered first, so messages from the test version have no set reply time and may not always get a reply. ' +
+        'Every report still helps make shytalk better.',
+      createdAt: 5,
+      attachments: [],
+    });
+    expect(messages[2]?.body).toBe('On it');
+  });
+
+  it.each(EMAIL_LANGUAGES)(
+    'gives the test-version reply in %s on a TEST ticket written in it (shyden-labs/shydesk#363)',
+    async (language) => {
+      const w = await world({ testOrigin: 'https://test.shytalk.app', language });
+      const { messages } = (await (await w.call('/support-api/ticket')).json()) as { messages: { body: string }[] };
+      expect(messages[1]?.body).toBe(emailIn(language, 'shytalk').testSite);
+    },
+  );
+
+  it('reads the TEST site with the ticket', async () => {
+    const w = await world();
+    await w.call('/support-api/ticket');
+    expect(w.statements.find((s) => s.sql.includes('FROM tickets'))?.sql).toContain('test_origin');
   });
 
   it('looks the token up by its hash, never the token itself', async () => {
@@ -307,6 +353,18 @@ describe('fetching a file', () => {
   it('is 404 for the preview of an attachment not on this ticket', async () => {
     expect((await (await world()).call('/support-api/files/a2/thumb')).status).toBe(404);
   });
+
+  it.each(['/support-api/files/a1', '/support-api/files/a1/thumb'])(
+    'withholds %s under a live csam hold, on the ticket or on that file, in SQL',
+    async (path) => {
+      // shyden-labs/shydesk#62: suspected child-abuse material is never served, the customer included.
+      const w = await world();
+      await w.call(path);
+      expect(w.statements.find((s) => s.sql.includes('r2_key'))?.sql).toMatch(
+        /NOT EXISTS \(SELECT 1 FROM legal_holds h WHERE h\.lifted_at IS NULL AND h\.csam = 1 AND h\.ticket_id = a\.ticket_id AND \(h\.attachment_id IS NULL OR h\.attachment_id = a\.id\)\)/,
+      );
+    },
+  );
 
   it('is 404 when the object has gone', async () => {
     expect((await (await world({ objects: {} })).call('/support-api/files/a1')).status).toBe(404);

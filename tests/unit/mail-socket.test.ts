@@ -143,8 +143,8 @@ describe('socketConnection', () => {
 
   it('writes text as UTF-8 bytes', async () => {
     const log = freshLog();
-    await socketConnection(socketOf([], log)).write('EHLO shydesk\r\n');
-    expect(log.written).toEqual(['EHLO shydesk\r\n']);
+    await socketConnection(socketOf([], log)).write('EHLO shytalk.example\r\n');
+    expect(log.written).toEqual(['EHLO shytalk.example\r\n']);
   });
 
   it('upgrades with its streams released, then reads and writes on the upgraded socket', async () => {
@@ -179,7 +179,8 @@ describe('socketDeliver', () => {
     await deliver(LOGIN, MAIL, 'mail.example');
     expect(log.connectedTo).toEqual({ hostname: 'mail.example', port: 587 });
     expect(log.options).toEqual({ secureTransport: 'starttls', allowHalfOpen: false });
-    expect(log.written.filter((line) => line.startsWith('plain:'))).toEqual(['plain: EHLO shydesk', 'plain: STARTTLS']);
+    expect(log.written.filter((line) => line.startsWith('plain:'))).toEqual(['plain: EHLO shytalk.example', 'plain: STARTTLS']);
+    expect(log.written).toContain('tls: EHLO shytalk.example');
     expect(log.written).toContain('tls: AUTH PLAIN AG5vLXJlcGx5QHNoeXRhbGsuZXhhbXBsZQBzZWNyZXQ=');
     expect(log.written.at(-1)).toBe('tls: QUIT');
     expect(log.upgradedWhileLocked).toBe(false);
@@ -198,6 +199,35 @@ describe('socketDeliver', () => {
     const deliver = socketDeliver(() => serverSocket(log, { greeting: '554 go away\r\n' }));
     await expect(deliver(LOGIN, MAIL, 'mail.example')).rejects.toThrow('greeting');
     expect(log.closed).toBe(1);
+  });
+
+  // shyden-labs/shydesk#324: one line per send, read with `wrangler tail`, naming no address.
+  it('logs the host and the time of each step, with the total, and no address', async () => {
+    let call = 0;
+    let at = 0;
+    const clock = () => (at += call++);
+    const lines: string[] = [];
+    const deliver = socketDeliver(() => serverSocket(freshLog()), { clock, log: (line) => lines.push(line) });
+    await deliver(LOGIN, MAIL, 'mail.example');
+    expect(lines).toEqual([
+      'smtp mail.example: greeting 1 ms, ehlo 2 ms, starttls 3 ms, ehlo-tls 4 ms, auth 5 ms, mail-from 6 ms, rcpt-to 7 ms, data 8 ms, message 9 ms, quit 10 ms, total 55 ms',
+    ]);
+    expect(lines.join('')).not.toContain('@');
+  });
+
+  it('logs the step times of a refused send too, up to the refused step', async () => {
+    let call = 0;
+    let at = 0;
+    const clock = () => (at += call++);
+    const lines: string[] = [];
+    const deliver = socketDeliver(() => serverSocket(freshLog(), { rcpt: '550 no such user\r\n' }), {
+      clock,
+      log: (line) => lines.push(line),
+    });
+    await expect(deliver(LOGIN, MAIL, 'mail.example')).rejects.toThrow('rcpt-to');
+    expect(lines).toEqual([
+      'smtp mail.example: greeting 1 ms, ehlo 2 ms, starttls 3 ms, ehlo-tls 4 ms, auth 5 ms, mail-from 6 ms, rcpt-to 7 ms, total 28 ms',
+    ]);
   });
 
   it('refuses to connect without a mail host', async () => {

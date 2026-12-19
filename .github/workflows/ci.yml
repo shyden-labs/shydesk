@@ -9,6 +9,16 @@ on:
   push:
     branches: [develop]
 
+# Read-only unless a job says otherwise (shyden-labs/shydesk#313): the repository's default token can write
+# and approve pull requests, and every job here runs third-party install scripts.
+permissions:
+  contents: read
+
+env:
+  # git gives up on a stalled fetch, so checkout tries it again (shyden-labs/shydesk#411).
+  GIT_HTTP_LOW_SPEED_LIMIT: '1000'
+  GIT_HTTP_LOW_SPEED_TIME: '30'
+
 jobs:
   build-and-test:
     runs-on: ubuntu-26.04
@@ -26,20 +36,55 @@ jobs:
             exit 1
           fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        # The whole history, so a push to develop is judged commit by commit.
+        with:
+          fetch-depth: 0
       # The exact Node, from the one file Dependabot bumps (shyden-labs/repo-template#143).
       - id: node
         run: |
           version=$(sed -nE 's/^FROM node:([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' docker/node/Dockerfile)
           test -n "$version"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      # Node's download, kept between runs under its exact version (shyden-labs/shydesk#305):
+      # a Dockerfile bump misses this cache, so the new version downloads.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 5
+        with:
+          path: ${{ runner.tool_cache }}/node/${{ steps.node.outputs.version }}
+          key: node-${{ steps.node.outputs.version }}-${{ runner.os }}-${{ runner.arch }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        timeout-minutes: 5
         with:
           node-version: ${{ steps.node.outputs.version }}
           cache: 'npm'
+      # develop takes squashed tickets, and one kind of merge commit alone: main merged back in
+      # (shyden-labs/shydesk#364, copying shyden-labs/repo-template#236). A push is judged as it lands;
+      # a wrong merge fails here by name.
+      # develop's own history alone: the last move of develop to main is exactly such a merge
+      # commit on main (shyden-labs/shydesk#374, docs/adopting.md step 2 at repo-template v0.3.1).
+      - name: Refuse a merge commit that does not bring in main
+        if: ${{ github.event_name == 'push' && github.ref_name == 'develop' }}
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: node scripts/develop-history.ts "$BEFORE" "$AFTER"
+      # Every branch takes main in (shyden-labs/shydesk#364, Shyden 2026-12-06), and branch
+      # protection enforces it: build-and-test is a required check.
+      - name: The branch contains main
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git fetch --quiet origin main
+          if ! git merge-base --is-ancestor origin/main "$HEAD_SHA"; then
+            echo "::error title=The branch lacks main::Run git merge origin/main on this branch and push again; every branch takes main in (shyden-labs/shydesk#364)."
+            exit 1
+          fi
       - run: node scripts/npm-ci.ts
+        timeout-minutes: 10
       # Any known vulnerability, of any severity and dev dependencies included, fails the build (shyden-labs/repo-template#156).
       - name: Audit
-        run: npm audit --audit-level=low
+        run: node scripts/audit.ts
       # The static checks (issue shyden-labs/repo-template#61); .githooks/pre-push runs the same three before every push.
       - name: Typecheck
         run: npm run typecheck
@@ -61,19 +106,26 @@ jobs:
           version=$(sed -nE 's/^FROM node:([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' docker/node/Dockerfile)
           test -n "$version"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      # Node's download, kept between runs under its exact version (shyden-labs/shydesk#305):
+      # a Dockerfile bump misses this cache, so the new version downloads.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 5
+        with:
+          path: ${{ runner.tool_cache }}/node/${{ steps.node.outputs.version }}
+          key: node-${{ steps.node.outputs.version }}-${{ runner.os }}-${{ runner.arch }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        timeout-minutes: 5
         with:
           node-version: ${{ steps.node.outputs.version }}
           cache: 'npm'
       - run: node scripts/npm-ci.ts
+        timeout-minutes: 10
       - run: npm run test:coverage
 
-  # The integration suite against real D1 on ShyDesk Non-Prod (shyden-labs/shydesk#15):
-  # one disposable database per run, created and deleted by the suite. `dev-ci`
-  # holds a D1-only token any branch may use; the deploy token stays in `dev`.
+  # The integration suite on workerd's D1, run on this runner by Miniflare (shyden-labs/shydesk#394):
+  # no Cloudflare key, and every connection outside the runner refused by the suite itself.
   integration:
     runs-on: ubuntu-26.04
-    environment: dev-ci
     permissions:
       contents: read
     steps:
@@ -84,22 +136,28 @@ jobs:
           version=$(sed -nE 's/^FROM node:([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' docker/node/Dockerfile)
           test -n "$version"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      # Node's download, kept between runs under its exact version (shyden-labs/shydesk#305):
+      # a Dockerfile bump misses this cache, so the new version downloads.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 5
+        with:
+          path: ${{ runner.tool_cache }}/node/${{ steps.node.outputs.version }}
+          key: node-${{ steps.node.outputs.version }}-${{ runner.os }}-${{ runner.arch }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        timeout-minutes: 5
         with:
           node-version: ${{ steps.node.outputs.version }}
           cache: 'npm'
       - run: node scripts/npm-ci.ts
+        timeout-minutes: 10
       - name: Integration suite
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npm run test:integration
 
-  # The one end-to-end suite on the desktop targets (shyden-labs/shydesk#42): Chrome,
-  # Firefox and Safari in one run on macOS, the only runner with all three, so the
-  # totals compare in the same job. The phones run the same suite over USB.
-  e2e-desktop:
-    runs-on: macos-26
+  # The end-to-end suite on Playwright (shyden-labs/shydesk#176), on the desktop browsers the shared device
+  # layer gives: Chromium, Chrome, Firefox and Edge here on Linux; WebKit runs on macOS (e2e-webkit-macos,
+  # shyden-labs/shydesk#188). The phones run the same journeys over USB.
+  e2e-linux:
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The exact Node, from the one file Dependabot bumps (shyden-labs/repo-template#143).
@@ -108,32 +166,174 @@ jobs:
           version=$(sed -nE 's/^FROM node:([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' docker/node/Dockerfile)
           test -n "$version"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      # Node's download, kept between runs under its exact version (shyden-labs/shydesk#305):
+      # a Dockerfile bump misses this cache, so the new version downloads.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 5
+        with:
+          path: ${{ runner.tool_cache }}/node/${{ steps.node.outputs.version }}
+          key: node-${{ steps.node.outputs.version }}-${{ runner.os }}-${{ runner.arch }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        timeout-minutes: 5
         with:
           node-version: ${{ steps.node.outputs.version }}
           cache: 'npm'
       - run: node scripts/npm-ci.ts
-      # Safari's driver ships with macOS but answers only once enabled.
-      - name: Enable safaridriver
-        run: sudo safaridriver --enable
-      # The runner image's own drivers, matching its Chrome and Firefox, so the run
-      # never downloads one mid-run (shyden-labs/shydesk#77). A missing one fails by name.
-      - name: Find the preinstalled Chrome and Firefox drivers
+        timeout-minutes: 10
+      # Playwright's own browsers, kept between runs under the exact Playwright version npm installed
+      # (shyden-labs/shydesk#305): a Dependabot bump misses this cache, so that version's browsers download.
+      - id: playwright
+        run: ./node_modules/.bin/playwright --version | sed -nE 's/^Version ([0-9]+\.[0-9]+\.[0-9]+)$/version=\1/p' >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 5
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ steps.playwright.outputs.version }}-${{ runner.os }}-${{ runner.arch }}
+      # Each browser shyden-labs/playwright-devices names, installed for the Playwright in the lockfile;
+      # a channel that cannot install fails here by name. Cached browsers are not fetched again; the
+      # branded chrome and msedge channels and the OS packages still come from their sources, so stay current.
+      - name: Install the Linux desktop browsers
+        timeout-minutes: 10
+        run: ./node_modules/.bin/playwright install --with-deps chromium chrome firefox msedge
+      # The test list each browser should run, read before the run so a browser that runs fewer is named (shyden-labs/shydesk#176).
+      # It is written into the folder kept below, outside .e2e-runs, which the suite's global setup empties when the run starts.
+      - name: List the tests each Linux browser runs
         run: |
-          chromedriver="${CHROMEWEBDRIVER:?the runner image sets no CHROMEWEBDRIVER}/chromedriver"
-          geckodriver="${GECKOWEBDRIVER:?the runner image sets no GECKOWEBDRIVER}/geckodriver"
-          test -x "$chromedriver" || { echo "no chromedriver at $chromedriver"; exit 1; }
-          test -x "$geckodriver" || { echo "no geckodriver at $geckodriver"; exit 1; }
-          echo "E2E_DESKTOP_CHROMEDRIVER=$chromedriver" >> "$GITHUB_ENV"
-          echo "E2E_GECKODRIVER=$geckodriver" >> "$GITHUB_ENV"
-      - name: End-to-end suite on every desktop target
+          mkdir -p "$RUNNER_TEMP/e2e-linux"
+          ./node_modules/.bin/playwright test --config playwright.config.ts --project chromium --project chrome --project firefox --project msedge --list --reporter=json > "$RUNNER_TEMP/e2e-linux/playwright-list.json"
+      - name: End-to-end suite on the Linux browsers
+        run: npm run test:e2e:pw -- --project chromium --project chrome --project firefox --project msedge
+      # Kept after a red suite too, so e2e-playwright still names what differs.
+      - name: Keep the report and assertions beside the list
+        if: always()
+        run: cp .e2e-runs/playwright-report.json .e2e-runs/assertions.json "$RUNNER_TEMP/e2e-linux/"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        timeout-minutes: 5
+        with:
+          name: e2e-linux
+          path: ${{ runner.temp }}/e2e-linux/
+          if-no-files-found: error
+          retention-days: 7
+
+  # The end-to-end suite on WebKit, on macOS, where WebKit plays video through Apple's media player as Safari
+  # does. Playwright's Linux WebKit (GStreamer) now and then refuses a blob: video the page holds; real macOS
+  # Safari played it 40 times of 40. Shyden's ruling, 29 Nov 2026 (shyden-labs/shydesk#188).
+  # On an Intel Mac: GitHub's Arm Macs decode video through Apple's decoder for virtual machines, which now and
+  # then cannot get a frame buffer, so the video went up unshrunk. Intel ones never use it (shyden-labs/shydesk#420).
+  e2e-webkit-macos:
+    runs-on: macos-26-intel
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The exact Node, from the one file Dependabot bumps (shyden-labs/repo-template#143).
+      - id: node
+        run: |
+          version=$(sed -nE 's/^FROM node:([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' docker/node/Dockerfile)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      # Node's download, kept between runs under its exact version (shyden-labs/shydesk#305).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 5
+        with:
+          path: ${{ runner.tool_cache }}/node/${{ steps.node.outputs.version }}
+          key: node-${{ steps.node.outputs.version }}-${{ runner.os }}-${{ runner.arch }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        timeout-minutes: 5
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          cache: 'npm'
+      - run: node scripts/npm-ci.ts
+        timeout-minutes: 10
+      # WebKit, kept under the exact Playwright version npm installed (shyden-labs/shydesk#305); macOS keeps
+      # Playwright's browsers in ~/Library/Caches.
+      - id: playwright
+        run: ./node_modules/.bin/playwright --version | sed -nE 's/^Version ([0-9]+\.[0-9]+\.[0-9]+)$/version=\1/p' >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 5
+        with:
+          path: ~/Library/Caches/ms-playwright
+          key: playwright-${{ steps.playwright.outputs.version }}-${{ runner.os }}-${{ runner.arch }}
+      - name: Install WebKit
+        timeout-minutes: 10
+        run: ./node_modules/.bin/playwright install webkit
+      - name: List the tests WebKit runs
+        run: |
+          mkdir -p "$RUNNER_TEMP/e2e-webkit"
+          ./node_modules/.bin/playwright test --config playwright.config.ts --project webkit --list --reporter=json > "$RUNNER_TEMP/e2e-webkit/playwright-list.json"
+      - name: End-to-end suite on WebKit
+        run: npm run test:e2e:pw -- --project webkit
+      - name: Keep the report and assertions beside the list
+        if: always()
+        run: cp .e2e-runs/playwright-report.json .e2e-runs/assertions.json "$RUNNER_TEMP/e2e-webkit/"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        timeout-minutes: 5
+        with:
+          name: e2e-webkit
+          path: ${{ runner.temp }}/e2e-webkit/
+          if-no-files-found: error
+          retention-days: 7
+
+  # The check develop requires: all five desktop browsers, over both machines, ran the same tests and
+  # assertions, and both machines' suites passed (shyden-labs/shydesk#176, shyden-labs/shydesk#188).
+  e2e-playwright:
+    runs-on: ubuntu-26.04
+    needs: [e2e-linux, e2e-webkit-macos]
+    if: always()
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The exact Node, from the one file Dependabot bumps (shyden-labs/repo-template#143).
+      - id: node
+        run: |
+          version=$(sed -nE 's/^FROM node:([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' docker/node/Dockerfile)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      # Node's download, kept between runs under its exact version (shyden-labs/shydesk#305).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 5
+        with:
+          path: ${{ runner.tool_cache }}/node/${{ steps.node.outputs.version }}
+          key: node-${{ steps.node.outputs.version }}-${{ runner.os }}-${{ runner.arch }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        timeout-minutes: 5
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          cache: 'npm'
+      - run: node scripts/npm-ci.ts
+        timeout-minutes: 10
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 5
+        with:
+          name: e2e-linux
+          path: e2e-linux
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 5
+        with:
+          name: e2e-webkit
+          path: e2e-webkit
+      # This step's own exit fails the job on any difference between browsers.
+      - name: Every desktop browser ran the same tests and assertions
+        run: >-
+          ./node_modules/.bin/one-suite --group desktop=chromium,chrome,firefox,webkit,msedge
+          --list e2e-linux/playwright-list.json --list e2e-webkit/playwright-list.json
+          --report e2e-linux/playwright-report.json --report e2e-webkit/playwright-report.json
+          --assertions e2e-linux/assertions.json --assertions e2e-webkit/assertions.json
+      # Always runs and passes only on two successes: a check is green only if it ran and passed.
+      - name: Both machines' suites passed
         env:
-          E2E_TARGETS: chromium,firefox,safari
-        run: npm run test:e2e
+          LINUX: ${{ needs.e2e-linux.result }}
+          WEBKIT: ${{ needs.e2e-webkit-macos.result }}
+        run: |
+          echo "e2e-linux ended $LINUX; e2e-webkit-macos ended $WEBKIT"
+          test "$LINUX" = success && test "$WEBKIT" = success
 
   # The SonarCloud quality gate, blocking (shyden-labs/repo-template#27, shyden-labs/repo-template#60): the reusable workflow
   # scans, then fails unless this scan's gate is OK (docs/sonarcloud.md).
   sonarcloud:
+    # What sonarcloud.yml asks for; a called workflow can never hold more than its caller gives it.
+    permissions:
+      contents: read
+      pull-requests: read
     uses: ./.github/workflows/sonarcloud.yml
     with:
       organization: shyden-labs

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
-  desktopFilePath,
   capabilitiesFor,
+  otherGroupSpecs,
   nativeFinder,
   pickerItem,
   targetOf,
@@ -9,26 +9,34 @@ import {
   targetsFrom,
   screenPoint,
   viewportPoint,
+  videoControlPoint,
+  ownControlsPoints,
   notNamedMessage,
+  suiteOriginFor,
   typedMismatch,
   nameMatches,
-  scrollNeeded,
-  scrollInput,
   typed,
-  pressMissed,
   type KeySequence,
-  scrollKey,
   sameBox,
   iosNamed,
   iosPage,
   largest,
   inDocument,
   drawnAt,
+  coverOver,
   steadyFrom,
   steadyLongEnough,
   STEADY_MS,
   swipeUp,
   centreInside,
+  ANDROID_KEYS,
+  IOS_KEY_CONTROLS,
+  iosPageOrigin,
+  pinchOut,
+  fingerSwipeLeft,
+  androidPageArea,
+  pageLoadStalled,
+  IOS_PAGE_LOAD_MS,
 } from '../e2e/harness/targets.ts';
 
 /**
@@ -39,7 +47,16 @@ import {
 
 describe('targetsFrom', () => {
   it('reads a comma-separated list of known targets, in order', () => {
-    expect(targetsFrom('safari,chromium')).toEqual(['safari', 'chromium']);
+    expect(targetsFrom('ios,android')).toEqual(['ios', 'android']);
+  });
+
+  // WebdriverIO drives the phones alone; desktop browsers run on Playwright (shyden-labs/shydesk#176).
+  it('knows the two phones and nothing else', () => {
+    expect(TARGETS).toEqual(['android', 'ios']);
+  });
+
+  it.each([['chromium'], ['firefox'], ['safari']])('refuses %s, a desktop browser that runs on Playwright', (name) => {
+    expect(() => targetsFrom(name)).toThrow(`E2E_TARGETS names an unknown target: ${name}`);
   });
 
   it('refuses an empty list, naming the known targets', () => {
@@ -47,7 +64,7 @@ describe('targetsFrom', () => {
   });
 
   it('refuses an unknown target by name', () => {
-    expect(() => targetsFrom('chromium,edge')).toThrow('E2E_TARGETS names an unknown target: edge');
+    expect(() => targetsFrom('ios,edge')).toThrow('E2E_TARGETS names an unknown target: edge');
   });
 
   it('refuses a target named twice', () => {
@@ -57,8 +74,6 @@ describe('targetsFrom', () => {
 
 const PHONES = {
   chromedriver: '/cd',
-  desktopChromedriver: '/desktop-cd',
-  geckodriver: '/gd',
   iosUdid: '0000-IPHONE',
   androidSerial: 'SERIAL1',
 };
@@ -70,34 +85,6 @@ describe('capabilitiesFor and targetOf agree', () => {
 });
 
 describe('capabilitiesFor', () => {
-  // A driver fetched mid-run turned a PR red on an outside 504 (shyden-labs/shydesk#77):
-  // desktop Chrome and Firefox use the driver already on the machine.
-  it('runs desktop Chrome headless with the given chromedriver', () => {
-    expect(capabilitiesFor('chromium', PHONES)).toEqual({
-      browserName: 'chrome',
-      'goog:chromeOptions': { args: ['--headless=new'] },
-      'wdio:chromedriverOptions': { binary: '/desktop-cd' },
-    });
-  });
-
-  it('runs desktop Firefox headless with the given geckodriver', () => {
-    expect(capabilitiesFor('firefox', PHONES)).toEqual({
-      browserName: 'firefox',
-      'moz:firefoxOptions': { args: ['-headless'] },
-      'wdio:geckodriverOptions': { binary: '/gd' },
-    });
-  });
-
-  it('refuses desktop Chrome without a chromedriver, naming the variable', () => {
-    expect(() => capabilitiesFor('chromium', {})).toThrow(
-      'chromium needs E2E_DESKTOP_CHROMEDRIVER: the path to a chromedriver matching the installed Chrome',
-    );
-  });
-
-  it('refuses desktop Firefox without a geckodriver, naming the variable', () => {
-    expect(() => capabilitiesFor('firefox', {})).toThrow('firefox needs E2E_GECKODRIVER: the path to a geckodriver');
-  });
-
   it('drives the real iPhone through Appium with real touches in the page', () => {
     expect(capabilitiesFor('ios', PHONES)).toMatchObject({
       'appium:udid': '0000-IPHONE',
@@ -159,6 +146,10 @@ describe('capabilitiesFor refuses a phone it cannot name, so Appium never picks 
 describe('targetOf', () => {
   it('refuses a session it cannot place, naming its capabilities', () => {
     expect(() => targetOf({ browserName: 'edge' })).toThrow('no target for capabilities {"browserName":"edge"}');
+  });
+
+  it.each([['chrome'], ['firefox'], ['safari']])('refuses a desktop %s session, which belongs to Playwright', (browserName) => {
+    expect(() => targetOf({ browserName })).toThrow(`no target for capabilities {"browserName":"${browserName}"}`);
   });
 });
 
@@ -296,52 +287,6 @@ describe('nameMatches', () => {
   });
 });
 
-describe('scrollNeeded', () => {
-  it('is nothing for an element whose middle is in the window', () => {
-    expect(scrollNeeded({ x: 0, y: 100, width: 10, height: 40 }, { width: 800, height: 600 })).toBe(0);
-  });
-
-  it('brings an element below the window to the middle of the window', () => {
-    expect(scrollNeeded({ x: 0, y: 760, width: 10, height: 44 }, { width: 1366, height: 683 })).toBe(441);
-  });
-
-  it('brings an element above the window to the middle of the window, scrolling up', () => {
-    expect(scrollNeeded({ x: 0, y: -400, width: 10, height: 40 }, { width: 800, height: 600 })).toBe(-680);
-  });
-
-  it('counts an element whose middle sits on the bottom edge as outside', () => {
-    expect(scrollNeeded({ x: 0, y: 580, width: 10, height: 40 }, { width: 800, height: 600 })).toBe(300);
-  });
-});
-
-describe('pressMissed', () => {
-  /** A press that met a paragraph because the page scrolled 60 px between aiming and pressing. */
-  const landed = {
-    x: 400,
-    y: 300,
-    on: 'p',
-    inside: false,
-    control: { x: 350, y: 250, width: 100, height: 44 },
-    aimedScroll: 1200,
-    pressedScroll: 1260,
-  };
-
-  it('is quiet when the press landed on the control', () => {
-    expect(pressMissed('Send', { x: 400, y: 300 }, { ...landed, x: 400, y: 300, on: 'button', inside: true })).toBeUndefined();
-  });
-
-  it('names where the press landed, where the control was then drawn and how far the page had scrolled', () => {
-    expect(pressMissed('Send', { x: 400, y: 300 }, landed)).toBe(
-      'the press on "Send" at 400, 300 landed on <p> at 400, 300 instead; "Send" was then drawn at 350, 250 (100 x 44), ' +
-        'page scrolled 1200 px when aimed and 1260 px when pressed',
-    );
-  });
-
-  it('says so when no press reached the page at all', () => {
-    expect(pressMissed('Send', { x: 400, y: 300 }, null)).toBe('the press on "Send" at 400, 300 never reached the page');
-  });
-});
-
 describe('typed', () => {
   /** Records each key action in the order it was added. */
   function recorder(): KeySequence & { steps: string[] } {
@@ -375,30 +320,6 @@ describe('typed', () => {
   it('returns the sequence it was given, ready to perform', () => {
     const sequence = recorder();
     expect(typed(sequence, 'a')).toBe(sequence);
-  });
-});
-
-describe('scrollInput', () => {
-  it('scrolls Chrome by the mouse wheel', () => {
-    expect(scrollInput('chromium')).toBe('wheel');
-  });
-
-  it('scrolls Firefox by the mouse wheel', () => {
-    expect(scrollInput('firefox')).toBe('wheel');
-  });
-
-  it("scrolls Safari by the keyboard, since Safari's driver performs no wheel scroll", () => {
-    expect(scrollInput('safari')).toBe('keys');
-  });
-});
-
-describe('scrollKey', () => {
-  it('is Page Down to bring a control below the window up into it', () => {
-    expect(scrollKey(441)).toBe('');
-  });
-
-  it('is Page Up to bring a control above the window down into it', () => {
-    expect(scrollKey(-680)).toBe('');
   });
 });
 
@@ -601,24 +522,225 @@ describe('drawnAt', () => {
   });
 });
 
-describe('desktopFilePath', () => {
-  const fixture = '/repo/tests/fixtures/media/photo.jpg';
-
-  it.each(['chromium', 'firefox'] as const)('gives %s the fixture where it is', (target) => {
-    expect(desktopFilePath(target, fixture, '/Users/runner')).toBe(fixture);
+describe('phone gestures (shyden-labs/shydesk#99)', () => {
+  it("sends Android's own key codes for the viewer's keys: Escape, the left and right arrows, and R", () => {
+    expect(ANDROID_KEYS).toEqual({ Escape: 111, ArrowLeft: 21, ArrowRight: 22, r: 46 });
   });
 
-  it('gives Safari a copy in its own cache folder, the only kind of place it can read a WebDriver file from (measured, shyden-labs/shydesk#21)', () => {
-    expect(desktopFilePath('safari', fixture, '/Users/runner')).toBe('/Users/runner/Library/Caches/com.apple.Safari/photo.jpg');
+  it('spreads two fingers apart sideways from 40 to 120 CSS px either side of the point, in screen px', () => {
+    expect(pinchOut({ x: 500, y: 900 }, 3)).toEqual([
+      { from: { x: 380, y: 900 }, to: { x: 140, y: 900 } },
+      { from: { x: 620, y: 900 }, to: { x: 860, y: 900 } },
+    ]);
+  });
+
+  it('moves one finger from 100 CSS px right of the point to 100 CSS px left of it, in screen px', () => {
+    expect(fingerSwipeLeft({ x: 500, y: 900 }, 2.5)).toEqual({ from: { x: 750, y: 900 }, to: { x: 250, y: 900 } });
+  });
+
+  it('rounds gesture points to whole screen pixels', () => {
+    expect(fingerSwipeLeft({ x: 10, y: 20 }, 1.333)).toEqual({ from: { x: 143, y: 20 }, to: { x: -123, y: 20 } });
   });
 });
 
-describe('pressMissed on a press that loads a new page', () => {
-  it('counts as reached: only a new page has no note of the press at all', () => {
-    expect(pressMissed('Demo', { x: 1, y: 2 }, undefined)).toBeUndefined();
+describe('the iPhone viewer gestures (shyden-labs/shydesk#99)', () => {
+  // Measured on the iPhone, 2026-11-14: a keyboard event reaches Safari's page only while a text field
+  // holds focus, so each viewer key is pressed as its own on-screen control there.
+  it("presses each viewer key's own control on the iPhone: Rotate right, Next, Previous and Close viewer", () => {
+    expect(IOS_KEY_CONTROLS).toEqual({ r: 'Rotate right', ArrowRight: 'Next', ArrowLeft: 'Previous', Escape: 'Close viewer' });
   });
 
-  it('still names a press that never reached a page that stayed', () => {
-    expect(pressMissed('Demo', { x: 1, y: 2 }, null)).toContain('never reached the page');
+  // Measured on the iPhone, 2026-11-14: "Harness button" drawn at 16,16 (90.5 x 48) on the page and at
+  // 16,84 (91 x 48) in the native tree, so the page starts 68 points down the screen.
+  it("puts the page's origin where a control's native rect lies against its page rect", () => {
+    expect(iosPageOrigin({ x: 16, y: 84, width: 91, height: 48 }, { x: 16, y: 16, width: 90.515625, height: 48 }, 'Close viewer')).toEqual({
+      x: 0,
+      y: 68,
+    });
+  });
+
+  // Measured on the iPhone, 2026-11-15: the native frame is whole points rounded outward at both edges,
+  // so a 118.296875 px wide control came out 120 points wide; their middles still line up.
+  it('takes a native size up to two points over the page size, lining up the middles', () => {
+    expect(
+      iosPageOrigin({ x: 257, y: 84, width: 120, height: 44 }, { x: 257.703125, y: 16, width: 118.296875, height: 44 }, 'Close viewer'),
+    ).toEqual({
+      x: 0,
+      y: 68,
+    });
+  });
+
+  it('refuses a native size more than two points over the page size', () => {
+    expect(() => iosPageOrigin({ x: 0, y: 84, width: 121, height: 44 }, { x: 0, y: 16, width: 118.9, height: 44 }, 'Close viewer')).toThrow(
+      'ios: "Close viewer" is 121 x 44 points on the screen but 118.9 x 44 px on the page, so the page is zoomed and its points cannot be worked out',
+    );
+  });
+
+  it('refuses a control whose native size is not its page size, naming the control and both sizes', () => {
+    expect(() => iosPageOrigin({ x: 0, y: 84, width: 182, height: 96 }, { x: 0, y: 16, width: 91, height: 48 }, 'Close viewer')).toThrow(
+      'ios: "Close viewer" is 182 x 96 points on the screen but 91 x 48 px on the page, so the page is zoomed and its points cannot be worked out',
+    );
+  });
+});
+
+describe('androidPageArea (shyden-labs/shydesk#99)', () => {
+  // Measured on the OnePlus, 2026-11-12: Chrome's coordinator view ends where the page does, at 3014,
+  // and the page view then ran from 356 to 3014 at 3.5 screen px per CSS px (2658 px tall).
+  it("is the strip of Chrome's coordinator view, ending at its bottom, as tall as the page's window", () => {
+    expect(androidPageArea({ x: 0, y: 160, width: 1440, height: 2854 }, 759.43, 3.5)).toEqual({ x: 0, y: 356, width: 1440, height: 2658 });
+  });
+
+  it('refuses a page window taller than the coordinator view, naming both', () => {
+    expect(() => androidPageArea({ x: 0, y: 160, width: 1440, height: 1000 }, 759.43, 3.5)).toThrow(
+      "android: the page's window (2658 px) is taller than Chrome's coordinator view (1000 px)",
+    );
+  });
+});
+
+// shyden-labs/shydesk#21: Chrome keeps WebCodecs from an insecure page, and a
+// LAN http address is one, so Android reads the suite on localhost through
+// adb reverse, as secure as a real https site.
+describe('suiteOriginFor', () => {
+  it('gives Android localhost on the suite port', () => {
+    expect(suiteOriginFor('android', 'http://192.168.1.7:8765')).toBe('http://localhost:8765');
+  });
+
+  it.each(['ios'] as const)('keeps the suite origin for %s', (target) => {
+    expect(suiteOriginFor(target, 'http://192.168.1.7:8765')).toBe('http://192.168.1.7:8765');
+  });
+});
+
+describe('pageLoadStalled', () => {
+  // shyden-labs/shydesk#146: the iPhone's driver gives up waiting for Safari's
+  // page-load answer after 6,000 ms and carries on silently; every page script
+  // after that hangs and ends in a false "modal dialog" error.
+  it('names the stall when an iPhone page load took the driver its whole 6,000 ms wait', () => {
+    expect(pageLoadStalled('ios', '/contact.html?product=demo', 6005)).toBe(
+      'Safari never answered the load of /contact.html?product=demo: the driver gave up after 6005 ms ' +
+        "(its wait is 6000 ms) and Safari's Web Inspector link is stalled, so later page scripts would end " +
+        'in a false "modal dialog" error (shyden-labs/shydesk#146)',
+    );
+  });
+
+  it('names the stall at exactly the 6,000 ms wait', () => {
+    expect(pageLoadStalled('ios', '/x', IOS_PAGE_LOAD_MS)).toContain('gave up after 6000 ms');
+  });
+
+  it('lets an iPhone page load just under the wait pass', () => {
+    expect(pageLoadStalled('ios', '/x', IOS_PAGE_LOAD_MS - 1)).toBeUndefined();
+  });
+
+  it('lets a healthy iPhone page load pass', () => {
+    expect(pageLoadStalled('ios', '/x', 420)).toBeUndefined();
+  });
+
+  it('leaves the other targets to their own drivers, which fail a page load themselves', () => {
+    for (const target of ['android'] as const) {
+      expect(pageLoadStalled(target, '/x', 60_000)).toBeUndefined();
+    }
+  });
+});
+
+describe('coverOver', () => {
+  // Measured on the iPhone, 2026-11-14 13:41 WIB (PR shyden-labs/shydesk#143): Safari's keyboard bar
+  // over the top 8 points of the reply's "Choose Files" control, whose middle it missed.
+  const bar = { name: 'the keyboard bar', box: { x: 0, y: 534, width: 420, height: 48 } };
+  const keyboard = { name: 'the on-screen keyboard', box: { x: 0, y: 609, width: 420, height: 245 } };
+  const control = { x: 32, y: 574, width: 356, height: 23 };
+
+  it('names the keyboard bar lying over the top of the control, though not over its middle', () => {
+    expect(coverOver('the file input named "Photos and videos"', control, [keyboard, bar])).toBe(
+      'ios: the keyboard bar (y 534 to 582) lies over the file input named "Photos and videos" (y 574 to 597)',
+    );
+  });
+
+  it('finds nothing once the keyboard and its bar are gone', () => {
+    expect(coverOver('the control', control, [])).toBeUndefined();
+  });
+
+  it('finds nothing when a cover ends exactly where the control starts', () => {
+    expect(
+      coverOver('the control', control, [{ name: 'the keyboard bar', box: { x: 0, y: 526, width: 420, height: 48 } }]),
+    ).toBeUndefined();
+  });
+
+  it('finds nothing when a cover starts exactly where the control ends', () => {
+    expect(coverOver('the control', control, [{ name: 'the keyboard', box: { x: 0, y: 597, width: 420, height: 245 } }])).toBeUndefined();
+  });
+
+  it('finds nothing when a cover sits beside the control at the same height', () => {
+    expect(coverOver('the control', control, [{ name: 'a button', box: { x: 388, y: 574, width: 30, height: 23 } }])).toBeUndefined();
+  });
+
+  it('names a cover that lies over one point of the control', () => {
+    expect(coverOver('the control', control, [{ name: 'the keyboard', box: { x: 0, y: 596, width: 420, height: 245 } }])).toBe(
+      'ios: the keyboard (y 596 to 841) lies over the control (y 574 to 597)',
+    );
+  });
+});
+
+describe('otherGroupSpecs (shyden-labs/shydesk#175)', () => {
+  it('keeps desktop-only spec files from the phones', () => {
+    expect(otherGroupSpecs()).toEqual(['./tests/e2e/**/*.desktop.e2e.ts']);
+  });
+});
+
+describe('videoControlPoint', () => {
+  // A 1000 × 500 video drawn at 10, 20: its bottom edge is at y 520.
+  const box = { x: 10, y: 20, width: 1000, height: 500 };
+
+  it("presses Chrome's pause in its button row, 24 in and 48 up", () => {
+    expect(videoControlPoint(box, 'pause', 'chromium')).toEqual({ x: 34, y: 472 });
+  });
+
+  it("presses Firefox's pause at its bar's left end, 20 in and 20 up", () => {
+    expect(videoControlPoint(box, 'pause', 'firefox')).toEqual({ x: 30, y: 500 });
+  });
+
+  it("presses the picture's middle on Safari, which draws no pause outside the picture", () => {
+    expect(videoControlPoint(box, 'pause', 'safari')).toEqual({ x: 510, y: 270 });
+  });
+
+  it('presses the scrub bar 60% across, 20 up, on Chrome and Firefox', () => {
+    expect(videoControlPoint(box, 'scrub', 'chromium')).toEqual({ x: 610, y: 500 });
+    expect(videoControlPoint(box, 'scrub', 'firefox')).toEqual({ x: 610, y: 500 });
+  });
+
+  it("presses Safari's scrub bar halfway across, 30 up, inside its centred bar", () => {
+    expect(videoControlPoint(box, 'scrub', 'safari')).toEqual({ x: 510, y: 490 });
+  });
+
+  it('rounds to whole pixels', () => {
+    expect(videoControlPoint({ x: 0.4, y: 0, width: 333, height: 100 }, 'scrub', 'chromium')).toEqual({ x: 200, y: 80 });
+  });
+
+  it('fails on a video that is not drawn', () => {
+    expect(() => videoControlPoint({ x: 0, y: 0, width: 0, height: 100 }, 'scrub', 'chromium')).toThrow(
+      'the video is not drawn (it has no size)',
+    );
+    expect(() => videoControlPoint({ x: 0, y: 0, width: 100, height: 0 }, 'pause', 'firefox')).toThrow(
+      'the video is not drawn (it has no size)',
+    );
+  });
+
+  it('fails on a phone, naming the ticket that measures it there', () => {
+    expect(() => videoControlPoint(box, 'pause', 'android')).toThrow(
+      "android: the video's own pause control is not yet measured on phones (shyden-labs/shydesk#176)",
+    );
+    expect(() => videoControlPoint(box, 'scrub', 'ios')).toThrow(
+      "ios: the video's own scrub control is not yet measured on phones (shyden-labs/shydesk#176)",
+    );
+  });
+});
+
+describe('ownControlsPoints', () => {
+  it("names each point of the browser's own controls the drag layer must leave free", () => {
+    expect(ownControlsPoints({ x: 10, y: 20, width: 1000, height: 500 })).toEqual([
+      { at: { x: 510, y: 512 }, where: 'the bottom bar' },
+      { at: { x: 34, y: 472 }, where: "Chrome's button row" },
+      { at: { x: 34, y: 450 }, where: "the top of Chrome's button row" },
+      { at: { x: 34, y: 48 }, where: "Safari's top-left pill" },
+      { at: { x: 986, y: 48 }, where: "Safari's top-right pill" },
+    ]);
   });
 });

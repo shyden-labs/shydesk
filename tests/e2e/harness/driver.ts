@@ -48,6 +48,8 @@ export interface WheelAction {
 
 export interface Driver {
   capabilities: Record<string, unknown>;
+  /** Where relative addresses given to `url` resolve: set per target before its first test. */
+  options: { baseUrl?: string };
   url(path: string): Promise<void>;
   setCookies(cookie: { name: string; value: string; path: string }): Promise<void>;
   getContext(): Promise<string | { id: string }>;
@@ -63,7 +65,9 @@ export interface Driver {
   pressKeyCode(code: number): Promise<void>;
   /** Runs `script` in the page with `args` (elements arrive as DOM elements); reads only, never input. */
   execute<T>(script: string, ...args: unknown[]): Promise<T>;
-  action(type: 'pointer', options: { parameters: { pointerType: 'touch' | 'mouse' } }): PointerAction;
+  action(type: 'pointer', options: { id?: string; parameters: { pointerType: 'touch' | 'mouse' } }): PointerAction;
+  /** Several action sequences performed together, such as two fingers at once. */
+  actions(sequences: PointerAction[]): Promise<void>;
   action(type: 'wheel'): WheelAction;
   action(type: 'key'): KeyAction;
   /** A lazy handle; awaiting it resolves the element, as a page script needs. */
@@ -78,6 +82,6 @@ export interface Driver {
 /** The test worker's WebDriver session. */
 export function driver(): Driver {
   const session = (globalThis as { browser?: Driver }).browser;
-  if (session === undefined) throw new Error('no WebDriver session: run this through `npm run test:e2e`');
+  if (session === undefined) throw new Error('no WebDriver session: run this through `npm run test:e2e:device`');
   return session;
 }

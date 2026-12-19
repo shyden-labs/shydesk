@@ -17,11 +17,15 @@ async function allowedMethods() {
   }
 }
 
-void allowedMethods().then((methods) => {
+/** @param {string[]} methods */
+function startSwaggerUi(methods) {
   SwaggerUIBundle({
     url: 'shydesk.v1.yaml',
     dom_id: '#swagger-ui',
     deepLinking: true,
     supportedSubmitMethods: methods,
   });
-});
+}
+
+// index.html loads this as a module, so it can await at the top level (shyden-labs/shydesk#291).
+startSwaggerUi(await allowedMethods());

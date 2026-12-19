@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { fillReplyBox, openFromButton, startBadge } from '../../public/desk.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fillReplyBox, openFromButton, pageTimers, startBadge } from '../../public/desk.js';
 
 // The desk page's own script (shyden-labs/shydesk#24 AC4, AC5): the unread badge
 // asks every 30 s only while the tab is visible, and a canned reply fills the box.
@@ -7,6 +7,7 @@ function page(visible = true) {
   const listeners: Record<string, () => void> = {};
   let timer: (() => void | Promise<void>) | null = null;
   let period = 0;
+  let clears = 0;
   const calls: string[] = [];
   const badge = { textContent: '' };
   const doc = {
@@ -22,6 +23,7 @@ function page(visible = true) {
       return 1;
     },
     clearInterval: () => {
+      clears += 1;
       timer = null;
     },
   };
@@ -40,6 +42,7 @@ function page(visible = true) {
     tick: () => timer?.(),
     running: () => timer !== null,
     period: () => period,
+    clears: () => clears,
     answerWith: (fn: () => Promise<Response>) => {
       answer = fn;
     },
@@ -62,6 +65,14 @@ describe('startBadge', () => {
     await p.start();
     expect(p.calls).toEqual([]);
     expect(p.running()).toBe(false);
+  });
+
+  it('has no timer to stop when a tab that started hidden is hidden again', async () => {
+    const p = page(false);
+    await p.start();
+    p.change();
+    expect(p.clears()).toBe(0);
+    expect(p.calls).toEqual([]);
   });
 
   it('stops when the tab is hidden, and asks again when it comes back', async () => {
@@ -146,11 +157,52 @@ describe('the viewer buttons', () => {
     expect(v.opened[0]?.doc).toBe(doc);
   });
 
+  it('gives a file with no type or id an empty type and the bare files address', async () => {
+    const v = viewer();
+    const bare = { dataset: {} };
+    openFromButton(bare, [bare], v.module, doc);
+    const item = v.opened[0]?.items[0];
+    expect(item?.mime).toBe('');
+    expect(await item?.load()).toBe('/desk/files/');
+  });
+
   it('gives it every file in page order, each read from the desk by its encoded id', async () => {
     const v = viewer();
     openFromButton(photo, buttons, v.module, doc);
     const items = v.opened[0]?.items ?? [];
     expect(items.map((item) => item.mime)).toEqual(['image/jpeg', 'video/mp4']);
     expect(await Promise.all(items.map((item) => item.load()))).toEqual(['/desk/files/a1', '/desk/files/a%2F2']);
+  });
+});
+
+// shyden-labs/shydesk#139: the page's own timers are called as `timers.clearInterval(id)`. A browser's
+// clearInterval refuses any `this` but the window (Firefox: "does not implement interface Window"),
+// so each must call the global itself, never be the global handed over as a method.
+describe('pageTimers (shyden-labs/shydesk#139)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('clears through the global with the window as this, when called as timers.clearInterval(id)', () => {
+    const cleared: unknown[] = [];
+    vi.stubGlobal('clearInterval', function (this: unknown, id: unknown) {
+      if (this !== undefined && this !== globalThis)
+        throw new TypeError("'clearInterval' called on an object that does not implement interface Window.");
+      cleared.push(id);
+    });
+    pageTimers.clearInterval(7 as never);
+    expect(cleared).toEqual([7]);
+  });
+
+  it('sets through the global with the window as this, when called as timers.setInterval(fn, ms)', () => {
+    const set: unknown[] = [];
+    vi.stubGlobal('setInterval', function (this: unknown, _fn: unknown, ms: unknown) {
+      if (this !== undefined && this !== globalThis)
+        throw new TypeError("'setInterval' called on an object that does not implement interface Window.");
+      set.push(ms);
+      return 9;
+    });
+    expect(pageTimers.setInterval(() => undefined, 30_000)).toBe(9);
+    expect(set).toEqual([30_000]);
   });
 });

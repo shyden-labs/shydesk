@@ -1,13 +1,17 @@
-// One disposable D1 database per run: created, migrated, handed to the tests,
-// then deleted (shyden-labs/shydesk#15). Its name carries the run, so a
-// leftover one is traceable to the CI run that left it; the next run sweeps
-// leftovers over an hour old.
-import { readFile } from 'node:fs/promises';
+// One D1 database per run, built on this machine by workerd (shyden-labs/shydesk#394): a fresh
+// folder, every migration applied, handed to the tests by its path, then removed. Nothing here
+// reaches outside the runner, and the refusal installed first proves it.
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import type { TestProject } from 'vitest/node';
-import { CI_PREFIX, createDatabase, deleteDatabase, listCiDatabases, query, staleCiDatabases } from './d1.ts';
+import { openMiniflare } from './d1.ts';
+import { refuseOutsideNetwork } from './outside-network.ts';
+import { statementsOf } from './sql-statements.ts';
 
 declare module 'vitest' {
   export interface ProvidedContext {
+    /** The folder holding the run's database; d1.ts opens it. */
     databaseId: string;
   }
 }
@@ -16,25 +20,31 @@ export const MIGRATIONS = [
   'migrations/0001_release_1.sql',
   'migrations/0002_upload_received_bytes.sql',
   'migrations/0003_ticket_token_sealed.sql',
-  'migrations/0004_product_privacy_urls.sql',
+  'migrations/0004_release_2.sql',
+  'migrations/0005_ticket_text_deleted.sql',
+  'migrations/0006_notices.sql',
+  'migrations/0007_test_sites.sql',
+  'migrations/0008_first_notice_unsent.sql',
+  'migrations/0009_attachment_thumb_bytes.sql',
+  'migrations/0010_ticket_language.sql',
+  'migrations/0011_product_privacy_urls.sql',
 ];
 
 export default async function setup(project: TestProject): Promise<() => Promise<void>> {
-  // A cancelled run never reaches its teardown; sweep what such runs left, so
-  // leftovers never fill the account's database limit.
-  for (const stale of staleCiDatabases(await listCiDatabases(), Date.now())) {
-    await deleteDatabase(stale);
-  }
-  const run = process.env.GITHUB_RUN_ID ?? `local-${Date.now()}`;
-  const id = await createDatabase(`${CI_PREFIX}${run}-${process.env.GITHUB_RUN_ATTEMPT ?? '1'}`);
+  refuseOutsideNetwork(() => 'the integration global setup');
+  const folder = await mkdtemp(path.join(tmpdir(), 'shydesk-integration-'));
+  const miniflare = openMiniflare(folder);
   try {
+    const db = await miniflare.getD1Database('DB');
     for (const file of MIGRATIONS) {
-      await query(id, await readFile(file, 'utf8'));
+      await db.batch(statementsOf(await readFile(file, 'utf8')).map((statement) => db.prepare(statement)));
     }
   } catch (error) {
-    await deleteDatabase(id);
+    await rm(folder, { recursive: true, force: true });
     throw error;
+  } finally {
+    await miniflare.dispose();
   }
-  project.provide('databaseId', id);
-  return () => deleteDatabase(id);
+  project.provide('databaseId', folder);
+  return () => rm(folder, { recursive: true, force: true });
 }

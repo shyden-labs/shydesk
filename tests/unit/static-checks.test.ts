@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { withoutCommentLines, withoutYamlComments, withoutYamlQuotes, yamlBlock } from './source-text.ts';
 
 /**
@@ -42,13 +42,40 @@ describe('ci.yml', () => {
       { name: '', run: '' },
       { name: '', run: '|' },
       { name: '', run: '' },
+      { name: '', run: '' },
+      { name: 'Refuse a merge commit that does not bring in main', run: 'node scripts/develop-history.ts $BEFORE $AFTER' },
+      { name: 'The branch contains main', run: '|' },
       { name: '', run: 'node scripts/npm-ci.ts' },
-      { name: 'Audit', run: 'npm audit --audit-level=low' },
+      { name: 'Audit', run: 'node scripts/audit.ts' },
       { name: 'Typecheck', run: 'npm run typecheck' },
       { name: 'Lint', run: 'npm run lint' },
       { name: 'Format', run: 'npm run format:check' },
       { name: '', run: 'npm run test:unit' },
     ]);
+  });
+});
+
+// Issue shyden-labs/shydesk#364, copying shyden-labs/repo-template#236 (Shyden 2026-12-06): every branch takes main in,
+// and branch protection enforces it. build-and-test is a required check, so a pull request whose branch lacks main
+// cannot merge.
+describe('the branch contains main', () => {
+  it('fails a pull request whose branch lacks origin/main, naming the fix', () => {
+    expect(yamlBlock(ci, 'build-and-test', '  ')).toContain(
+      withoutYamlQuotes(
+        [
+          '      - name: The branch contains main',
+          "        if: ${{ github.event_name == 'pull_request' }}",
+          '        env:',
+          '          HEAD_SHA: ${{ github.event.pull_request.head.sha }}',
+          '        run: |',
+          '          git fetch --quiet origin main',
+          '          if ! git merge-base --is-ancestor origin/main "$HEAD_SHA"; then',
+          '            echo "::error title=The branch lacks main::Run git merge origin/main on this branch and push again; every branch takes main in (shyden-labs/shydesk#364)."',
+          '            exit 1',
+          '          fi',
+        ].join('\n'),
+      ),
+    );
   });
 });
 
@@ -58,7 +85,40 @@ describe('.githooks/pre-push', () => {
     const commands = withoutCommentLines(readFileSync('.githooks/pre-push', 'utf8'))
       .split('\n')
       .filter((line) => line.trim() !== '');
-    expect(commands).toEqual(['set -euo pipefail', 'exec node scripts/pre-push.ts "$@"']);
+    expect(commands.at(-1)).toBe('exec node scripts/pre-push.ts "$@"');
+  });
+
+  // Issue shyden-labs/shydesk#332, copying shyden-labs/repo-template#229 (Shyden 2026-11-29: "only 1 sessions should
+  // have access to run these checks at a time ... we mustn't break or skip any checks"): on this Mac the checks wait in
+  // the machine-wide queue first, unless the push already holds it; anywhere else the same checks run at once.
+  // Issue shyden-labs/shydesk#364, copying shyden-labs/repo-template#236 (Shyden 2026-12-06): every branch takes main in
+  // itself, by a merge, never a rebase, before the queue and before any check.
+  it('first merges origin/main into a branch that lacks it and stops for the push again, then waits in the machine-wide queue when this Mac has one and the push does not already hold it, then runs the same checks', () => {
+    const commands = withoutCommentLines(readFileSync('.githooks/pre-push', 'utf8'))
+      .split('\n')
+      .filter((line) => line.trim() !== '');
+    expect(commands).toEqual([
+      'set -euo pipefail',
+      'git fetch --quiet origin main',
+      'if ! git merge-base --is-ancestor origin/main HEAD; then',
+      '  if ! git merge --no-edit origin/main; then',
+      '    echo "pre-push: merging origin/main into this branch stopped (git names why above). Resolve it, commit, then push again; nothing was pushed and no check has run." >&2',
+      '    exit 1',
+      '  fi',
+      '  echo "pre-push: merged origin/main into this branch as $(git rev-parse --short HEAD). Push again so every check runs on it; nothing was pushed." >&2',
+      '  exit 1',
+      'fi',
+      'lock="$HOME/.claude/scripts/test-lock.zsh"',
+      'if [ -z "${TEST_LOCK_HELD:-}" ] && [ -f "$lock" ]; then',
+      '  exec zsh -f -c \'source "$1" heavy "pre-push ${PWD:t}" terminal || exit $?; shift; exec node scripts/pre-push.ts "$@"\' zsh "$lock" "$@"',
+      'fi',
+      'exec node scripts/pre-push.ts "$@"',
+    ]);
+  });
+
+  // Every git hook ShyDesk has waits the same way (shyden-labs/shydesk#332): a new hook without the queue fails here.
+  it('is the only git hook, so no hook runs its checks outside the queue', () => {
+    expect(readdirSync('.githooks')).toEqual(['pre-push']);
   });
 
   it('is executable, so git runs it', () => {

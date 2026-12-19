@@ -7,9 +7,9 @@ import { describe, expect, inject, it } from 'vitest';
 import { saveProduct } from '../../src/products.ts';
 import { addStoredWithin, FREE_STORAGE_BYTES, storedBytes } from '../../src/storage.ts';
 import { closeOut, PART_SIZE, uploadRoutes } from '../../src/uploads/routes.ts';
-import { restD1 } from './d1.ts';
+import { localD1 } from './d1.ts';
 
-const db = restD1(inject('databaseId'));
+const db = await localD1(inject('databaseId'));
 /** The journey makes about 30 D1 round trips, each up to about 1.7 s in CI (measured 2026-11-09), so the suite's 10 s is too short for it. */
 const JOURNEY_TIMEOUT_MS = 60_000;
 

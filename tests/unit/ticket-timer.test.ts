@@ -10,6 +10,7 @@ import { standInDb, type Answer, type Statement } from './d1-stand-in.ts';
 // for a ticket reopened in between does nothing.
 
 const NOW = Date.UTC(2026, 10, 6, 12);
+const HOUR_MS = 3_600_000;
 const KEEP = { attachmentsKeepDays: 30, textKeepDays: 365 };
 
 /** Durable Object storage stand-in: values in a Map, plus the one alarm. */
@@ -177,7 +178,39 @@ describe('TicketTimer.alarm', () => {
     expect(writes(statements)).toEqual([]);
   });
 
-  it('text: deletes the stored attachments first, then the attachment rows, messages, staff read marks and ticket, all only if still closed', async () => {
+  // shyden-labs/shydesk#254: a dev test ticket is closed from whatever status it is in, and its text and files go at once.
+  it('clear: closes the ticket from any status, then deletes its files and text straight away, leaving no timer', async () => {
+    const store = storage();
+    const { db, statements } = standInDb((sql) => {
+      if (sql.startsWith('UPDATE tickets SET status')) return [{ product_id: 'shyden-co-uk' }];
+      if (sql.includes('FROM products')) return [{ attachments_keep_days: 30, text_keep_days: 365 }];
+      if (sql.includes('FROM attachments')) return [{ id: 'a1', r2_key: 'k1', thumb_key: 'k1t', bytes: 7 }];
+      return [];
+    });
+    const deleted: string[][] = [];
+    const files = { delete: (keys: string[]) => Promise.resolve(void deleted.push(keys)) };
+    const timer = new TicketTimer({ storage: store.api } as never, { DB: db, FILES: files } as never);
+    await timer.apply('t1', { schedule: { clear: NOW + HOUR_MS }, cancel: [] });
+    expect(store.alarm()).toBe(NOW + HOUR_MS);
+    const fired = NOW + HOUR_MS;
+    vi.setSystemTime(fired);
+    await timer.alarm();
+    const close = statements.find((s) => s.sql.startsWith('UPDATE tickets SET status'));
+    expect(close?.values).toEqual(['closed', fired, fired, 't1']);
+    expect(deleted).toEqual([['k1', 'k1t']]);
+    const deletes = statements.filter((s) => s.sql.startsWith('DELETE')).map((s) => s.sql.split(' WHERE')[0]);
+    expect(deletes).toEqual([
+      'DELETE FROM attachments',
+      'DELETE FROM messages',
+      'DELETE FROM reads',
+      'DELETE FROM notices',
+      'DELETE FROM tickets',
+    ]);
+    expect([...store.values.keys()]).toEqual(['ticket']);
+    expect(store.alarm()).toBeNull();
+  });
+
+  it('text: deletes the stored attachments first, then the attachment rows, messages, staff read marks, notices and ticket, all only if still closed', async () => {
     const { timer, store, statements, deleted } = timerWith('closed', [{ id: 'a1', r2_key: 'k1', thumb_key: null, bytes: 7 }]);
     await timer.apply('t1', { schedule: { text: NOW + DAY_MS }, cancel: [] });
     vi.setSystemTime(NOW + DAY_MS);
@@ -188,6 +221,7 @@ describe('TicketTimer.alarm', () => {
       'DELETE FROM attachments',
       'DELETE FROM messages',
       'DELETE FROM reads',
+      'DELETE FROM notices',
       'DELETE FROM tickets',
     ]);
     for (const d of deletes) {
@@ -202,11 +236,11 @@ describe('TicketTimer.alarm', () => {
     await timer.apply('t1', { schedule: { text: NOW + DAY_MS }, cancel: [] });
     vi.setSystemTime(NOW + DAY_MS);
     await timer.alarm();
-    const deletes = statements.filter((s) => s.sql.startsWith('DELETE'));
-    // The deletes carry the closed check, so on an open ticket they match nothing (its read marks included, shyden-labs/shydesk#119).
-    expect(deletes).toHaveLength(4);
-    for (const d of deletes) expect(d.sql).toContain("status = 'closed'");
-    expect(statements.some((s) => s.sql.startsWith('UPDATE'))).toBe(false);
+    const writes = statements.filter((s) => /^(DELETE|UPDATE)/.test(s.sql));
+    // Every write carries the closed check, so on an open ticket they match nothing (its read marks included,
+    // shyden-labs/shydesk#119; the bare-row updates too, shyden-labs/shydesk#191; its notices, shyden-labs/shydesk#232).
+    expect(writes).toHaveLength(8);
+    for (const w of writes) expect(w.sql).toContain("status = 'closed'");
   });
 
   it('leaves a kind that is not yet due and re-arms for it', async () => {
@@ -229,6 +263,20 @@ describe('TicketTimer.alarm', () => {
     expect(writes(statements)).toEqual([]);
     expect(store.values.has('due:attachments')).toBe(false);
     expect(store.alarm()).toBe(NOW + 365 * DAY_MS);
+  });
+
+  it('runs timers due together in their set order, attachments before text', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const failing = { delete: () => Promise.reject(new Error('R2 is down')) };
+    const { timer, store } = timerWith('closed', [{ id: 'a1', r2_key: 'k1', thumb_key: null, bytes: 1 }], failing);
+    store.values.set('ticket', 't1');
+    store.values.set('due:text', NOW - 1);
+    store.values.set('due:attachments', NOW - 1);
+    await timer.alarm();
+    expect(error.mock.calls.map((call) => String(call[0]))).toEqual([
+      'ticket t1: attachments timer failed: R2 is down',
+      'ticket t1: text timer failed: R2 is down',
+    ]);
   });
 
   it('stored attachments with no R2 binding fail naming the story that adds it', async () => {

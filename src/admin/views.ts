@@ -1,7 +1,18 @@
 import { html } from 'hono/html';
 import type { HtmlEscapedString } from 'hono/utils/html';
 import { overdueLine, type Overdue } from '../desk/overdue.ts';
-import type { ApiKeySummary, Canned, Product, StaffInput, SupportField, TicketType } from '../products.ts';
+import {
+  PIECE_LANGUAGES,
+  type ApiKeySummary,
+  type Canned,
+  type Moderation,
+  type PieceLanguage,
+  type Product,
+  type PunishmentDef,
+  type StaffInput,
+  type SupportField,
+  type TicketType,
+} from '../products.ts';
 
 /**
  * The admin settings pages (shyden-labs/shydesk#17). Plain server-rendered
@@ -18,6 +29,8 @@ export interface ProductForm {
   senderAddress: string;
   ticketPageUrl: string;
   allowedOrigins: string;
+  /** The TEST sites' origins, one per line (shyden-labs/shydesk#263). */
+  testOrigins: string;
   monthlyEmailShare: string;
   attachmentsKeepDays: string;
   textKeepDays: string;
@@ -31,6 +44,7 @@ export const toForm = (p: Product): ProductForm => ({
   senderAddress: p.senderAddress,
   ticketPageUrl: p.ticketPageUrl,
   allowedOrigins: p.allowedOrigins.join('\n'),
+  testOrigins: p.testOrigins.join('\n'),
   monthlyEmailShare: String(p.monthlyEmailShare),
   attachmentsKeepDays: String(p.attachmentsKeepDays),
   textKeepDays: String(p.textKeepDays),
@@ -44,6 +58,7 @@ const EMPTY_FORM: ProductForm = {
   senderAddress: '',
   ticketPageUrl: '',
   allowedOrigins: '',
+  testOrigins: '',
   monthlyEmailShare: '0',
   attachmentsKeepDays: '30',
   textKeepDays: '365',
@@ -128,6 +143,8 @@ const productFields = (f: ProductForm, idLocked: boolean): Page => html`
   <input id="ticketPageUrl" name="ticketPageUrl" type="url" value="${f.ticketPageUrl}" required />
   <label for="allowedOrigins">Allowed origins, one per line</label>
   <textarea id="allowedOrigins" name="allowedOrigins" rows="3" required>${f.allowedOrigins}</textarea>
+  <label for="testOrigins">TEST site origins, one per line (their tickets are marked TEST)</label>
+  <textarea id="testOrigins" name="testOrigins" rows="2">${f.testOrigins}</textarea>
   <label for="monthlyEmailShare">Monthly email share</label>
   <input id="monthlyEmailShare" name="monthlyEmailShare" type="number" min="0" step="1" value="${f.monthlyEmailShare}" required />
   <label for="attachmentsKeepDays">Keep attachments for (days)</label>
@@ -145,11 +162,14 @@ export interface Health {
   /** The storage warning from 80 % of the free tier, or null. */
   warning: string | null;
   overdue: Overdue[];
+  /** Products with no ticket type, whose support form cannot draw (shyden-labs/shydesk#237). */
+  untyped: { id: string; name: string }[];
 }
 
 const healthPanel = (h: Health) =>
   html`<h2>Storage and timers</h2>
     ${h.warning === null ? '' : html`<p role="alert">${h.warning}</p>`}
+    ${h.untyped.map((p) => html`<p role="alert">${p.name} has no ticket type, so its support form cannot draw.</p>`)}
     ${
       h.overdue.length === 0
         ? html`<p>Nothing is past its due date.</p>`
@@ -178,24 +198,108 @@ export const fieldsToText = (fields: SupportField[]): string =>
     .map((f) => [f.label, f.kind, f.required ? 'required' : 'optional', ...(f.options?.length ? [f.options.join(', ')] : [])].join('; '))
     .join('\n');
 
+/** The fields' words in `language` (shyden-labs/shydesk#309), one field per line, as its textarea shows them. */
+export const wordsToText = (fields: SupportField[], language: PieceLanguage): string =>
+  fields
+    .flatMap((f) => f.words?.[language] ?? [])
+    .map((w) => [w.label, ...(w.options ? [w.options.join(', ')] : [])].join('; '))
+    .join('\n');
+
+/** The support form's textareas for other languages. */
+const wordBoxes = (words: Record<PieceLanguage, string>) =>
+  (Object.entries(PIECE_LANGUAGES) as [PieceLanguage, string][]).map(
+    ([language, name]) =>
+      html` <label for="words_${language}"
+          >The fields in ${name}, one line each in the same order: label; options for a choice list. Empty shows English.</label
+        >
+        <textarea id="words_${language}" name="words_${language}" rows="4" lang="${language}">${words[language]}</textarea>`,
+  );
+
 export interface ProductPageData {
   product: Product;
   form?: ProductForm;
   type: TicketType | null;
   /** What was typed in the support form when it was refused. */
-  supportForm?: { name: string; fields: string };
+  supportForm?: { name: string; fields: string; words: Record<PieceLanguage, string> };
   canned: Canned[];
   keys: ApiKeySummary[];
+  /** Release 2 settings (shyden-labs/shydesk#58): never the signing secret itself. */
+  moderation: Moderation;
+  /** What was typed in a refused Release 2 form. */
+  moderationForm?: { punishments?: string; reasons?: string; callbackUrl?: string; appealPageUrl?: string };
   /** Errors, by the form they belong to. */
-  errors?: { product?: string[]; support?: string[]; canned?: string[]; keys?: string[] };
+  errors?: {
+    product?: string[];
+    support?: string[];
+    canned?: string[];
+    keys?: string[];
+    punishments?: string[];
+    reasons?: string[];
+    callback?: string[];
+  };
   /** A key just made: shown on this one page and never again. */
   newKey?: string;
+  /** A signing secret just made: shown on this one page and never again. */
+  newSecret?: string;
 }
+
+/** One punishment per line, as the punishments textarea shows it. */
+export const punishmentsToText = (list: PunishmentDef[]): string =>
+  list.map((p) => [p.key, p.label, p.duration_seconds === null ? '' : String(p.duration_seconds)].join('; ')).join('\n');
+
+/** Punishments, report reasons, the callback and its signing secret (shyden-labs/shydesk#58). */
+const moderationSection = (d: ProductPageData): Page => {
+  const id = d.product.id;
+  const m = d.moderation;
+  const f = d.moderationForm ?? {};
+  return html`<h2>Reports and punishments</h2>
+    ${errorList(d.errors?.punishments ?? [])}
+    <form method="post" action="/admin/products/${id}/punishments">
+      <label for="punishments">Punishments, one per line: key; label; seconds it lasts, blank for no end</label>
+      <textarea id="punishments" name="punishments" rows="4">${f.punishments ?? punishmentsToText(m.punishments)}</textarea>
+      <button type="submit">Save punishments</button>
+    </form>
+
+    ${errorList(d.errors?.reasons ?? [])}
+    <form method="post" action="/admin/products/${id}/report-reasons">
+      <label for="reasons">Report reasons, one per line</label>
+      <textarea id="reasons" name="reasons" rows="4">${f.reasons ?? m.reportReasons.join('\n')}</textarea>
+      <button type="submit">Save report reasons</button>
+    </form>
+
+    ${errorList(d.errors?.callback ?? [])}
+    <form method="post" action="/admin/products/${id}/callback">
+      <label for="callbackUrl">Callback URL on the product's server</label>
+      <input id="callbackUrl" name="callbackUrl" type="url" value="${f.callbackUrl ?? m.callbackUrl ?? ''}" required />
+      <label for="appealPageUrl">Appeal page URL</label>
+      <input id="appealPageUrl" name="appealPageUrl" type="url" value="${f.appealPageUrl ?? m.appealPageUrl ?? ''}" required />
+      <button type="submit">Save callback</button>
+    </form>
+
+    <h3>Signing secret</h3>
+    ${
+      d.newSecret
+        ? html`<div role="status">
+            <p>New signing secret, shown once. Put it in the product server's secret settings now; it is not shown again.</p>
+            <output id="newSecret">${d.newSecret}</output>
+          </div>`
+        : ''
+    }
+    <p>${m.hasSecret ? 'A signing secret is set.' : 'No signing secret yet.'}</p>
+    <form method="post" action="/admin/products/${id}/signing-secret">
+      <button type="submit">${m.hasSecret ? 'Rotate signing secret' : 'Create signing secret'}</button>
+    </form>`;
+};
 
 /** A product's settings: the product, its support fields, canned replies and API keys. */
 export const productPage = (d: ProductPageData): Page => {
   const id = d.product.id;
-  const support = d.supportForm ?? { name: d.type?.name ?? 'Support', fields: fieldsToText(d.type?.fields ?? []) };
+  const saved = d.type?.fields ?? [];
+  const support = d.supportForm ?? {
+    name: d.type?.name ?? '',
+    fields: fieldsToText(saved),
+    words: { id: wordsToText(saved, 'id'), th: wordsToText(saved, 'th'), vi: wordsToText(saved, 'vi'), zh: wordsToText(saved, 'zh') },
+  };
   return layout(
     d.product.name,
     html`<h2>Settings</h2>
@@ -205,12 +309,13 @@ export const productPage = (d: ProductPageData): Page => {
       </form>
 
       <h2>Support form fields</h2>
+      ${d.type === null ? html`<p role="alert">No ticket type is saved yet, so the support form cannot draw. Save one below.</p>` : ''}
       ${errorList(d.errors?.support ?? [])}
       <form method="post" action="/admin/products/${id}/support">
         <label for="supportName">Ticket type name</label>
         <input id="supportName" name="name" value="${support.name}" required />
         <label for="fields">Extra fields, one per line: label; text or select; required or optional; options for a choice list</label>
-        <textarea id="fields" name="fields" rows="4">${support.fields}</textarea>
+        <textarea id="fields" name="fields" rows="4">${support.fields}</textarea>${wordBoxes(support.words)}
         <button type="submit">Save support fields</button>
       </form>
 
@@ -261,16 +366,21 @@ export const productPage = (d: ProductPageData): Page => {
         <label for="keyLabel">Label</label>
         <input id="keyLabel" name="label" required />
         <button type="submit">Create API key</button>
-      </form>`,
+      </form>
+
+      ${moderationSection(d)}`,
   );
 };
+
+/** A rep's granted products after their role; nothing for an admin, who sees every product. */
+const grantsOf = (s: StaffInput): Page | '' => (s.role === 'rep' ? html`, ${s.products.join(', ') || 'no products'}` : '');
 
 /** Staff and their product grants, with the add-or-change form. */
 export const staffPage = (staff: StaffInput[], products: Product[], errors: string[] = []): Page =>
   layout(
     'Staff',
     html`<ul>
-        ${staff.map((s) => html`<li>${s.email}: ${s.role}${s.role === 'rep' ? html`, ${s.products.join(', ') || 'no products'}` : ''}</li>`)}
+        ${staff.map((s) => html`<li>${s.email}: ${s.role}${grantsOf(s)}</li>`)}
       </ul>
       <h2>Add or change staff</h2>
       ${errorList(errors)}

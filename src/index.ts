@@ -3,6 +3,7 @@ import type { JWTVerifyGetKey } from 'jose';
 import { adminRoutes } from './admin/routes.ts';
 import { docsRoutes, type DocsEnv } from './api/docs.ts';
 import { apiRoutes } from './api/routes.ts';
+import { appealRoutes } from './customer/appeal.ts';
 import { contactRoutes, type ContactBindings } from './customer/contact.ts';
 import { embedRoutes, type EmbedEnv } from './customer/embed.ts';
 import { ticketRoutes } from './customer/ticket.ts';
@@ -14,6 +15,7 @@ import { uploadRoutes, type UploadBindings } from './uploads/routes.ts';
 
 // The Durable Object classes wrangler.jsonc binds must be exported from the entry point.
 export { TicketTimer } from './timers/ticket-timer.ts';
+import { handleBounce, type BounceEnv, type BounceMessage } from './mail/bounces.ts';
 
 /**
  * ShyDesk's single Worker (shyden-labs/shydesk#14). Staff routes need the
@@ -46,6 +48,7 @@ export function createApp(jwks?: JWTVerifyGetKey): Hono<{ Bindings: AppBindings 
   // Before contact: its origin check covers all of /support-api, and this answers first with its own.
   app.route('/', uploadRoutes());
   app.route('/', ticketRoutes());
+  app.route('/', appealRoutes({ deliver: workerDeliver }));
   app.route('/', contactRoutes({ fetcher: fetch.bind(globalThis), deliver: workerDeliver }));
   app.route('/', embedRoutes());
   return app;
@@ -53,4 +56,11 @@ export function createApp(jwks?: JWTVerifyGetKey): Hono<{ Bindings: AppBindings 
 
 export const app = createApp();
 
-export default app;
+/**
+ * The Worker: requests go to the app; mail Email Routing hands over is a failed delivery report
+ * (shyden-labs/shydesk#232). The third argument Workers passes is the context, never the time.
+ */
+export default {
+  fetch: app.fetch,
+  email: (message: BounceMessage, env: BounceEnv) => handleBounce(message, env),
+};

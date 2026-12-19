@@ -8,7 +8,7 @@ import { standInDb } from './d1-stand-in.ts';
 // The Worker serves the admin screen (shyden-labs/shydesk#17). Until Access is
 // configured on a deploy (shyden-labs/shydesk#13), /admin refuses everyone
 // with 401 and never reads the database.
-const unconfigured: StaffEnv = { DB: {} as D1Database, ACCESS_TEAM_DOMAIN: '', ACCESS_AUD: '', FIRST_ADMIN_EMAIL: '' };
+const unconfigured: StaffEnv = { DB: {} as unknown as D1Database, ACCESS_TEAM_DOMAIN: '', ACCESS_AUD: '', FIRST_ADMIN_EMAIL: '' };
 
 describe('/admin on the Worker', () => {
   it('is served, and refuses a request with no Access token with 401', async () => {
@@ -52,6 +52,7 @@ describe('/support-api and /embed.js on the Worker', () => {
             sender_address: 'n@shytalk.app',
             ticket_page_url: 'https://shytalk.app/t',
             allowed_origins_json: '["https://shytalk.app"]',
+            test_origins_json: '[]',
             monthly_email_share: 1,
             attachments_keep_days: 30,
             text_keep_days: 365,

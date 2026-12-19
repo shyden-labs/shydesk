@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { Hono } from 'hono';
-import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair, type JWTVerifyGetKey } from 'jose';
+import { SignJWT, createLocalJWKSet, type JWTVerifyGetKey } from 'jose';
+import { PUBLIC_JWK, signingKey } from '../fixtures/access-keys.ts';
 import type { D1Database } from '@cloudflare/workers-types';
 import { loadStaff, requireStaff, scope, type Staff, type StaffEnv } from '../../src/auth/staff.ts';
 
@@ -109,25 +110,19 @@ describe('loadStaff', () => {
     }
   });
 
-  it('returns null for an email that is neither a staff row nor the first admin', async () => {
-    const { db } = standInDb(ROWS);
-    await expect(loadStaff(db, 'stranger@example.com', FIRST_ADMIN)).resolves.toBeNull();
-  });
-
-  it('returns null for a staff row with a role it does not know', async () => {
-    const { db } = standInDb(ROWS);
-    await expect(loadStaff(db, 'odd@example.com', FIRST_ADMIN)).resolves.toBeNull();
-  });
-
   it('makes nobody the first admin when FIRST_ADMIN_EMAIL is empty', async () => {
     const { db } = standInDb({ staff: [], grants: [], products: ROWS.products });
     await expect(loadStaff(db, '', '')).resolves.toBeNull();
     await expect(loadStaff(db, 'stranger@example.com', '  ')).resolves.toBeNull();
   });
 
-  it('returns null for an empty email even when it would match nothing else', async () => {
+  it.each([
+    ['an email that is neither a staff row nor the first admin', 'stranger@example.com'],
+    ['a staff row with a role it does not know', 'odd@example.com'],
+    ['an empty email even when it would match nothing else', '   '],
+  ])('returns null for %s', async (_what, email) => {
     const { db } = standInDb(ROWS);
-    await expect(loadStaff(db, '   ', FIRST_ADMIN)).resolves.toBeNull();
+    await expect(loadStaff(db, email, FIRST_ADMIN)).resolves.toBeNull();
   });
 });
 
@@ -174,15 +169,15 @@ describe('requireStaff', () => {
   let sign: (email: string) => Promise<string>;
 
   beforeAll(async () => {
-    const pair = await generateKeyPair('RS256');
-    jwks = createLocalJWKSet({ keys: [{ ...(await exportJWK(pair.publicKey)), kid: 'k1', alg: 'RS256' }] });
+    const privateKey = await signingKey();
+    jwks = createLocalJWKSet({ keys: [{ ...PUBLIC_JWK, kid: 'k1', alg: 'RS256' }] });
     sign = (email) =>
       new SignJWT({ email })
         .setProtectedHeader({ alg: 'RS256', kid: 'k1' })
         .setAudience(AUD)
         .setIssuer(`https://${TEAM}`)
         .setExpirationTime('5m')
-        .sign(pair.privateKey);
+        .sign(privateKey);
   });
 
   function desk() {

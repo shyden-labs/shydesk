@@ -1,7 +1,6 @@
 import type { R2Bucket } from '@cloudflare/workers-types';
 import { Hono, type Context } from 'hono';
 import { MESSAGES } from '../customer/messages.ts';
-import { requireProductOrigin } from '../customer/origin.ts';
 import { UNATTACHED_EXPIRES_MS, UPLOAD_ABANDONED_MS } from '../desk/overdue.ts';
 import type { Env } from '../env.ts';
 import { hit } from '../limits.ts';
@@ -9,6 +8,7 @@ import type { Product } from '../products.ts';
 import { addStoredWithin, FREE_STORAGE_BYTES, STORED_BYTES, storedBytes } from '../storage.ts';
 import { mp4DurationMs } from './mp4.ts';
 import { sniff } from './sniff.ts';
+import { requireOriginOrGrant } from './access.ts';
 
 /**
  * Attachment uploads, straight from the browser to ShyDesk (shyden-labs/shydesk#20;
@@ -21,6 +21,9 @@ import { sniff } from './sniff.ts';
  * - `PUT /support-api/uploads/:id/parts/:n?product=<id>`: one part's raw bytes.
  * - `POST /support-api/uploads/:id/complete?product=<id>`: `{ parts: [{ n, etag }] }`.
  * - `PUT /support-api/uploads/:thumbId?product=<id>`: the preview, after `complete`.
+ *
+ * A product's app may call them with an upload grant instead of from an allowed
+ * origin (shyden-labs/shydesk#59, `requireOriginOrGrant`).
  */
 
 export const PART_SIZE = 8 * 1024 * 1024;
@@ -115,7 +118,9 @@ async function clearAbandoned(env: UploadBindings): Promise<void> {
   )
     .bind(now - UNATTACHED_EXPIRES_MS)
     .all<Attachment>();
-  for (const row of stale) {
+  // The uploads are independent, so they clear together (shyden-labs/shydesk#291). Each is closed out after
+  // its object goes, and one failing does not stop the rest (shyden-labs/shydesk#185).
+  const abort = async (row: Attachment): Promise<void> => {
     try {
       // With no upload id a `complete` stopped part way, and the object may exist.
       if (row.r2_upload_id !== null) await env.FILES.resumeMultipartUpload(row.r2_key, row.r2_upload_id).abort();
@@ -124,15 +129,16 @@ async function clearAbandoned(env: UploadBindings): Promise<void> {
     } catch (error) {
       console.error(`upload ${row.id} could not be aborted`, error);
     }
-  }
-  for (const row of unattached) {
+  };
+  const expire = async (row: Attachment): Promise<void> => {
     try {
       await env.FILES.delete([row.r2_key, row.thumb_key]);
       await closeOut(env, row.id, 'stored');
     } catch (error) {
       console.error(`upload ${row.id} could not be expired`, error);
     }
-  }
+  };
+  await Promise.all([...stale.map(abort), ...unattached.map(expire)]);
 }
 
 const pending = (env: UploadBindings, id: string, productId: string): Promise<Pending | null> =>
@@ -167,7 +173,7 @@ function parsedParts(body: unknown, expected: number): { partNumber: number; eta
 
 export function uploadRoutes(): Hono<UploadEnv> {
   const app = new Hono<UploadEnv>();
-  app.use('/support-api/uploads/*', requireProductOrigin());
+  app.use('/support-api/uploads/*', requireOriginOrGrant());
 
   app.post('/support-api/uploads', async (c) => {
     const body = await bodyOf(c);
@@ -288,7 +294,8 @@ export function uploadRoutes(): Hono<UploadEnv> {
     if (!(await addStoredWithin(c.env.DB, body.byteLength))) return c.json({ error: MESSAGES.storageFull }, 422);
     await c.env.FILES.put(key, body, { httpMetadata: { contentType: MIME_OF[kind] } });
     // On the attachment too: retention takes `bytes` off the total when it deletes both objects.
-    await c.env.DB.prepare('UPDATE attachments SET bytes = bytes + ? WHERE id = ?').bind(body.byteLength, row.id).run();
+    // Its own size too, so the desk can show the file's size alone (shyden-labs/shydesk#271).
+    await c.env.DB.prepare('UPDATE attachments SET bytes = bytes + ?1, thumb_bytes = ?1 WHERE id = ?2').bind(body.byteLength, row.id).run();
     return c.json({ ok: true });
   });
 

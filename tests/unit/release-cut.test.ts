@@ -1,3 +1,4 @@
+import { commandPath } from '../../scripts/command-path.ts';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -198,14 +199,14 @@ describe('gatherFacts', () => {
     answer(repoReplies());
     expect(gatherFacts('release/2026-10-23', HEAD, 7)).toEqual(good);
     expect(git.mock.calls.map((c) => [c[0], (c[1] as string[]).join(' ')])).toEqual([
-      ['git', FETCH],
-      ['git', LS_REMOTE],
-      ['git', ancestor(HEAD)],
-      ['git', 'rev-list --parents -n 1 refs/remotes/pull/merge'],
-      ['git', 'rev-parse refs/remotes/pull/merge^{tree}'],
-      ['git', `rev-parse ${HEAD}^{tree}`],
-      ['git', 'rev-list --parents origin/develop..origin/main'],
-      ['git', ancestor(OLD_CUT)],
+      [commandPath('git'), FETCH],
+      [commandPath('git'), LS_REMOTE],
+      [commandPath('git'), ancestor(HEAD)],
+      [commandPath('git'), 'rev-list --parents -n 1 refs/remotes/pull/merge'],
+      [commandPath('git'), 'rev-parse refs/remotes/pull/merge^{tree}'],
+      [commandPath('git'), `rev-parse ${HEAD}^{tree}`],
+      [commandPath('git'), 'rev-list --parents origin/develop..origin/main'],
+      [commandPath('git'), ancestor(OLD_CUT)],
     ]);
   });
 
@@ -527,7 +528,12 @@ describe('check-release-cut.yml', () => {
         '          test -n "$version"',
         '          echo "version=$version" >> "$GITHUB_OUTPUT"',
       ].join('\n'),
-      ['      - uses: actions/setup-node@<sha>', '        with:', '          node-version: ${{ steps.node.outputs.version }}'].join('\n'),
+      [
+        '      - uses: actions/setup-node@<sha>',
+        '        timeout-minutes: 5',
+        '        with:',
+        '          node-version: ${{ steps.node.outputs.version }}',
+      ].join('\n'),
     ]);
   });
 
@@ -583,7 +589,10 @@ describe('check-release-cut.yml', () => {
     const pins = (file: string) =>
       usesLines(readFileSync(`.github/workflows/${file}`, 'utf8')).filter((line) => !line.startsWith('uses: ./'));
     // ci.yml runs several jobs, each pinning the same actions: compare the distinct
-    // pins. A local reusable workflow (./.github/...) is in this repo, so has no pin.
-    expect(pins('check-release-cut.yml')).toEqual([...new Set(pins('ci.yml'))]);
+    // pins. A local reusable workflow (./.github/...) is in this repo, so has no pin. The cache is
+    // left out: this job holds a write permission, so it restores nothing (shyden-labs/shydesk#305). So are the
+    // artifact actions: only ci.yml's e2e jobs pass files between machines (shyden-labs/shydesk#188).
+    const elsewhere = /^uses: actions\/(cache|upload-artifact|download-artifact)@/;
+    expect(pins('check-release-cut.yml')).toEqual([...new Set(pins('ci.yml'))].filter((line) => !elsewhere.test(line)));
   });
 });

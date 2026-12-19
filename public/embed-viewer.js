@@ -14,6 +14,26 @@
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 8;
 
+/**
+ * A tap on a video: a paused one is asked to play, a playing one pauses. When the browser refuses
+ * the play, the reason stays on the element as `data-play-refused`, so a video left paused says
+ * why (shyden-labs/shydesk#188).
+ * @param {{ paused: boolean, dataset: Record<string, string | undefined>, play: () => Promise<void>, pause: () => void }} video
+ * @returns {Promise<void>}
+ */
+export async function togglePlay(video) {
+  if (!video.paused) {
+    video.pause();
+    return;
+  }
+  delete video.dataset.playRefused;
+  try {
+    await video.play();
+  } catch (error_) {
+    video.dataset.playRefused = String(error_); // an Error reads "Name: message"
+  }
+}
+
 /** A file opened fresh: unzoomed, upright and centred. */
 export const START = /** @type {ViewerState} */ (Object.freeze({ index: 0, zoom: 1, rotation: 0, panX: 0, panY: 0 }));
 
@@ -80,24 +100,73 @@ const LINE_PX = 16;
  * @param {number} pageHeight the stage's height, which a page of travel is
  */
 export function wheelFactor(deltaY, deltaMode, pageHeight) {
-  const px = deltaY * (deltaMode === 1 ? LINE_PX : deltaMode === 2 ? pageHeight : 1);
+  /** @type {Record<number, number>} */
+  const unitPx = { 1: LINE_PX, 2: pageHeight };
+  const px = deltaY * (unitPx[deltaMode] ?? 1);
   return NOTCH_ZOOM ** (-px / NOTCH_PX);
 }
+
+/** Everything the viewer says; public/embed-text/ has each line in the other languages (shyden-labs/shydesk#309). */
+const WORDS = {
+  viewer: 'Attachment viewer',
+  status: 'Viewer status',
+  stage: 'Viewer stage',
+  previous: 'Previous',
+  next: 'Next',
+  zoomOut: 'Zoom out',
+  zoomIn: 'Zoom in',
+  rotateLeft: 'Rotate left',
+  rotateRight: 'Rotate right',
+  close: 'Close viewer',
+  photoState: 'Photo {n} of {count}, zoom {zoom}%, rotated {angle}°',
+  videoState: 'Video {n} of {count}, zoom {zoom}%, rotated {angle}°',
+  photoName: 'Photo {n} full size',
+  videoName: 'Video {n} full size',
+  photoFailed: 'Photo {n} full size could not be loaded.',
+  videoFailed: 'Video {n} full size could not be loaded.',
+};
+
+/** @typedef {(english: string) => string} Translate a line in the viewer's language */
+
+/** @type {Translate} */
+const inEnglish = (english) => english;
+
+/**
+ * `line` with each `{name}` slot filled.
+ * @param {string} line
+ * @param {Record<string, number>} values
+ */
+const fill = (line, values) => line.replace(/\{(\w+)\}/g, (_slot, /** @type {string} */ name) => String(values[name]));
 
 /**
  * What the viewer shows, in words, for its status line.
  * @param {ViewerState} s
  * @param {number} count
- * @param {string} kind "Photo" or "Video"
+ * @param {'Photo' | 'Video'} kind
+ * @param {Translate} [translate]
  */
-export function stateLine(s, count, kind) {
-  return `${kind} ${String(s.index + 1)} of ${String(count)}, zoom ${String(Math.round(s.zoom * 100))}%, rotated ${String(s.rotation)}°`;
+export function stateLine(s, count, kind, translate = inEnglish) {
+  const line = translate(kind === 'Video' ? WORDS.videoState : WORDS.photoState);
+  return fill(line, { n: s.index + 1, count, zoom: Math.round(s.zoom * 100), angle: s.rotation });
 }
 
 /** One wheel notch, or one press of a zoom control, zooms by this much. */
 const ZOOM_STEP = 1.25;
 /** A one-pointer move this far sideways (and more sideways than up or down), unzoomed, changes file. */
 const SWIPE_PX = 50;
+/** How far a press may wander and still count as a click on a video's picture. */
+const CLICK_PX = 10;
+/**
+ * The height left free along the bottom of a video for the browser's own controls (shyden-labs/shydesk#108):
+ * the drag layer stops this far above the picture's bottom edge. Chrome draws its button row centred
+ * 48 px up, so the row's top is 72 px up.
+ */
+const CONTROLS_BAR_PX = 80;
+/**
+ * The height left free along the top of a video, on every browser, for Safari's two pills drawn 28 px
+ * below the picture's top (Shyden's ruling (a), 2026-11-18, shyden-labs/shydesk#108).
+ */
+const TOP_PILLS_PX = 56;
 
 const VIEWER_CSS = `
 .shydesk-viewer{position:fixed;inset:0;z-index:2147483647;display:flex;flex-direction:column;background:rgba(0,0,0,.92);color:#fff;font:16px/1.4 system-ui,sans-serif}
@@ -107,6 +176,7 @@ const VIEWER_CSS = `
 .shydesk-viewer .line{flex:1 1 14em;margin:0 8px}
 .shydesk-viewer .stage{position:relative;flex:1;display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:none}
 .shydesk-viewer .stage>img,.shydesk-viewer .stage>video{max-width:100%;max-height:100%;transform-origin:center;user-select:none;-webkit-user-select:none}
+.shydesk-viewer .drag-layer{position:absolute}
 `;
 
 /**
@@ -121,16 +191,19 @@ const VIEWER_CSS = `
  * the arrow keys, a sideways drag or swipe, and the controls move between
  * files; Esc and "Close viewer" close it and give focus back. Nothing in it
  * can change a file.
- * @param {{ doc: Document, host: Node, items: ViewerFile[], start: number, onClose?: () => void }} options
+ * @param {{ doc: Document, host: Node, items: ViewerFile[], start: number, onClose?: () => void, translate?: Translate }} options
  *   `host` holds the overlay: the page's body, or the shared piece's shadow root.
  * @returns {{ close: () => void }}
  */
-export function openViewer({ doc, host, items, start, onClose }) {
+export function openViewer({ doc, host, items, start, onClose, translate = inEnglish }) {
   const count = items.length;
   // Inside the piece's shadow root, the document only knows the piece itself has focus.
   const returnFocus = host instanceof ShadowRoot ? host.activeElement : doc.activeElement;
   /** @type {ViewerState} */
   let state = { ...START, index: start };
+  /** The drag layer over a shown video, its video and what keeps it placed; null while a photo is shown. */
+  /** @type {{ over: HTMLElement, video: HTMLVideoElement, watch: ResizeObserver } | null} */
+  let layer = null;
   /** @type {HTMLImageElement | HTMLVideoElement | null} */
   let shown = null;
 
@@ -150,21 +223,26 @@ export function openViewer({ doc, host, items, start, onClose }) {
     class: 'shydesk-viewer',
     role: 'dialog',
     'aria-modal': 'true',
-    'aria-label': 'Attachment viewer',
+    'aria-label': translate(WORDS.viewer),
     tabindex: '-1',
   });
-  const css = el('style');
-  css.textContent = VIEWER_CSS;
+  // A constructed sheet, which a page CSP without style-src 'unsafe-inline' still applies, added
+  // beside the sheets of the root that holds the overlay (the page, or the piece's shadow root,
+  // which a page sheet does not reach) and taken away on close (shyden-labs/shydesk#266).
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(VIEWER_CSS);
+  const styled = host instanceof ShadowRoot ? host : doc;
+  styled.adoptedStyleSheets = [...styled.adoptedStyleSheets, sheet];
   const controls = el('div', { class: 'controls' });
-  const line = el('p', { class: 'line', role: 'status', 'aria-label': 'Viewer status' });
-  const stage = el('div', { class: 'stage', 'aria-label': 'Viewer stage' });
+  const line = el('p', { class: 'line', role: 'status', 'aria-label': translate(WORDS.status) });
+  const stage = el('div', { class: 'stage', 'aria-label': translate(WORDS.stage) });
 
   const kindOf = (/** @type {number} */ index) => (items[index]?.mime.startsWith('video/') ? 'Video' : 'Photo');
 
   /** Applies `target` to what is shown and to the status line. */
   const apply = (/** @type {ViewerState} */ target) => {
     state = target;
-    line.textContent = stateLine(state, count, kindOf(state.index));
+    line.textContent = stateLine(state, count, kindOf(state.index), translate);
     if (shown !== null) {
       shown.style.transform = `translate(${String(state.panX)}px, ${String(state.panY)}px) scale(${String(state.zoom)}) rotate(${String(state.rotation)}deg)`;
     }
@@ -174,21 +252,69 @@ export function openViewer({ doc, host, items, start, onClose }) {
   const showFile = (/** @type {ViewerState} */ target) => {
     const file = items[target.index];
     if (file === undefined) return;
-    const name = `${kindOf(target.index)} ${String(target.index + 1)} full size`;
+    const isVideo = kindOf(target.index) === 'Video';
+    const name = fill(translate(isVideo ? WORDS.videoName : WORDS.photoName), { n: target.index + 1 });
+    const failed = fill(translate(isVideo ? WORDS.videoFailed : WORDS.photoFailed), { n: target.index + 1 });
+    // preload=auto: WebKit never loads a WebKit-shrunk video under preload=metadata (shyden-labs/shydesk#188).
     const media = file.mime.startsWith('video/')
-      ? el('video', { controls: '', playsinline: '', preload: 'metadata', 'aria-label': name, draggable: 'false' })
+      ? el('video', { controls: '', playsinline: '', preload: 'auto', 'aria-label': name, draggable: 'false' })
       : el('img', { alt: name, 'aria-label': name, draggable: 'false' });
     shown = media;
     stage.replaceChildren(media);
+    layer?.watch.disconnect();
+    layer = null;
+    if (media instanceof HTMLVideoElement) {
+      // Firefox's own video controls keep a press from the page (shyden-labs/shydesk#108), so a layer over the
+      // picture takes drags and clicks; the browser's controls along the bottom and the top are left free.
+      const over = el('div', { class: 'drag-layer', 'aria-hidden': 'true' });
+      const place = () => {
+        over.style.left = `${String(media.offsetLeft)}px`;
+        over.style.top = `${String(media.offsetTop + TOP_PILLS_PX)}px`;
+        over.style.width = `${String(media.offsetWidth)}px`;
+        over.style.height = `${String(Math.max(0, media.offsetHeight - TOP_PILLS_PX - CONTROLS_BAR_PX))}px`;
+      };
+      // The picture's size changes as its metadata loads and as the window resizes.
+      const watch = new ResizeObserver(place);
+      watch.observe(media);
+      stage.append(over);
+      layer = { over, video: media, watch };
+      place();
+    }
     apply(target);
     file.load().then(
       (address) => {
-        if (shown === media) media.src = address;
+        if (shown !== media) return;
+        if (media instanceof HTMLVideoElement) reloadOnceIfRefused(media, failed);
+        media.src = address;
       },
       () => {
-        if (shown === media) line.textContent = `${name} could not be loaded.`;
+        if (shown === media) line.textContent = failed;
       },
     );
+  };
+
+  /**
+   * WebKit's media player now and then refuses a blob: copy the page already holds, at once or by
+   * stalling with nothing loaded; loading the same copy again plays it (shyden-labs/shydesk#188). The
+   * video is loaded once more, and a second refusal says it could not be loaded.
+   */
+  /** HTMLMediaElement.HAVE_NOTHING: no data at all yet. */
+  const HAVE_NOTHING = 0;
+  const reloadOnceIfRefused = (/** @type {HTMLVideoElement} */ media, /** @type {string} */ failed) => {
+    let reloaded = false;
+    const refused = () => {
+      if (shown !== media) return;
+      if (reloaded) {
+        line.textContent = failed;
+        return;
+      }
+      reloaded = true;
+      media.load();
+    };
+    media.addEventListener('error', refused);
+    media.addEventListener('stalled', () => {
+      if (media.readyState === HAVE_NOTHING) refused();
+    });
   };
 
   const zoomStep = (/** @type {number} */ factor) => {
@@ -197,43 +323,43 @@ export function openViewer({ doc, host, items, start, onClose }) {
   /** @type {[string, () => void][]} */
   const actions = [
     [
-      'Previous',
+      WORDS.previous,
       () => {
         showFile(prev(state, count));
       },
     ],
     [
-      'Next',
+      WORDS.next,
       () => {
         showFile(next(state, count));
       },
     ],
     [
-      'Zoom out',
+      WORDS.zoomOut,
       () => {
         zoomStep(1 / ZOOM_STEP);
       },
     ],
     [
-      'Zoom in',
+      WORDS.zoomIn,
       () => {
         zoomStep(ZOOM_STEP);
       },
     ],
     [
-      'Rotate left',
+      WORDS.rotateLeft,
       () => {
         apply(rotate(state, -1));
       },
     ],
     [
-      'Rotate right',
+      WORDS.rotateRight,
       () => {
         apply(rotate(state, 1));
       },
     ],
     [
-      'Close viewer',
+      WORDS.close,
       () => {
         close();
       },
@@ -241,12 +367,12 @@ export function openViewer({ doc, host, items, start, onClose }) {
   ];
   for (const [label, act] of actions) {
     const button = el('button', { type: 'button' });
-    button.textContent = label;
+    button.textContent = translate(label);
     button.addEventListener('click', act);
     controls.append(button);
   }
   controls.append(line);
-  overlay.append(css, controls, stage);
+  overlay.append(controls, stage);
 
   /** A point on screen, measured from the middle of the stage, where zooming keeps the picture still. */
   const fromMiddle = (/** @type {number} */ x, /** @type {number} */ y) => {
@@ -270,11 +396,14 @@ export function openViewer({ doc, host, items, start, onClose }) {
   /** Where a one-pointer drag on an unzoomed file began; null once it cannot be a swipe. */
   /** @type {{ x: number, y: number } | null} */
   let swipeStart = null;
+  /** Whether the one pointer down began on a video's drag layer, where a click plays or pauses it. */
+  let pressOnLayer = false;
 
   stage.addEventListener('pointerdown', (event) => {
     stage.setPointerCapture(event.pointerId);
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     swipeStart = pointers.size === 1 && state.zoom === 1 ? { x: event.clientX, y: event.clientY } : null;
+    pressOnLayer = pointers.size === 1 && layer !== null && event.target === layer.over;
   });
 
   stage.addEventListener('pointermove', (event) => {
@@ -283,12 +412,13 @@ export function openViewer({ doc, host, items, start, onClose }) {
     const now = { x: event.clientX, y: event.clientY };
     pointers.set(event.pointerId, now);
     if (pointers.size === 2) {
-      const other = [...pointers].find(([id]) => id !== event.pointerId)?.[1];
-      if (other === undefined) return;
-      const before = Math.hypot(last.x - other.x, last.y - other.y);
-      if (before === 0) return;
-      const middle = fromMiddle((now.x + other.x) / 2, (now.y + other.y) / 2);
-      apply(zoomBy(state, Math.hypot(now.x - other.x, now.y - other.y) / before, middle.x, middle.y));
+      for (const [id, other] of pointers) {
+        if (id === event.pointerId) continue;
+        const before = Math.hypot(last.x - other.x, last.y - other.y);
+        if (before === 0) return;
+        const middle = fromMiddle((now.x + other.x) / 2, (now.y + other.y) / 2);
+        apply(zoomBy(state, Math.hypot(now.x - other.x, now.y - other.y) / before, middle.x, middle.y));
+      }
     } else if (pointers.size === 1 && state.zoom > 1) {
       apply({ ...state, panX: state.panX + now.x - last.x, panY: state.panY + now.y - last.y });
     }
@@ -297,14 +427,16 @@ export function openViewer({ doc, host, items, start, onClose }) {
   const lift = (/** @type {PointerEvent} */ event) => {
     if (!pointers.delete(event.pointerId)) return;
     const from = swipeStart;
-    if (pointers.size > 0 || from === null || event.type === 'pointercancel') {
-      if (pointers.size > 0) swipeStart = null;
-      return;
-    }
+    // A second pointer down has already ruled out a swipe.
+    if (pointers.size > 0 || from === null || event.type === 'pointercancel') return;
     swipeStart = null;
     const dx = event.clientX - from.x;
     const dy = event.clientY - from.y;
-    if (Math.abs(dx) >= SWIPE_PX && Math.abs(dx) > Math.abs(dy)) showFile(dx < 0 ? next(state, count) : prev(state, count));
+    if (Math.abs(dx) >= SWIPE_PX && Math.abs(dx) > Math.abs(dy)) {
+      showFile(dx < 0 ? next(state, count) : prev(state, count));
+    } else if (pressOnLayer && layer !== null && Math.hypot(dx, dy) < CLICK_PX) {
+      void togglePlay(layer.video);
+    }
   };
   stage.addEventListener('pointerup', lift);
   stage.addEventListener('pointercancel', lift);
@@ -345,7 +477,9 @@ export function openViewer({ doc, host, items, start, onClose }) {
   });
 
   function close() {
+    layer?.watch.disconnect();
     overlay.remove();
+    styled.adoptedStyleSheets = styled.adoptedStyleSheets.filter((one) => one !== sheet);
     onClose?.();
     if (returnFocus instanceof HTMLElement) returnFocus.focus();
   }

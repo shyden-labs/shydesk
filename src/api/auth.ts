@@ -4,7 +4,8 @@ import { hashKey } from '../products.ts';
 
 /** What /api/v1 handlers see: the product the caller's key belongs to. */
 export interface ApiEnv {
-  Bindings: Env;
+  /** TICKET_TOKEN_KEY seals the private link of an in-product appeal's ticket (shyden-labs/shydesk#61). */
+  Bindings: Env & { TICKET_TOKEN_KEY?: string };
   Variables: { productId: string };
 }
 
@@ -24,7 +25,7 @@ export function requireProductKey(): MiddlewareHandler<ApiEnv> {
           .bind(await hashKey(key))
           .first<{ product_id: string; revoked_at: number | null }>()
       : null;
-    if (!row || row.revoked_at !== null) {
+    if (row?.revoked_at !== null) {
       c.header('WWW-Authenticate', 'Bearer');
       return c.json({ error: 'A valid API key is required.' }, 401);
     }

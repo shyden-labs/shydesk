@@ -55,20 +55,22 @@ export function socketConnection(socket: SmtpSocket): SmtpConnection {
     writer.releaseLock();
   };
 
+  /** A stream is read in order, one chunk after another; each read starts the next, so no loop awaits (shyden-labs/shydesk#291). */
+  const readReply = async (): Promise<string[]> => {
+    const reply = wholeReply(buffered);
+    if (reply !== null) {
+      buffered = buffered.slice(reply.end);
+      return reply.lines;
+    }
+    if (buffered.length > MAX_REPLY_CHARS) throw new Error('the mail server sent a reply over 64 KiB');
+    const { done, value } = await reader.read();
+    if (done) throw new Error('the mail server closed the connection before its reply ended');
+    buffered += decoder.decode(value, { stream: true });
+    return readReply();
+  };
+
   return {
-    async readReply() {
-      for (;;) {
-        const reply = wholeReply(buffered);
-        if (reply !== null) {
-          buffered = buffered.slice(reply.end);
-          return reply.lines;
-        }
-        if (buffered.length > MAX_REPLY_CHARS) throw new Error('the mail server sent a reply over 64 KiB');
-        const { done, value } = await reader.read();
-        if (done) throw new Error('the mail server closed the connection before its reply ended');
-        buffered += decoder.decode(value, { stream: true });
-      }
-    },
+    readReply,
     async write(text) {
       await writer.write(encoder.encode(text));
     },
@@ -84,13 +86,29 @@ export function socketConnection(socket: SmtpSocket): SmtpConnection {
 }
 
 /**
+ * Where each send's step times go (shyden-labs/shydesk#324): one line per
+ * send naming the host and each step, never an address. In the Worker the
+ * line is read with `wrangler tail`; the clock moves on each socket read.
+ */
+export interface DeliverLog {
+  clock?: () => number;
+  log?: (line: string) => void;
+}
+
+/**
  * A Deliver that sends each mail through the mail host named by the Worker's
  * SMTP_HOST setting, over a fresh STARTTLS socket on port 587.
  */
-export function socketDeliver(connect: Connect): Deliver {
+export function socketDeliver(connect: Connect, { clock = Date.now, log = console.log }: DeliverLog = {}): Deliver {
   return async (login, mail, host) => {
     if (!host) throw new Error('SMTP_HOST is not set');
     const socket = connect({ hostname: host, port: 587 }, { secureTransport: 'starttls', allowHalfOpen: false });
-    await sendSmtp(socketConnection(socket), login, mail, new Date());
+    const report = (times: Record<string, number>) => {
+      const entries = Object.entries(times);
+      const total = entries.reduce((sum, [, ms]) => sum + ms, 0);
+      const steps = entries.map(([step, ms]) => `${step} ${String(ms)} ms`).join(', ');
+      log(`smtp ${host}: ${steps}, total ${String(total)} ms`);
+    };
+    await sendSmtp(socketConnection(socket), login, mail, new Date(), { clock, report });
   };
 }

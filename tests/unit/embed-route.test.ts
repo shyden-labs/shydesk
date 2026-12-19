@@ -1,3 +1,4 @@
+import type { Fetcher } from '@cloudflare/workers-types';
 import { describe, expect, it } from 'vitest';
 import { embedRoutes } from '../../src/customer/embed.ts';
 
@@ -42,11 +43,12 @@ describe('GET /embed.js', () => {
 
 // shyden-labs/shydesk#21: the piece imports its media code on the first file
 // picked. A cross-origin import needs CORS, which a script tag does not.
+// shyden-labs/shydesk#309: its words in another language are fetched the same way.
 // shyden-labs/shydesk#25: the viewer is imported the same way, on the first preview opened.
-describe.each(['/embed-media.js', '/embed-video.js', '/embed-viewer.js'])('GET %s', (path) => {
+describe.each(['/embed-media.js', '/embed-text/id.json', '/embed-video.js', '/embed-viewer.js'])('GET %s', (path) => {
   const asset = () => new Response('/* media */', { headers: { 'Content-Type': 'text/javascript', ETag: '"abc"' } });
   const call = (body = asset()) =>
-    embedRoutes().request(`https://shydesk.dpdns.org${path}`, {}, { ASSETS: { fetch: () => Promise.resolve(body) } });
+    embedRoutes().request(`https://shydesk.dpdns.org${path}`, {}, { ASSETS: { fetch: () => Promise.resolve(body) } as unknown as Fetcher });
 
   it('serves the media code to any site, with CORS, cacheable like the piece', async () => {
     const response = await call();

@@ -1,6 +1,7 @@
-import type { D1Database } from '@cloudflare/workers-types';
+import type { D1Database, D1PreparedStatement } from '@cloudflare/workers-types';
 import { sealToken } from './seal.ts';
-import { hashKey } from '../products.ts';
+import { hashKey, type PieceLanguage } from '../products.ts';
+import { base64url } from '../base64url.ts';
 
 /**
  * A new ticket from the contact form (shyden-labs/shydesk#19). The customer's
@@ -21,18 +22,16 @@ export interface NewTicket {
   now: number;
   /** TICKET_TOKEN_KEY, which seals the copy of the token that reply emails link with. */
   tokenKey: string;
+  /** The TEST site it came from (shyden-labs/shydesk#263); null or left out for a live one. */
+  testOrigin?: string | null;
+  /** The language its form was shown in (shyden-labs/shydesk#363); null or left out for English. */
+  language?: PieceLanguage | null;
 }
 
 /** An attachment that is not this product's, not finished uploading, or already on a ticket. */
 export class AttachmentError extends Error {
   override name = 'AttachmentError';
 }
-
-const base64url = (bytes: Uint8Array): string =>
-  btoa(String.fromCharCode(...bytes))
-    .replaceAll('+', '-')
-    .replaceAll('/', '_')
-    .replace(/=+$/, '');
 
 export const newToken = (): string => base64url(crypto.getRandomValues(new Uint8Array(32)));
 
@@ -50,9 +49,16 @@ export async function refuseUnusable(db: D1Database, productId: string, ids: str
   if (results.length !== ids.length) throw new AttachmentError('An attachment could not be found. Upload it again.');
 }
 
-export async function createTicket(db: D1Database, t: NewTicket): Promise<{ id: string; token: string }> {
+/**
+ * The statements that write a new ticket, for a caller that adds its own to
+ * the same batch (an appeal's row, shyden-labs/shydesk#61). Attachments are
+ * the caller's to check first with `refuseUnusable`.
+ */
+export async function ticketStatements(
+  db: D1Database,
+  t: NewTicket,
+): Promise<{ id: string; token: string; statements: D1PreparedStatement[] }> {
   const attachmentIds = [...new Set(t.attachmentIds)];
-  if (attachmentIds.length > 0) await refuseUnusable(db, t.productId, attachmentIds);
   const id = crypto.randomUUID();
   const messageId = crypto.randomUUID();
   const token = newToken();
@@ -60,8 +66,8 @@ export async function createTicket(db: D1Database, t: NewTicket): Promise<{ id: 
     db.prepare(`INSERT INTO counters (key, value) VALUES ('feed_seq', 1) ON CONFLICT (key) DO UPDATE SET value = value + 1`),
     db
       .prepare(
-        `INSERT INTO tickets (id, product_id, type_id, status, customer_email, subject, category, fields_json, token_hash, token_sealed, created_at, updated_at, seq)
-         VALUES (?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, (SELECT value FROM counters WHERE key = 'feed_seq'))`,
+        `INSERT INTO tickets (id, product_id, type_id, status, customer_email, subject, category, fields_json, token_hash, token_sealed, created_at, updated_at, test_origin, language, seq)
+         VALUES (?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT value FROM counters WHERE key = 'feed_seq'))`,
       )
       .bind(
         id,
@@ -75,6 +81,8 @@ export async function createTicket(db: D1Database, t: NewTicket): Promise<{ id: 
         await sealToken(t.tokenKey, token),
         t.now,
         t.now,
+        t.testOrigin ?? null,
+        t.language ?? null,
       ),
     db
       .prepare("INSERT INTO messages (id, ticket_id, author, staff_email, body, created_at) VALUES (?, ?, 'customer', NULL, ?, ?)")
@@ -89,6 +97,13 @@ export async function createTicket(db: D1Database, t: NewTicket): Promise<{ id: 
         .bind(id, messageId, ...attachmentIds, t.productId),
     );
   }
+  return { id, token, statements };
+}
+
+export async function createTicket(db: D1Database, t: NewTicket): Promise<{ id: string; token: string }> {
+  const attachmentIds = [...new Set(t.attachmentIds)];
+  if (attachmentIds.length > 0) await refuseUnusable(db, t.productId, attachmentIds);
+  const { id, token, statements } = await ticketStatements(db, { ...t, attachmentIds });
   await db.batch(statements);
   return { id, token };
 }

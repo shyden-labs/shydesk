@@ -5,9 +5,9 @@
 // than any other file's and no other file's rows are swept here.
 import { describe, expect, inject, it } from 'vitest';
 import { hit } from '../../src/limits.ts';
-import { restD1 } from './d1.ts';
+import { localD1 } from './d1.ts';
 
-const db = restD1(inject('databaseId'));
+const db = await localD1(inject('databaseId'));
 const HOUR = 3600;
 const HOUR_MS = HOUR * 1000;
 
