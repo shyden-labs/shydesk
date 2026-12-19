@@ -1,7 +1,7 @@
 import type { D1Database } from '@cloudflare/workers-types';
 import type { PunishmentRow } from '../db/types.ts';
 import { appealTypeId } from '../appeals/appeals.ts';
-import { getPunishments, reportTypeId, type PunishmentDef } from '../products.ts';
+import { getPunishments, reportTypeId, type PieceLanguage, type PunishmentDef } from '../products.ts';
 import { offenderHistory, type OffenderHistory } from '../reports/history.ts';
 import type { Staff } from '../auth/staff.ts';
 import type { StoredFile } from '../uploads/serve.ts';
@@ -37,6 +37,8 @@ export interface DeskTicket {
   last_notice_bounced: 0 | 1;
   /** Why the new ticket's first email was not sent (shyden-labs/shydesk#274); null once sent. */
   first_notice_unsent: NoticeUnsent | null;
+  /** The language its form was shown in (shyden-labs/shydesk#363); null for English. */
+  language: PieceLanguage | null;
 }
 
 /** A notice that bounced: the reply it announced (null for a new ticket), where it went, and the server's answer. */
@@ -75,7 +77,7 @@ export interface TicketFilter {
 }
 
 const COLUMNS =
-  'id, product_id, type_id, status, customer_email, subject, category, fields_json, created_at, updated_at, seq, token_sealed, text_deleted_at, test_origin, first_notice_unsent, ' +
+  'id, product_id, type_id, status, customer_email, subject, category, fields_json, created_at, updated_at, seq, token_sealed, text_deleted_at, test_origin, first_notice_unsent, language, ' +
   'COALESCE((SELECT n.bounced_at IS NOT NULL FROM notices n WHERE n.ticket_id = tickets.id ORDER BY n.sent_at DESC, n.rowid DESC LIMIT 1), 0) AS last_notice_bounced';
 const marks = (values: unknown[]): string => values.map(() => '?').join(', ');
 

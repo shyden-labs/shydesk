@@ -235,6 +235,16 @@ export async function listStaff(db: D1Database): Promise<StaffInput[]> {
   }));
 }
 
+/** The languages the shared piece reads in beside English (shyden-labs/shydesk#309), by what the admin page calls them. */
+export const PIECE_LANGUAGES = { id: 'Indonesian', th: 'Thai', vi: 'Vietnamese', zh: 'Chinese' } as const;
+export type PieceLanguage = keyof typeof PIECE_LANGUAGES;
+
+/** A field as a customer reads it in another language, its options in the same order. What is sent and stored stays English. */
+export interface FieldWords {
+  label: string;
+  options?: string[];
+}
+
 /** An extra field on a product's support form. */
 export interface SupportField {
   label: string;
@@ -242,6 +252,8 @@ export interface SupportField {
   required: boolean;
   /** A choice list's options. */
   options?: string[];
+  /** A language with no words here shows the field in English. */
+  words?: Partial<Record<PieceLanguage, FieldWords>>;
 }
 
 export interface TicketTypeInput {

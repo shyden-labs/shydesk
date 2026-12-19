@@ -4,7 +4,7 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import { parse } from 'yaml';
 import { contactRoutes } from '../../src/customer/contact.ts';
 import { app } from '../../src/index.ts';
-import { hashKey } from '../../src/products.ts';
+import { hashKey, PIECE_LANGUAGES } from '../../src/products.ts';
 import { uploadRoutes } from '../../src/uploads/routes.ts';
 import { standInDb, type Answer } from './d1-stand-in.ts';
 
@@ -107,6 +107,13 @@ describe('openapi/shydesk.v1.yaml', () => {
     const answer = await call(url, key);
     expect(answer.status).toBe(status);
     expect(check(FEED, 'get', answer.status, answer.body)).toEqual([]);
+  });
+
+  // shyden-labs/shydesk#363: the piece names the language its form was shown in.
+  it('documents the languages a new ticket can name', () => {
+    expect(spec.components.schemas.NewTicket).toMatchObject({
+      properties: { language: { type: 'string', enum: ['en', ...Object.keys(PIECE_LANGUAGES)] } },
+    });
   });
 
   it('would catch a response that strays from the spec', () => {
@@ -213,10 +220,14 @@ const PRODUCT = {
   text_keep_days: 365,
   created_at: 1,
 };
+/** Optional, so a body with no fields still passes; its words are in the config answer (shyden-labs/shydesk#309). */
+const FIELDS_JSON = JSON.stringify([
+  { label: 'Area', kind: 'select', required: false, options: ['Chat'], words: { id: { label: 'Bagian', options: ['Obrolan'] } } },
+]);
 async function customer(method: 'GET' | 'POST', url: string, body?: unknown, counted = 1, secret: string | null = 's') {
   const answer: Answer = (sql, values) => {
     if (sql.includes('FROM products')) return values[0] === 'shytalk' ? [PRODUCT] : [];
-    if (sql.includes('FROM ticket_types')) return [{ id: 'shytalk:support', name: 'Support', fields_json: '[]' }];
+    if (sql.includes('FROM ticket_types')) return [{ id: 'shytalk:support', name: 'Support', fields_json: FIELDS_JSON }];
     if (sql.includes('INSERT INTO counters') && String(values[0]).startsWith('contact:')) return [{ value: counted }];
     if (sql.includes('INSERT INTO counters')) return [{ value: 1 }];
     return [];

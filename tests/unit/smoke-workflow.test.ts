@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { parsePlan, type Plan } from '../../scripts/smoke.ts';
-import { withoutPinnedShas, withoutYamlComments, withoutYamlQuotes, yamlBlock } from './source-text.ts';
+import { withoutActionVersions, withoutYamlComments, withoutYamlQuotes, yamlBlock } from './source-text.ts';
 import { jobsOf } from './workflow-honesty.ts';
 
 /**
@@ -13,7 +13,7 @@ import { jobsOf } from './workflow-honesty.ts';
  */
 
 const WORKFLOWS = '.github/workflows';
-const read = (file: string) => withoutYamlQuotes(withoutYamlComments(withoutPinnedShas(readFileSync(`${WORKFLOWS}/${file}`, 'utf8'))));
+const read = (file: string) => withoutYamlQuotes(withoutYamlComments(withoutActionVersions(readFileSync(`${WORKFLOWS}/${file}`, 'utf8'))));
 const smokeJob = () => jobsOf(read('smoke.yml')).smoke ?? '';
 /** A job's steps, each as its own text. */
 const stepsOf = (job: string): string[] => job.split(/^(?= {6}- )/m).slice(1);
@@ -60,9 +60,10 @@ describe('smoke.yml', () => {
 
   it('runs its steps in order: Node, the pass, the install, the browser, the rehearsal site, the checks', () => {
     expect(steps().map((step) => step.split('\n')[0]?.trim())).toEqual([
-      '- uses: actions/checkout@v7.0.1',
+      '- uses: actions/checkout@<version>',
       '- id: node',
-      '- uses: actions/setup-node@v7.2.0',
+      '- name: Download Node',
+      '- uses: actions/setup-node@<version>',
       '- name: Mint the DEV pass',
       '- name: Install',
       '- name: Install the browser',
@@ -99,7 +100,7 @@ describe('smoke.yml', () => {
   });
 
   it('downloads Node, the packages and the browser fresh, each under its own time limit', () => {
-    expect(steps().filter((step) => step.includes('timeout-minutes: 5') || step.includes('timeout-minutes: 10')).length).toBe(4);
+    expect(steps().filter((step) => step.includes('timeout-minutes: 5') || step.includes('timeout-minutes: 10')).length).toBe(5);
     expect(stepNamed('Install')).toBe(
       ['      - name: Install', '        timeout-minutes: 10', '        run: node scripts/npm-ci.ts'].join('\n'),
     );

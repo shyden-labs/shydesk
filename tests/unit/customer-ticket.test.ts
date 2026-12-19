@@ -6,6 +6,7 @@ import { hashKey } from '../../src/products.ts';
 import type { TimerPlan } from '../../src/tickets/status.ts';
 import type { TicketTimer } from '../../src/timers/ticket-timer.ts';
 import { standInDb } from './d1-stand-in.ts';
+import { EMAIL_LANGUAGES, emailIn } from '../fixtures/email-words.ts';
 
 // The customer's private ticket page (shyden-labs/shydesk#23). The token lives
 // in the link's fragment, reaches ShyDesk only in a header, and is only ever
@@ -36,6 +37,7 @@ async function world(
     usableFails?: boolean;
     /** The TEST site the ticket came from (shyden-labs/shydesk#263). */
     testOrigin?: string;
+    language?: string;
   } = {},
 ) {
   const hash = await hashKey(TOKEN);
@@ -45,6 +47,7 @@ async function world(
     status: options.status ?? 'waiting',
     created_at: 5,
     test_origin: options.testOrigin ?? null,
+    language: options.language ?? null,
   };
   const inserted: unknown[][] = [];
   const attached: unknown[][] = [];
@@ -156,6 +159,15 @@ describe('reading a ticket', () => {
     });
     expect(messages[2]?.body).toBe('On it');
   });
+
+  it.each(EMAIL_LANGUAGES)(
+    'gives the test-version reply in %s on a TEST ticket written in it (shyden-labs/shydesk#363)',
+    async (language) => {
+      const w = await world({ testOrigin: 'https://test.shytalk.app', language });
+      const { messages } = (await (await w.call('/support-api/ticket')).json()) as { messages: { body: string }[] };
+      expect(messages[1]?.body).toBe(emailIn(language, 'shytalk').testSite);
+    },
+  );
 
   it('reads the TEST site with the ticket', async () => {
     const w = await world();

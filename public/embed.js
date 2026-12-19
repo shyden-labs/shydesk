@@ -9,7 +9,10 @@
  * The piece draws in its own shadow root, takes its colours and font from the
  * page's `--shydesk-*` custom properties, and calls `/support-api/...` on the
  * ShyDesk host this script came from, so the same file works on live and on
- * Non-Prod. `lang` is accepted and not used until the piece is translated.
+ * Non-Prod. The piece reads in its `lang`, else the page's, else English; the words in each
+ * language are in public/embed-text/ (shyden-labs/shydesk#309), keyed by the English text as
+ * gettext does, so the API's messages are translated where they are shown. Never add or change a
+ * line there without reading it back through Google Cloud Translation.
  * Cloudflare's Turnstile widget lives in the element's light DOM, shown
  * through a slot, where Turnstile's own script can reach it.
  *
@@ -54,6 +57,8 @@
     attachment: 'Attachment',
     video: 'Video',
     preview: 'Attachment preview',
+    openPhoto: 'Open photo {n}',
+    openVideo: 'Open video {n}',
     attach: 'Photos and videos',
     attachments: 'Attachments',
     uploading: 'uploading…',
@@ -80,14 +85,40 @@
     other: 'Something else',
   };
 
+  /**
+   * The first line of each language in public/embed-text/, here so that a page in that language never
+   * starts in English while its words load (tests/unit/embed-piece.test.ts holds the two the same).
+   * @type {Record<string, string>}
+   */
+  const LOADING = {
+    id: 'Memuat formulir dukungan…',
+    th: 'กำลังโหลดแบบฟอร์มขอความช่วยเหลือ…',
+    vi: 'Đang tải biểu mẫu hỗ trợ…',
+    zh: '正在加载支持表单…',
+  };
+
+  /**
+   * The language to read in: the first that names one, by its first part, so `zh-Hans` is `zh`. One with
+   * no words here reads in English, and so does a page that names none.
+   * @param {(string | null)[]} tags
+   */
+  function languageOf(...tags) {
+    const tag = tags.find((one) => one !== null && one !== '') ?? 'en';
+    const first = tag.toLowerCase().split('-', 1).join('');
+    return Object.hasOwn(LOADING, first) ? first : 'en';
+  }
+
   const CSS = `
     :host { display: block; font-family: var(--shydesk-font, system-ui, sans-serif); color: var(--shydesk-text, #1b1b1f); }
     .panel { display: grid; gap: 12px; padding: 16px; border-radius: 12px; background: var(--shydesk-background, #ffffff); }
     .field { display: grid; gap: 4px; }
     .attachments { min-height: 1px; overflow-wrap: anywhere; white-space: pre-line; }
-    .picker-name { font-weight: 600; }
+    .pick { position: relative; display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-height: 44px; padding: 10px 16px; border-radius: 8px; border: 1px solid var(--shydesk-border, #82828c); background: var(--shydesk-field-background, var(--shydesk-background, #ffffff)); color: var(--shydesk-field-text, var(--shydesk-text, #1b1b1f)); font-weight: 600; }
+    .pick::before { content: '+'; content: '+' / ''; }
+    .pick:focus-within { outline: 3px solid var(--shydesk-accent, #4b3fd8); outline-offset: 2px; }
     .text { white-space: pre-wrap; }
-    ::slotted(input) { font: inherit; min-width: 0; box-sizing: border-box; min-height: 44px; }
+    /* The real file input, unseen over the whole button, its 1px border included; !important, as the product page's own input styles would win. */
+    ::slotted(input) { position: absolute !important; inset: -1px !important; width: calc(100% + 2px) !important; height: calc(100% + 2px) !important; margin: 0 !important; opacity: 0 !important; cursor: pointer; }
     label { display: grid; gap: 4px; font-weight: 600; }
     input, select, textarea, button { box-sizing: border-box; min-height: 44px; }
     input, select, textarea { font: inherit; font-weight: 400; padding: 10px; min-width: 0; border-radius: 8px; border: 1px solid var(--shydesk-border, #82828c); background: var(--shydesk-field-background, var(--shydesk-background, #ffffff)); color: var(--shydesk-field-text, var(--shydesk-text, #1b1b1f)); }
@@ -104,7 +135,8 @@
   `;
 
   /**
-   * @typedef {{ label: string, kind: 'text' | 'select', required: boolean, options?: string[] }} SupportField
+   * @typedef {{ label: string, options?: string[] }} FieldWords
+   * @typedef {{ label: string, kind: 'text' | 'select', required: boolean, options?: string[], words?: Record<string, FieldWords> }} SupportField
    * @typedef {{ id: string, name: string, fields: SupportField[] }} SupportType
    * @typedef {{ product: { id: string, name: string }, types: SupportType[], categories: string[], maxAttachments: number, maxVideoSeconds: number, turnstileSiteKey: string }} FormConfig
    * @typedef {{ render(target: HTMLElement, options: Record<string, unknown>): string, reset(widget: string): void }} TurnstileApi
@@ -160,6 +192,49 @@
       this.statusLine = make('p', { role: 'status', 'aria-live': 'polite', 'aria-label': TEXT.status });
       this.token = '';
       this.begun = false;
+      this.text = TEXT;
+      /** @type {Record<string, string>} */
+      this.words = {};
+      /** The language the piece reads in: English until its words have come. */
+      this.language = 'en';
+    }
+
+    /**
+     * A line in the piece's language; one with no entry stays as it is.
+     * @param {string} english
+     */
+    inLanguage(english) {
+      return this.words[english] ?? english;
+    }
+
+    /**
+     * What ShyDesk said was wrong, in the piece's language, or `fallback` when it did not say.
+     * @param {string | undefined} error
+     * @param {string} fallback
+     */
+    refusal(error, fallback) {
+      return error === undefined ? fallback : this.inLanguage(error);
+    }
+
+    /** Takes the words of the piece's language, saying it is loading in that language meanwhile. */
+    async speak() {
+      const language = languageOf(this.getAttribute('lang'), document.documentElement.lang);
+      this.settle('loading', LOADING[language] ?? TEXT.loading);
+      if (language === 'en') return;
+      try {
+        const answer = await fetch(`${HOST}/embed-text/${language}.json`);
+        if (!answer.ok) throw new Error(`the words answered ${String(answer.status)}`);
+        const raw = /** @type {unknown} */ (await answer.json());
+        this.words = /** @type {Record<string, string>} */ (raw);
+      } catch {
+        // Its words did not come: the piece still works, in English.
+        return;
+      }
+      this.language = language;
+      const lines = Object.entries(TEXT).map(([name, english]) => [name, this.inLanguage(english)]);
+      const translated = /** @type {unknown} */ (Object.fromEntries(lines));
+      this.text = /** @type {typeof TEXT} */ (translated);
+      this.statusLine.setAttribute('aria-label', this.text.status);
     }
 
     connectedCallback() {
@@ -195,7 +270,7 @@
     }
 
     async load() {
-      this.settle('loading', TEXT.loading);
+      await this.speak();
       if (this.getAttribute('view') === 'appeal') {
         await this.loadAppeal();
         return;
@@ -213,11 +288,11 @@
         config = /** @type {FormConfig} */ (raw);
       } catch {
         // A page whose origin the product does not allow gets no CORS header, so the browser refuses the answer.
-        this.settle('failed', TEXT.cannotLoad);
+        this.settle('failed', this.text.cannotLoad);
         return;
       }
       const type = config.types[0];
-      if (type === undefined) this.settle('failed', TEXT.cannotLoad);
+      if (type === undefined) this.settle('failed', this.text.cannotLoad);
       else this.buildForm(config, type);
     }
 
@@ -230,14 +305,14 @@
      */
     async attach(file, config, attachedIds, say) {
       if (attachedIds.length >= config.maxAttachments) {
-        say(TEXT.tooMany);
+        say(this.text.tooMany);
         return;
       }
       const loaded = /** @type {unknown} */ (await import(/* @vite-ignore */ `${HOST}/embed-media.js`));
       const media = /** @type {typeof import('./embed-media.js')} */ (loaded);
       const shape = media.uploadShape(file.type);
       if (shape === null) {
-        say(TEXT.wrongType);
+        say(this.text.wrongType);
         return;
       }
       /** @type {Blob | null} */
@@ -245,17 +320,17 @@
       if (shape.kind === 'video') {
         const seconds = await media.videoSeconds(file);
         if (seconds !== null && seconds > config.maxVideoSeconds) {
-          say(TEXT.tooLong);
+          say(this.text.tooLong);
           return;
         }
-        say(TEXT.uploading);
+        say(this.text.uploading);
         chosen = media.pickSmaller(file, await media.shrinkVideo(file));
       } else {
         const shrunk = await media.shrinkImage(file);
         chosen = shape.mustConvert ? shrunk : media.pickSmaller(file, shrunk);
       }
       if (chosen === null) {
-        say(TEXT.wrongType);
+        say(this.text.wrongType);
         return;
       }
       const sent = await media.uploadAttachment({
@@ -267,11 +342,11 @@
         mime: chosen === file || shape.kind === 'video' ? shape.mime : 'image/jpeg',
         thumbnail: await media.thumbnailOf(file, shape.kind),
         onProgress: (done) => {
-          say(`${TEXT.uploading} ${String(Math.round(done * 100))} %`);
+          say(`${this.text.uploading} ${String(Math.round(done * 100))} %`);
         },
       });
       attachedIds.push(sent.id);
-      say(`${TEXT.attached}, ${String(media.kilobytes(sent.bytes))} KB`);
+      say(`${this.text.attached}, ${String(media.kilobytes(sent.bytes))} KB`);
     }
 
     /**
@@ -300,23 +375,24 @@
         make(
           'select',
           {},
-          config.categories.map((value) => make('option', { value }, [CATEGORY_LABELS[value] ?? value])),
+          config.categories.map((value) => make('option', { value }, [this.inLanguage(CATEGORY_LABELS[value] ?? value)])),
         )
       );
       const message = /** @type {HTMLTextAreaElement} */ (make('textarea', { maxlength: '10000', required: '' }));
-      /** @type {{ label: string, control: HTMLInputElement | HTMLSelectElement }[]} */
+      /** @type {{ label: string, name: string, control: HTMLInputElement | HTMLSelectElement }[]} */
       const extras = type.fields.map((f) => {
+        const words = f.words?.[this.language];
         const control =
           f.kind === 'select'
             ? /** @type {HTMLSelectElement} */ (
                 make('select', {}, [
-                  make('option', { value: '' }, [TEXT.pick]),
-                  ...(f.options ?? []).map((o) => make('option', { value: o }, [o])),
+                  make('option', { value: '' }, [this.text.pick]),
+                  ...(f.options ?? []).map((o, i) => make('option', { value: o }, [words?.options?.[i] ?? o])),
                 ])
               )
             : /** @type {HTMLInputElement} */ (make('input', { type: 'text', maxlength: '1000' }));
         if (f.required) control.setAttribute('required', '');
-        return { label: f.label, control };
+        return { label: f.label, name: words?.label ?? f.label, control };
       });
       const checkError = make('span', { class: 'error' });
       errorFor.set('turnstileToken', checkError);
@@ -325,26 +401,22 @@
       const uploads = this.attachmentField(config, () => {
         updateSend();
       });
-      const send = /** @type {HTMLButtonElement} */ (make('button', { type: 'submit', disabled: '' }, [TEXT.send]));
+      const send = /** @type {HTMLButtonElement} */ (make('button', { type: 'submit', disabled: '' }, [this.text.send]));
 
       const form = make('form', { class: 'panel', novalidate: '' }, [
-        field('email', TEXT.email, email),
-        field('subject', TEXT.subject, subject),
-        field('category', TEXT.category, category),
-        field('message', TEXT.message, message),
-        ...extras.map((x) => field(`fields.${x.label}`, x.label, x.control)),
-        make('div', { class: 'field' }, [
-          make('span', { class: 'picker-name' }, [TEXT.attach]),
-          make('slot', { name: 'picker' }),
-          pickerError,
-        ]),
+        field('email', this.text.email, email),
+        field('subject', this.text.subject, subject),
+        field('category', this.text.category, category),
+        field('message', this.text.message, message),
+        ...extras.map((x) => field(`fields.${x.label}`, x.name, x.control)),
+        make('div', { class: 'field' }, [this.fileButton(), pickerError]),
         uploads.lines,
         make('slot', { name: 'turnstile' }),
         checkError,
         send,
       ]);
       this.shadow.insertBefore(form, this.statusLine);
-      this.settle('ready', TEXT.needsCheck);
+      this.settle('ready', this.text.needsCheck);
 
       const updateSend = () => {
         send.disabled = this.token === '' || uploads.busy();
@@ -355,7 +427,7 @@
       form.addEventListener('input', () => {
         if (!refused) return;
         refused = false;
-        this.tell(this.token === '' ? TEXT.needsCheck : TEXT.ready);
+        this.tell(this.token === '' ? this.text.needsCheck : this.text.ready);
       });
 
       const holder = make('div', { slot: 'turnstile' });
@@ -370,17 +442,17 @@
             callback: (/** @type {string} */ token) => {
               this.token = token;
               updateSend();
-              if (!refused) this.tell(TEXT.ready);
+              if (!refused) this.tell(this.text.ready);
             },
             'expired-callback': () => {
               this.token = '';
               send.disabled = true;
-              this.tell(TEXT.needsCheck);
+              this.tell(this.text.needsCheck);
             },
           });
         },
         () => {
-          this.settle('failed', TEXT.cannotLoad);
+          this.settle('failed', this.text.cannotLoad);
         },
       );
 
@@ -389,7 +461,7 @@
         void (async () => {
           for (const line of errorFor.values()) line.textContent = '';
           send.disabled = true;
-          this.tell(TEXT.sending);
+          this.tell(this.text.sending);
           /** @type {Response} */
           let answer;
           try {
@@ -404,11 +476,12 @@
                 fields: Object.fromEntries(extras.map((x) => [x.label, x.control.value])),
                 attachmentIds: uploads.ids,
                 turnstileToken: this.token,
+                language: this.language,
               }),
             });
           } catch {
             updateSend();
-            this.tell(TEXT.notSent);
+            this.tell(this.text.notSent);
             return;
           }
           const raw = /** @type {unknown} */ (await answer.json().catch(() => ({})));
@@ -420,9 +493,9 @@
           }
           for (const [key, line] of Object.entries(body.errors ?? {})) {
             const target = errorFor.get(key);
-            if (target !== undefined) target.textContent = line;
+            if (target !== undefined) target.textContent = this.inLanguage(line);
           }
-          this.tell(body.errors === undefined ? (body.error ?? TEXT.notSent) : TEXT.fixFields);
+          this.tell(body.errors === undefined ? this.refusal(body.error, this.text.notSent) : this.text.fixFields);
           refused = true;
           // Each Turnstile token is good for one try; the widget makes a new one.
           this.token = '';
@@ -437,6 +510,17 @@
     }
 
     /**
+     * The button the file picker lies over (shyden-labs/shydesk#417): the browser writes its own button in its
+     * own language, so the piece draws one in the page's. A screen reader hears the input's name, the same words.
+     */
+    fileButton() {
+      return make('div', { class: 'pick' }, [
+        make('span', { 'aria-hidden': 'true' }, [this.text.attach]),
+        make('slot', { name: 'picker' }),
+      ]);
+    }
+
+    /**
      * The file picker and the lines saying how each file is going. Files go one at a
      * time, so a phone is never sending several large files at once.
      * @param {FormConfig} config
@@ -444,9 +528,9 @@
      */
     attachmentField(config, changed) {
       const picker = /** @type {HTMLInputElement} */ (
-        make('input', { type: 'file', multiple: '', accept: 'image/*,video/*', slot: 'picker', 'aria-label': TEXT.attach })
+        make('input', { type: 'file', multiple: '', accept: 'image/*,video/*', slot: 'picker', 'aria-label': this.text.attach })
       );
-      const lines = make('div', { class: 'attachments', role: 'status', 'aria-live': 'polite', 'aria-label': TEXT.attachments });
+      const lines = make('div', { class: 'attachments', role: 'status', 'aria-live': 'polite', 'aria-label': this.text.attachments });
       /** The ids of the files fully uploaded. */
       const ids = /** @type {string[]} */ ([]);
       /** One line per file, in a single text so the status reads the same on every browser. */
@@ -460,14 +544,14 @@
             said[at] = `${file.name}: ${words}`;
             lines.textContent = said.join('\n');
           };
-          say(TEXT.uploading);
+          say(this.text.uploading);
           uploading += 1;
           changed();
           queue = queue.then(async () => {
             try {
               await this.attach(file, config, ids, say);
             } catch (error) {
-              say(error instanceof Error ? error.message : TEXT.notUploaded);
+              say(error instanceof Error ? this.inLanguage(error.message) : this.text.notUploaded);
             }
             uploading -= 1;
             changed();
@@ -501,7 +585,7 @@
      * @param {string} fallback
      */
     appealLine(code, fallback) {
-      return code === 'already_appealed' || code === 'lifted' ? TEXT[code] : fallback;
+      return code === 'already_appealed' || code === 'lifted' ? this.text[code] : fallback;
     }
 
     /** The appeal view: the decision a ban notice names, and one appeal of it (shyden-labs/shydesk#61). */
@@ -511,7 +595,7 @@
       try {
         const answer = await fetch(this.endpoint('appeals'), { headers: { 'ShyDesk-Appeal': this.appealToken } });
         if (answer.status === 404) {
-          this.settle('link-invalid', TEXT.linkInvalid);
+          this.settle('link-invalid', this.text.linkInvalid);
           return;
         }
         if (answer.ok) {
@@ -522,19 +606,19 @@
         // Said below, as for any answer that is not the decision.
       }
       if (decision === null) {
-        this.settle('failed', TEXT.cannotLoad);
+        this.settle('failed', this.text.cannotLoad);
         return;
       }
       this.shadow.insertBefore(
-        make('section', { class: 'panel', 'aria-label': TEXT.decision }, [
-          make('h2', {}, [TEXT.appealTitle]),
+        make('section', { class: 'panel', 'aria-label': this.text.decision }, [
+          make('h2', {}, [this.text.appealTitle]),
           make('p', {}, [decision.label]),
         ]),
         this.statusLine,
       );
       if (!decision.can_appeal) {
-        const line = this.appealLine(decision.reason, TEXT.cannotLoad);
-        this.settle(line === TEXT.cannotLoad ? 'failed' : 'ready', line);
+        const line = this.appealLine(decision.reason, this.text.cannotLoad);
+        this.settle(line === this.text.cannotLoad ? 'failed' : 'ready', line);
         return;
       }
 
@@ -544,10 +628,10 @@
       const wordsError = make('span', { class: 'error', id: 'shydesk-appeal-message-error' });
       email.setAttribute('aria-describedby', emailError.id);
       words.setAttribute('aria-describedby', wordsError.id);
-      const button = /** @type {HTMLButtonElement} */ (make('button', { type: 'submit' }, [TEXT.sendAppeal]));
+      const button = /** @type {HTMLButtonElement} */ (make('button', { type: 'submit' }, [this.text.sendAppeal]));
       const form = make('form', { class: 'panel', novalidate: '' }, [
-        make('div', { class: 'field' }, [make('label', {}, [TEXT.email, email]), emailError]),
-        make('div', { class: 'field' }, [make('label', {}, [TEXT.message, words]), wordsError]),
+        make('div', { class: 'field' }, [make('label', {}, [this.text.email, email]), emailError]),
+        make('div', { class: 'field' }, [make('label', {}, [this.text.message, words]), wordsError]),
         button,
       ]);
       form.addEventListener('submit', (event) => {
@@ -569,7 +653,7 @@
     async sendAppeal(form, button, email, message, errors) {
       for (const line of Object.values(errors)) line.textContent = '';
       button.disabled = true;
-      this.tell(TEXT.sending);
+      this.tell(this.text.sending);
       /** @type {Response} */
       let answer;
       try {
@@ -580,28 +664,28 @@
         });
       } catch {
         button.disabled = false;
-        this.tell(TEXT.appealFailed);
+        this.tell(this.text.appealFailed);
         return;
       }
       const raw = /** @type {unknown} */ (await answer.json().catch(() => ({})));
       const body = /** @type {{ ticket_url?: string, email_sent?: boolean, errors?: Record<string, string>, error?: string }} */ (raw);
       if (answer.status === 201 && typeof body.ticket_url === 'string') {
         form.hidden = true;
-        const link = make('a', { href: body.ticket_url, 'aria-label': TEXT.privateLink }, [body.ticket_url]);
-        this.shadow.insertBefore(make('div', { class: 'panel' }, [make('p', {}, [TEXT.appealSent]), link]), this.statusLine);
-        this.tell(body.email_sent === true ? TEXT.mailed : TEXT.notMailed);
+        const link = make('a', { href: body.ticket_url, 'aria-label': this.text.privateLink }, [body.ticket_url]);
+        this.shadow.insertBefore(make('div', { class: 'panel' }, [make('p', {}, [this.text.appealSent]), link]), this.statusLine);
+        this.tell(body.email_sent === true ? this.text.mailed : this.text.notMailed);
         return;
       }
       button.disabled = false;
       if (body.errors !== undefined) {
         for (const [field, line] of Object.entries(body.errors)) {
           const shown = errors[field];
-          if (shown !== undefined) shown.textContent = line;
+          if (shown !== undefined) shown.textContent = this.inLanguage(line);
         }
-        this.tell(TEXT.fixFields);
+        this.tell(this.text.fixFields);
         return;
       }
-      this.tell(this.appealLine(body.error, body.error ?? TEXT.appealFailed));
+      this.tell(this.appealLine(body.error, this.refusal(body.error, this.text.appealFailed)));
     }
 
     ticketHeaders() {
@@ -610,7 +694,7 @@
 
     /** The private link's conversation, with the box to answer in. */
     async loadTicket() {
-      const thread = make('div', { class: 'panel', role: 'log', 'aria-label': TEXT.conversation });
+      const thread = make('div', { class: 'panel', role: 'log', 'aria-label': this.text.conversation });
       if (!(await this.showThread(thread))) return;
       /** @type {FormConfig} */
       let config;
@@ -620,26 +704,21 @@
         const raw = /** @type {unknown} */ (await answer.json());
         config = /** @type {FormConfig} */ (raw);
       } catch {
-        this.settle('failed', TEXT.cannotLoad);
+        this.settle('failed', this.text.cannotLoad);
         return;
       }
-      const box = make('textarea', { 'aria-label': TEXT.reply, required: '' });
+      const box = make('textarea', { 'aria-label': this.text.reply, required: '' });
       const message = /** @type {HTMLTextAreaElement} */ (box);
-      const send = /** @type {HTMLButtonElement} */ (make('button', { type: 'submit' }, [TEXT.sendReply]));
+      const send = /** @type {HTMLButtonElement} */ (make('button', { type: 'submit' }, [this.text.sendReply]));
       const uploads = this.attachmentField(config, () => {
         send.disabled = uploads.busy();
       });
-      const form = make('form', { class: 'panel' }, [
-        box,
-        make('div', { class: 'field' }, [make('span', { class: 'picker-name' }, [TEXT.attach]), make('slot', { name: 'picker' })]),
-        uploads.lines,
-        send,
-      ]);
+      const form = make('form', { class: 'panel' }, [box, make('div', { class: 'field' }, [this.fileButton()]), uploads.lines, send]);
       form.addEventListener('submit', (event) => {
         event.preventDefault();
         void (async () => {
           send.disabled = true;
-          this.tell(TEXT.sending);
+          this.tell(this.text.sending);
           const said = await this.sendReply(message.value, uploads.ids);
           send.disabled = false;
           if (said !== null) {
@@ -649,7 +728,7 @@
           message.value = '';
           uploads.clear();
           await this.showThread(thread);
-          this.tell(TEXT.replySent);
+          this.tell(this.text.replySent);
         })();
       });
       // In the light DOM, as on the contact form: WebDriver file input does not reach inside a shadow root on Safari.
@@ -674,9 +753,9 @@
         });
         if (answer.status === 201) return null;
         const raw = /** @type {unknown} */ (await answer.json().catch(() => ({})));
-        return /** @type {{ error?: string }} */ (raw).error ?? TEXT.notReplied;
+        return this.refusal(/** @type {{ error?: string }} */ (raw).error, this.text.notReplied);
       } catch {
-        return TEXT.notReplied;
+        return this.text.notReplied;
       }
     }
 
@@ -691,15 +770,15 @@
       try {
         answer = await fetch(this.endpoint('ticket'), { headers: this.ticketHeaders() });
       } catch {
-        this.settle('failed', TEXT.cannotLoad);
+        this.settle('failed', this.text.cannotLoad);
         return false;
       }
       if (answer.status === 404) {
-        this.settle('link-invalid', TEXT.linkInvalid);
+        this.settle('link-invalid', this.text.linkInvalid);
         return false;
       }
       if (!answer.ok) {
-        this.settle('failed', TEXT.cannotLoad);
+        this.settle('failed', this.text.cannotLoad);
         return false;
       }
       const raw = /** @type {unknown} */ (await answer.json());
@@ -711,7 +790,7 @@
         make('h2', {}, [ticket.subject]),
         ...messages.map((one) =>
           make('article', {}, [
-            make('strong', {}, [one.author === 'staff' ? TEXT.staff : TEXT.customer]),
+            make('strong', {}, [one.author === 'staff' ? this.text.staff : this.text.customer]),
             make('p', { class: 'text' }, [one.body]),
             ...one.attachments.map((file) => this.attachmentLine(file, file.removed ? previews : ++previews, stored)),
           ]),
@@ -727,13 +806,13 @@
      * @param {ThreadAttachment[]} stored every stored file of the thread, which the viewer moves through
      */
     attachmentLine(file, number, stored) {
-      if (file.removed) return make('p', {}, [TEXT.removed]);
-      const name = file.mime.startsWith('video/') ? TEXT.video : TEXT.attachment;
-      const kind = file.mime.startsWith('video/') ? 'video' : 'photo';
+      if (file.removed) return make('p', {}, [this.text.removed]);
+      const name = file.mime.startsWith('video/') ? this.text.video : this.text.attachment;
+      const opens = file.mime.startsWith('video/') ? this.text.openVideo : this.text.openPhoto;
       const picture = make('img', {
-        alt: `${TEXT.preview} ${String(number)}`,
+        alt: `${this.text.preview} ${String(number)}`,
         width: '160',
-        'aria-label': `${TEXT.preview} ${String(number)}`,
+        'aria-label': `${this.text.preview} ${String(number)}`,
       });
       // A plain image request cannot carry the token, so the preview comes through fetch.
       void fetch(this.endpoint(`files/${encodeURIComponent(file.id)}/thumb`), { headers: this.ticketHeaders() })
@@ -746,7 +825,7 @@
           picture.remove();
         });
       // The preview opens the read-only viewer on this file (shyden-labs/shydesk#25).
-      const open = make('button', { type: 'button', class: 'preview', 'aria-label': `Open ${kind} ${String(number)}` }, [picture]);
+      const open = make('button', { type: 'button', class: 'preview', 'aria-label': opens.replace('{n}', String(number)) }, [picture]);
       open.addEventListener('click', () => {
         void this.openViewer(stored, number - 1);
       });
@@ -767,7 +846,7 @@
         const loaded = /** @type {unknown} */ (await import(/* @vite-ignore */ `${HOST}/embed-viewer.js`));
         viewer = /** @type {typeof import('./embed-viewer.js')} */ (loaded);
       } catch {
-        this.tell(TEXT.cannotOpen);
+        this.tell(this.text.cannotOpen);
         return;
       }
       /** @type {Map<string, Promise<string>>} */
@@ -786,6 +865,7 @@
         doc: document,
         host: this.shadow,
         start,
+        translate: (english) => this.inLanguage(english),
         items: stored.map((file) => ({ mime: file.mime, load: () => load(file.id) })),
         onClose: () => {
           for (const copy of copies.values()) {
@@ -809,9 +889,9 @@
     showLink(form, holder, link, emailSent) {
       form.hidden = true;
       holder.remove();
-      const anchor = make('a', { href: link, 'aria-label': TEXT.privateLink }, [link]);
-      this.shadow.insertBefore(make('div', { class: 'panel' }, [make('p', {}, [TEXT.sent]), anchor]), this.statusLine);
-      this.tell(emailSent ? TEXT.mailed : TEXT.notMailed);
+      const anchor = make('a', { href: link, 'aria-label': this.text.privateLink }, [link]);
+      this.shadow.insertBefore(make('div', { class: 'panel' }, [make('p', {}, [this.text.sent]), anchor]), this.statusLine);
+      this.tell(emailSent ? this.text.mailed : this.text.notMailed);
     }
   }
 

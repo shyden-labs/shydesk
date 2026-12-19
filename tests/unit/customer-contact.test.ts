@@ -3,6 +3,7 @@ import { contactRoutes, type ContactDeps } from '../../src/customer/contact.ts';
 import { MESSAGES } from '../../src/customer/messages.ts';
 import type { SmtpLogin, SmtpMail } from '../../src/mail/smtp.ts';
 import { standInDb, type Statement } from './d1-stand-in.ts';
+import { EMAIL_LANGUAGES, emailIn } from '../fixtures/email-words.ts';
 
 // The contact form's API (shyden-labs/shydesk#19; plan Task 5): the form's
 // settings, and a new ticket checked field by field, by Turnstile (solved on
@@ -208,6 +209,35 @@ describe('POST /support-api/tickets from a TEST site', () => {
     const { post, sent } = appWith();
     await post(good());
     expect(sent[0]?.text).not.toContain('test version');
+  });
+});
+
+// shyden-labs/shydesk#363: the ticket keeps the language its form was shown in, and its emails speak it.
+describe('POST /support-api/tickets from a form in another language', () => {
+  it.each(EMAIL_LANGUAGES)('keeps %s with the ticket and sends the notice in it', async (language) => {
+    const { post, statements, sent } = appWith();
+    expect((await post(good({ language }))).status).toBe(201);
+    expect(boundTo(ticketInserts(statements)[0], 'language')).toBe(language);
+    expect(sent[0]?.subject).toBe(emailIn(language, 'ShyTalk').subject);
+  });
+
+  it.each(EMAIL_LANGUAGES)('opens the notice with the test-version reply in %s for a TEST ticket', async (language) => {
+    const { post, sent } = appWith({ origin: TEST_ORIGIN, turnstile: { success: true, hostname: 'test.shytalk.app' } });
+    await post(good({ language }));
+    expect(sent[0]?.text).toContain(emailIn(language, 'ShyTalk').testSite);
+  });
+
+  it.each([
+    ['none was sent', {}],
+    ['it was English', { language: 'en' }],
+    ['ShyDesk has no words for it', { language: 'fr' }],
+    ['it names something every object has', { language: 'toString' }],
+    ['it is not text', { language: ['id'] }],
+  ])('keeps no language and writes in English when %s', async (_why, over) => {
+    const { post, statements, sent } = appWith();
+    expect((await post(good(over))).status).toBe(201);
+    expect(boundTo(ticketInserts(statements)[0], 'language')).toBeNull();
+    expect(sent[0]?.subject).toBe('Your ShyTalk support request');
   });
 });
 

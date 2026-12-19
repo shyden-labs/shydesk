@@ -7,6 +7,7 @@ import {
   seedSql,
   shydeskOrigin,
   wranglerDevArgs,
+  DEVICE_WORDS,
   NON_PROD_SHYDESK,
   SEEDED_TICKET_TOKEN,
   seededAppealToken,
@@ -97,8 +98,10 @@ describe('seedSql', () => {
     expect(sql).toContain(`('demo-test:support', 'demo-test', 'support', 'Support', '[]', '[]', 1)`);
   });
 
-  it('gives the demo product a support type with a required Device field', () => {
-    expect(sql).toContain(`('demo:support', 'demo', 'support', 'Support', '[{"label":"Device","kind":"text","required":true}]', '[]', 1)`);
+  it('gives the demo product a support type with a required Device field, named in each language', () => {
+    const fields = [{ label: 'Device', kind: 'text', required: true, words: DEVICE_WORDS }];
+    expect(sql).toContain(`('demo:support', 'demo', 'support', 'Support', '${JSON.stringify(fields)}', '[]', 1)`);
+    expect(Object.keys(DEVICE_WORDS)).toEqual(['id', 'th', 'vi', 'zh']);
   });
 
   it('refuses an origin that would break out of the SQL', () => {
@@ -113,6 +116,13 @@ describe('demoPage', () => {
     expect(demoPage(html, 'http://localhost:8787', 'demo-elsewhere')).toBe(
       `<script src="http://localhost:8787/embed.js" defer></script>\n<shydesk-support product="demo-elsewhere" view="contact" lang="en"></shydesk-support>`,
     );
+  });
+
+  it('sets the page and its piece to the language asked for, and refuses anything that is not one', () => {
+    const page = demoPage('<html lang="en">' + html, 'http://localhost:8787', 'demo', 'zh-Hans');
+    expect(page).toContain('<html lang="zh-Hans">');
+    expect(page).not.toContain('lang="en"');
+    expect(() => demoPage(html, 'http://localhost:8787', 'demo', '"><script>')).toThrow('not a language tag');
   });
 
   it('refuses a product id that is not plain', () => {

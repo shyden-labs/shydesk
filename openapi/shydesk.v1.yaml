@@ -825,6 +825,33 @@ components:
           type: array
           items:
             type: string
+        words:
+          type: object
+          description: >-
+            The field as a customer reads it in another language. A language
+            left out shows the field in English; what is sent stays English.
+          additionalProperties: false
+          properties:
+            id:
+              $ref: '#/components/schemas/FieldWords'
+            th:
+              $ref: '#/components/schemas/FieldWords'
+            vi:
+              $ref: '#/components/schemas/FieldWords'
+            zh:
+              $ref: '#/components/schemas/FieldWords'
+    FieldWords:
+      type: object
+      additionalProperties: false
+      required: [label]
+      properties:
+        label:
+          type: string
+        options:
+          type: array
+          description: The field's options, in the same order.
+          items:
+            type: string
     NewTicket:
       type: object
       required: [email, subject, category, message, turnstileToken]
@@ -854,6 +881,10 @@ components:
             type: string
         turnstileToken:
           type: string
+        language:
+          type: string
+          enum: [en, id, th, vi, zh]
+          description: The language the form was shown in. The customer's emails are written in it; any other value, or none, gives English.
     TicketCreated:
       type: object
       additionalProperties: false

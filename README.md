@@ -1,6 +1,6 @@
 # ShyDesk
 
-[![Shyden's coding progress](https://shyden-labs.github.io/hands-on/card.svg)](https://progress.shyden.co.uk)
+[![Shyden's coding progress](https://progress.shyden.co.uk/card.svg)](https://progress.shyden.co.uk)
 
 A free, self-hostable support desk, released under the Apache-2.0 licence.
 Customers ask for help through a hosted web form, with photo and short video
