@@ -219,8 +219,10 @@ jobs:
   # The end-to-end suite on WebKit, on macOS, where WebKit plays video through Apple's media player as Safari
   # does. Playwright's Linux WebKit (GStreamer) now and then refuses a blob: video the page holds; real macOS
   # Safari played it 40 times of 40. Shyden's ruling, 29 Nov 2026 (shyden-labs/shydesk#188).
+  # On an Intel Mac: GitHub's Arm Macs decode video through Apple's decoder for virtual machines, which now and
+  # then cannot get a frame buffer, so the video went up unshrunk. Intel ones never use it (shyden-labs/shydesk#420).
   e2e-webkit-macos:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The exact Node, from the one file Dependabot bumps (shyden-labs/repo-template#143).
