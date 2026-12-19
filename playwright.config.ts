@@ -4,7 +4,8 @@
  * with no phone emulation. One local ShyDesk and its database serve the run, so tests run
  * one at a time.
  *
- *   npm run test:e2e:pw   (CI's e2e-playwright job; the laptop runs no e2e suite)
+ *   npm run test:browsers          Chromium, Chrome, Firefox and Edge, on CI's Linux machine
+ *   npm run test:browsers:webkit   WebKit, on CI's macOS machine (the laptop runs neither)
  */
 import { defineConfig } from '@playwright/test';
 import { desktopProjects } from '@shyden-labs/playwright-devices/desktop';
@@ -17,7 +18,8 @@ export default defineConfig({
   retries: 0,
   workers: 1,
   fullyParallel: false,
-  outputDir: '.e2e-runs/playwright-output',
+  // Playwright's own default, named because repo-template's `browsers` check keeps this folder of a failed run.
+  outputDir: 'test-results',
   globalSetup: './tests/e2e-pw/global-setup.ts',
   use: { baseURL: SUITE_BASE },
   reporter: [
