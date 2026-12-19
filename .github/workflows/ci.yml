@@ -52,7 +52,7 @@ jobs:
         with:
           path: ${{ runner.tool_cache }}/node/${{ steps.node.outputs.version }}
           key: node-${{ steps.node.outputs.version }}-${{ runner.os }}-${{ runner.arch }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         timeout-minutes: 5
         with:
           node-version: ${{ steps.node.outputs.version }}
@@ -113,7 +113,7 @@ jobs:
         with:
           path: ${{ runner.tool_cache }}/node/${{ steps.node.outputs.version }}
           key: node-${{ steps.node.outputs.version }}-${{ runner.os }}-${{ runner.arch }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         timeout-minutes: 5
         with:
           node-version: ${{ steps.node.outputs.version }}
@@ -143,7 +143,7 @@ jobs:
         with:
           path: ${{ runner.tool_cache }}/node/${{ steps.node.outputs.version }}
           key: node-${{ steps.node.outputs.version }}-${{ runner.os }}-${{ runner.arch }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         timeout-minutes: 5
         with:
           node-version: ${{ steps.node.outputs.version }}
@@ -173,7 +173,7 @@ jobs:
         with:
           path: ${{ runner.tool_cache }}/node/${{ steps.node.outputs.version }}
           key: node-${{ steps.node.outputs.version }}-${{ runner.os }}-${{ runner.arch }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         timeout-minutes: 5
         with:
           node-version: ${{ steps.node.outputs.version }}
@@ -235,7 +235,7 @@ jobs:
         with:
           path: ${{ runner.tool_cache }}/node/${{ steps.node.outputs.version }}
           key: node-${{ steps.node.outputs.version }}-${{ runner.os }}-${{ runner.arch }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         timeout-minutes: 5
         with:
           node-version: ${{ steps.node.outputs.version }}
@@ -292,7 +292,7 @@ jobs:
         with:
           path: ${{ runner.tool_cache }}/node/${{ steps.node.outputs.version }}
           key: node-${{ steps.node.outputs.version }}-${{ runner.os }}-${{ runner.arch }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         timeout-minutes: 5
         with:
           node-version: ${{ steps.node.outputs.version }}
