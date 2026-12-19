@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { desktopProjects } from '@shyden-labs/playwright-devices/desktop';
 import config from '../../playwright.config.ts';
+import { withoutYamlComments } from './source-text.ts';
+import { jobsOf } from './workflow-honesty.ts';
 
 /**
  * The browser suite's two commands (shyden-labs/shydesk#424). repo-template's `browsers` check runs one
@@ -34,5 +36,35 @@ describe("the browser check's commands", () => {
 
   it("a failed test's pictures and traces go where the check keeps them", () => {
     expect(config.outputDir).toBe('test-results');
+  });
+});
+
+describe("every pull request's browser checks", () => {
+  const jobs = jobsOf(withoutYamlComments(readFileSync('.github/workflows/pull-request.yml', 'utf8')));
+  const BROWSERS_CHECK = /^ {4}uses: shyden-labs\/repo-template\/\.github\/workflows\/browsers\.yml@[0-9a-f]{40}$/m;
+
+  it("the Linux browsers run through the template's browsers check, on its own runner and script", () => {
+    expect({ calls: BROWSERS_CHECK.test(jobs.browsers ?? ''), inputs: /^ {4}with:/m.test(jobs.browsers ?? '') }).toEqual({
+      calls: true,
+      inputs: false,
+    });
+  });
+
+  // An Intel Mac: GitHub's Arm ones now and then fail to decode a video, so it went up unshrunk (shyden-labs/shydesk#420).
+  it('WebKit runs through the same check on an Intel Mac', () => {
+    const webkit = jobs.webkit ?? '';
+    expect({
+      calls: BROWSERS_CHECK.test(webkit),
+      runner: /^ {6}runner: macos-26-intel$/m.test(webkit),
+      script: /^ {6}script: test:browsers:webkit$/m.test(webkit),
+    }).toEqual({ calls: true, runner: true, script: true });
+  });
+
+  it.each(['browsers', 'webkit'])('%s runs on every pull request and can only read the code', (id) => {
+    const job = jobs[id] ?? 'no such job\n    if:';
+    expect({ conditional: /^ {4}(if|needs):/m.test(job), permissions: /^ {4}permissions:\n((?: {6}.+\n)+)/m.exec(job)?.[1] }).toEqual({
+      conditional: false,
+      permissions: '      contents: read\n',
+    });
   });
 });
