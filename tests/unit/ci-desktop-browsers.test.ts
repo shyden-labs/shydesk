@@ -40,7 +40,7 @@ describe('desktop browsers by machine', () => {
 
   it('macOS installs and runs webkit, and no other browser', () => {
     expect({
-      runsOn: /^ {4}runs-on: macos-26$/m.test(job('e2e-webkit-macos')),
+      runsOn: /^ {4}runs-on: macos-26-intel$/m.test(job('e2e-webkit-macos')),
       installs: commands('e2e-webkit-macos').includes('playwright install webkit'),
       runs: commands('e2e-webkit-macos').includes('npm run test:e2e:pw -- --project webkit'),
       others: /chromium|chrome|firefox|msedge/.test(job('e2e-webkit-macos')),

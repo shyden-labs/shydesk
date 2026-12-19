@@ -250,7 +250,7 @@ describe('Dependabot keeps the pins from rotting', () => {
  */
 const RUNNER = 'ubuntu-26.04';
 // The end-to-end suite's desktop job needs Chrome, Firefox and Safari on one runner (shyden-labs/shydesk#42).
-const RUNNERS = new Set([RUNNER, 'macos-26']);
+const RUNNERS = new Set([RUNNER, 'macos-26-intel']);
 
 interface Runner {
   where: string;
@@ -389,7 +389,7 @@ describe('the template runs one Node and one runner, pinned exactly', () => {
     expect(floating(runnersIn('ci.yml', job(runsOn)))).toEqual([`ci.yml build runs-on: ${value}`]);
   });
 
-  it.each([[' ubuntu-26.04'], [" 'ubuntu-26.04'"], [' ubuntu-26.04 # pinned'], [' macos-26']])('accepts runs-on:%j', (runsOn) => {
+  it.each([[' ubuntu-26.04'], [" 'ubuntu-26.04'"], [' ubuntu-26.04 # pinned'], [' macos-26-intel']])('accepts runs-on:%j', (runsOn) => {
     const runners = runnersIn('ci.yml', job(runsOn));
     expect({ read: runners.length, floating: floating(runners) }).toEqual({ read: 1, floating: [] });
   });
