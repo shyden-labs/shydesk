@@ -5,6 +5,7 @@ import { describe, expect, inject, it, vi } from 'vitest';
 import { sendNoReply, type Deliver, type MailEnv } from '../../src/mail/notify.ts';
 import { getTicket } from '../../src/desk/queries.ts';
 import { getProduct, saveProduct, saveTicketType, supportTypeId, type Product } from '../../src/products.ts';
+import { createTicket } from '../../src/tickets/create.ts';
 import { localD1 } from './d1.ts';
 
 const db = await localD1(inject('databaseId'));
@@ -104,5 +105,27 @@ describe('notice rows', () => {
     );
     expect.soft((await getTicket(db, scope, 'it-nu-t1'))?.ticket.first_notice_unsent).toBe('share-used-up');
     vi.restoreAllMocks();
+  });
+
+  // shyden-labs/shydesk#363: a desk reply's email is written in the language the ticket keeps.
+  it('the desk reads the language a ticket was written in, and none for one in English', async () => {
+    const product = await seed('it-nl');
+    const ticket = {
+      productId: product.id,
+      typeId: supportTypeId(product.id),
+      email: 'pat@example.com',
+      subject: 'Subject',
+      category: 'bug',
+      message: 'Hi',
+      fields: {},
+      attachmentIds: [],
+      now: 1000,
+      tokenKey: btoa('0'.repeat(32)),
+    };
+    const scope = { products: ['it-nl'], role: 'rep' as const };
+    const thai = await createTicket(db, { ...ticket, language: 'th' });
+    const english = await createTicket(db, ticket);
+    expect((await getTicket(db, scope, thai.id))?.ticket.language).toBe('th');
+    expect((await getTicket(db, scope, english.id))?.ticket.language).toBeNull();
   });
 });

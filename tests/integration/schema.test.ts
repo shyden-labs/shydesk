@@ -69,6 +69,7 @@ describe('tables', () => {
       'text_deleted_at',
       'test_origin',
       'first_notice_unsent',
+      'language',
     ]);
   });
   it('messages', async () => {

@@ -477,6 +477,7 @@
                 fields: Object.fromEntries(extras.map((x) => [x.label, x.control.value])),
                 attachmentIds: uploads.ids,
                 turnstileToken: this.token,
+                language: this.language,
               }),
             });
           } catch {

@@ -7,6 +7,7 @@ import type { SmtpLogin, SmtpMail } from '../../src/mail/smtp.ts';
 import { sealToken } from '../../src/tickets/seal.ts';
 import type { TimerPlan } from '../../src/tickets/status.ts';
 import { standInDb, type Statement } from './d1-stand-in.ts';
+import { EMAIL_LANGUAGES, emailIn } from '../fixtures/email-words.ts';
 
 // The staff desk (shyden-labs/shydesk#24) on a D1 stand-in: who may reach what, and
 // what each action writes and sends. The SQL itself is proven in tests/integration/desk.test.ts.
@@ -469,6 +470,16 @@ describe('replying', () => {
     expect(mails[0]?.text).toContain('https://shytalk.example/ticket#t=the-token');
     expect(mails[0]?.text).not.toContain('We fixed it');
   });
+
+  it.each(EMAIL_LANGUAGES)(
+    'emails the reply notice in %s when the ticket was written in it (shyden-labs/shydesk#363)',
+    async (language) => {
+      const { post, mails } = setup({ tickets: [{ ...(await sealed('the-token')), language }] });
+      expect((await post('/desk/tickets/t1/reply', { body: 'We fixed it' })).headers.get('Location')).toBe('/desk/tickets/t1?mail=sent');
+      expect(mails[0]?.subject).toBe(emailIn(language, 'Product shytalk').subject);
+      expect(mails[0]?.text).toContain(emailIn(language, 'Product shytalk').view);
+    },
+  );
 
   it("emails a TEST ticket's reply with the link to the TEST site's ticket page (shyden-labs/shydesk#263)", async () => {
     const ticket = { ...(await sealed('the-token')), test_origin: 'https://test.shytalk.example' };
