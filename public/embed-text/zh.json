@@ -86,5 +86,8 @@
   "Too many requests for now. Try again in an hour.": "目前请求过多。请一小时后重试。",
   "Support requests cannot be taken right now. Try again later.": "目前无法接收支持请求。请稍后重试。",
   "Photo {n} full size": "照片 {n}（完整尺寸）",
-  "Video {n} full size": "视频 {n}（完整尺寸）"
+  "Video {n} full size": "视频 {n}（完整尺寸）",
+  "Messages are kept for {text} days, and photos and videos for {attachments} days, after the request is closed.": "请求关闭后，消息保留 {text} 天，照片和视频保留 {attachments} 天。",
+  "Privacy notice": "隐私声明",
+  "Privacy policy": "隐私政策"
 }

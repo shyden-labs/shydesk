@@ -291,7 +291,7 @@
           // A product not set up yet says which, so its owner knows what to fix (shyden-labs/shydesk#78).
           const body = /** @type {unknown} */ (await answer.json());
           const error = typeof body === 'object' && body !== null && 'error' in body ? body.error : undefined;
-          this.tell(typeof error === 'string' ? error : TEXT.cannotLoad);
+          this.settle('failed', typeof error === 'string' ? error : this.text.cannotLoad);
           return;
         }
         if (!answer.ok) throw new Error(`config answered ${String(answer.status)}`);
