@@ -322,6 +322,48 @@ describe('shrinkVideo', () => {
     expect(new Uint8Array((await shrunk?.arrayBuffer()) ?? [])).toEqual(new Uint8Array([1, 2, 3]));
   });
 
+  // shyden-labs/shydesk#420: an original sent in place of a shrunk video says why, so a fault can be found.
+  describe('says in the console why the original goes', () => {
+    const hanging = () => new Promise<void>(() => undefined);
+    const undecodable = [{ reason: 'undecodable_source_codec' }];
+    /** The one line written to the console while the file is shrunk. */
+    async function reasonFor(load: Parameters<typeof shrinkVideo>[1]): Promise<unknown> {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      vi.useFakeTimers();
+      const shrinking = shrinkVideo(file, load);
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(await shrinking).toBeNull();
+      const lines = warn.mock.calls;
+      warn.mockRestore();
+      expect(lines).toHaveLength(1);
+      return lines[0]?.[0];
+    }
+
+    it.each([
+      ['the library will not load', () => Promise.reject(new TypeError('offline')), 'loading the video tools: TypeError: offline'],
+      ['the file has no video track', videoTools({ track: null }).load, 'reading the video: it has no video track'],
+      ['a track would be lost', videoTools({ discardedTracks: undecodable }).load, 'planning the video: undecodable_source_codec'],
+      ['the plan is not valid', videoTools({ isValid: false }).load, 'planning the video: this browser cannot make it'],
+      [
+        'encoding fails',
+        videoTools({ execute: () => Promise.reject(new Error('encoder died')) }).load,
+        'encoding the video: Error: encoder died',
+      ],
+      ['encoding never ends', videoTools({ execute: hanging }).load, 'encoding the video: Error: the video took too long to shrink'],
+      ['the encoder gives no bytes', videoTools({ buffer: null }).load, 'encoding the video: it gave no bytes'],
+    ])('when %s', async (_when, load, reason) => {
+      expect(await reasonFor(load)).toBe(`ShyDesk sends this video as it is, not shrunk. ${reason}`);
+    });
+
+    it('says nothing when the video is shrunk', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      await shrinkVideo(file, videoTools().load);
+      const { calls } = warn.mock;
+      warn.mockRestore();
+      expect(calls).toEqual([]);
+    });
+  });
+
   it('gives nothing when the encoder finishes without any bytes', async () => {
     expect(await shrinkVideo(file, videoTools({ buffer: null }).load)).toBeNull();
   });
