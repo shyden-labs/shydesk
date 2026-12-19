@@ -12,7 +12,8 @@
     "lint": "eslint --max-warnings 0 .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "prepare": "git config core.hooksPath .githooks",
+    "build": "tsc --noEmit -p .",
+    "prepare": "husky",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:e2e:pw": "playwright test --config playwright.config.ts",
     "test:e2e:device": "wdio run wdio.conf.ts; status=$?; node scripts/e2e-totals.ts .e2e-runs tests/e2e && exit $status"
@@ -33,6 +34,8 @@
     "ajv": "8.20.0",
     "eslint": "10.17.0",
     "happy-dom": "21.0.4",
+    "husky": "9.1.7",
+    "lint-staged": "17.7.0",
     "miniflare": "5.20261216.0",
     "playwright": "1.66.1",
     "prettier": "3.10.3",
@@ -67,5 +70,9 @@
     "hono": "4.13.23",
     "jose": "6.3.1",
     "mediabunny": "1.66.8"
+  },
+  "lint-staged": {
+    "*": "prettier --write --ignore-unknown",
+    "*.{ts,mts,cts,js,mjs,cjs}": "eslint --max-warnings 0"
   }
 }

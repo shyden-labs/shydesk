@@ -9,8 +9,8 @@ import { readFileSync } from 'node:fs';
 
 describe('project identity', () => {
   it('scans SonarCloud as shyden-labs_shydesk', () => {
-    const ci = readFileSync('.github/workflows/ci.yml', 'utf8');
-    expect(ci.match(/project-key: (\S+)/g)).toEqual(['project-key: shyden-labs_shydesk']);
+    const pr = readFileSync('.github/workflows/pull-request.yml', 'utf8');
+    expect(pr.match(/sonar-project-key: (\S+)/g)).toEqual(['sonar-project-key: shyden-labs_shydesk']);
   });
 
   // The README was the template's until shyden-labs/shydesk#10.
