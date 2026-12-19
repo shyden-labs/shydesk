@@ -18,13 +18,13 @@
     "test:e2e:device": "wdio run wdio.conf.ts; status=$?; node scripts/e2e-totals.ts .e2e-runs tests/e2e && exit $status"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20261203.1",
+    "@cloudflare/workers-types": "5.20261217.1",
     "@eslint/js": "10.0.1",
     "@playwright/test": "1.66.1",
     "@shyden-labs/playwright-devices": ">=0.3.1",
     "@types/mocha": "10.0.10",
     "@types/node": "26.6.12",
-    "@vitest/coverage-v8": "5.1.1",
+    "@vitest/coverage-v8": "5.1.2",
     "@wdio/cli": "10.2.0",
     "@wdio/local-runner": "10.2.0",
     "@wdio/mocha-framework": "10.2.0",
@@ -38,8 +38,8 @@
     "prettier": "3.10.3",
     "swagger-ui-dist": "5.36.0",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.74.0",
-    "vitest": "5.1.1",
+    "typescript-eslint": "8.76.0",
+    "vitest": "5.1.2",
     "webdriverio": "10.2.0",
     "wrangler": "4.176.0",
     "yaml": "2.9.1"
@@ -65,7 +65,7 @@
   },
   "dependencies": {
     "hono": "4.13.23",
-    "jose": "6.2.18",
-    "mediabunny": "1.66.7"
+    "jose": "6.3.1",
+    "mediabunny": "1.66.8"
   }
 }
