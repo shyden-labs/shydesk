@@ -14,6 +14,7 @@ body:
     attributes:
       label: Where did it go wrong?
       options:
+        - Not sure
         - The contact form
         - The private ticket page
         - Photos and videos
@@ -57,6 +58,7 @@ body:
     attributes:
       label: How often does it happen?
       options:
+        - Not sure
         - Every time
         - Sometimes
         - Once so far

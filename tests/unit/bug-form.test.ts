@@ -59,6 +59,11 @@ describe('the bug form', () => {
     expect(block('where')).toContain(`\n        - ${part}\n`);
   });
 
+  // GitHub preselects a required list's first option, so a skipped question files that answer.
+  it.each(['where', 'how-often'])('starts the %s list at "Not sure"', (id) => {
+    expect(block(id)).toContain('options:\n        - Not sure\n');
+  });
+
   it('keeps a message exactly as it was printed', () => {
     expect(block('message')).toMatch(/\n\s*render: text(\n|$)/);
   });
