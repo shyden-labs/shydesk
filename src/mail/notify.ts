@@ -1,5 +1,5 @@
 import type { D1Database } from '@cloudflare/workers-types';
-import type { Product } from '../products.ts';
+import type { PieceLanguage, Product } from '../products.ts';
 import type { SmtpLogin, SmtpMail } from './smtp.ts';
 
 /**
@@ -35,6 +35,8 @@ export interface NoticeAbout {
   messageId: string | null;
   /** Said before the link (shyden-labs/shydesk#263: the test-version reply); nothing when left out. */
   lead?: string;
+  /** The language the ticket was written in (shyden-labs/shydesk#363); English when null or left out. */
+  language?: PieceLanguage | null;
 }
 
 export type NoticeResult = 'sent' | 'share-used-up' | 'failed';

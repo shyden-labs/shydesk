@@ -1,6 +1,6 @@
 import type { D1Database, D1PreparedStatement } from '@cloudflare/workers-types';
 import { sealToken } from './seal.ts';
-import { hashKey } from '../products.ts';
+import { hashKey, type PieceLanguage } from '../products.ts';
 import { base64url } from '../base64url.ts';
 
 /**
@@ -24,6 +24,8 @@ export interface NewTicket {
   tokenKey: string;
   /** The TEST site it came from (shyden-labs/shydesk#263); null or left out for a live one. */
   testOrigin?: string | null;
+  /** The language its form was shown in (shyden-labs/shydesk#363); null or left out for English. */
+  language?: PieceLanguage | null;
 }
 
 /** An attachment that is not this product's, not finished uploading, or already on a ticket. */

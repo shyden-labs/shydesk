@@ -3,6 +3,7 @@ import { noticeSubject, sendNoReply, type Deliver, type MailEnv } from '../../sr
 import { SmtpError } from '../../src/mail/smtp.ts';
 import type { Product } from '../../src/products.ts';
 import { standInDb } from './d1-stand-in.ts';
+import { EMAIL_LANGUAGES, emailIn } from '../fixtures/email-words.ts';
 
 /**
  * The no-reply notice (shyden-labs/shydesk#18 AC2 to AC4). The copy is fixed
@@ -82,6 +83,22 @@ describe('the notice', () => {
     ]);
     expect(noticeSubject('Yawelo Idle')).toBe('Your Yawelo Idle support request');
   });
+
+  it.each(EMAIL_LANGUAGES)(
+    'is in %s when the ticket was written in it: sender, subject and body (shyden-labs/shydesk#363)',
+    async (language) => {
+      const { env, deliver } = world({ shareLeft: true });
+      const words = emailIn(language, 'ShyTalk');
+      await sendNoReply(env, shytalk(), 'pat@example.com', LINK, deliver, NOW, { ...ABOUT, language, lead: 'A line before.' });
+      expect(deliver.mock.calls[0]?.[1]).toEqual({
+        from: 'no-reply@shytalk.app',
+        fromName: words.support,
+        to: 'pat@example.com',
+        subject: words.subject,
+        text: `${words.support}\r\n\r\nA line before.\r\n\r\n${words.view} ${LINK}`,
+      });
+    },
+  );
 
   // shyden-labs/shydesk#228: a sender whose mailbox lives on another server names it.
   it("goes through the sender's own mail server when its login names one, with the login alone", async () => {

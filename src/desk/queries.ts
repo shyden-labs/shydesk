@@ -1,7 +1,7 @@
 import type { D1Database } from '@cloudflare/workers-types';
 import type { PunishmentRow } from '../db/types.ts';
 import { appealTypeId } from '../appeals/appeals.ts';
-import { getPunishments, reportTypeId, type PunishmentDef } from '../products.ts';
+import { getPunishments, reportTypeId, type PieceLanguage, type PunishmentDef } from '../products.ts';
 import { offenderHistory, type OffenderHistory } from '../reports/history.ts';
 import type { Staff } from '../auth/staff.ts';
 import type { StoredFile } from '../uploads/serve.ts';
@@ -37,6 +37,8 @@ export interface DeskTicket {
   last_notice_bounced: 0 | 1;
   /** Why the new ticket's first email was not sent (shyden-labs/shydesk#274); null once sent. */
   first_notice_unsent: NoticeUnsent | null;
+  /** The language its form was shown in (shyden-labs/shydesk#363); null for English. */
+  language: PieceLanguage | null;
 }
 
 /** A notice that bounced: the reply it announced (null for a new ticket), where it went, and the server's answer. */
