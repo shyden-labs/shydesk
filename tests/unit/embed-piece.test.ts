@@ -156,6 +156,16 @@ function controls(root: ParentNode) {
   return found;
 }
 
+/**
+ * What the button around the file picker's slot reads, in ShyDesk's words and not the browser's (shyden-labs/shydesk#417).
+ * Null unless a screen reader skips them: the input under the same words names itself.
+ */
+function fileButtonWords(root: ParentNode): string | null {
+  const button = root.querySelector('slot[name="picker"]')?.closest('.pick');
+  const shown = button?.querySelector('[aria-hidden="true"]');
+  return shown?.textContent ?? null;
+}
+
 const submit = (form: Element | null) => {
   form?.dispatchEvent(new Event('submit', { cancelable: true }));
 };
@@ -255,6 +265,7 @@ describe('the contact form', () => {
     expect(picker?.getAttribute('accept')).toBe('image/*,video/*');
     expect(picker?.hasAttribute('multiple')).toBe(true);
     expect(picker?.getAttribute('aria-label')).toBe('Photos and videos');
+    expect(fileButtonWords(root)).toBe('Photos and videos');
     const holder = piece.querySelector('[slot="turnstile"]');
     expect(holder).not.toBeNull();
     expect(root.querySelector('slot[name="picker"]')).not.toBeNull();
@@ -1159,6 +1170,7 @@ describe('the page language', () => {
     routes['GET config'] = () => json(config);
     routes['POST tickets'] = () => json({ errors: { email: 'Enter a valid email address.', subject: 'A line with no entry.' } }, 400);
     const { root, piece, status } = await mount({ product: 'demo', view: 'contact', lang }, t('Complete the check below to send.'));
+    expect(fileButtonWords(root)).toBe(t('Photos and videos'));
     const fields = controls(root);
     expect(Object.keys(fields)).toEqual([t('Email'), t('Subject'), t('Category'), t('Message'), 'Order', 'Platform', 'Mood']);
     const options = [...(fields[t('Category')]?.options ?? [])].map((one) => [one.value, one.textContent]);
@@ -1191,6 +1203,7 @@ describe('the page language', () => {
     routes['GET ticket'] = () => json(thread);
     routes['GET config'] = () => json(config);
     const { root } = await mount({ product: 'demo', view: 'ticket', lang }, '');
+    expect(fileButtonWords(root)).toBe(t('Photos and videos'));
     const log = root.querySelector('[role="log"]');
     expect(log?.getAttribute('aria-label')).toBe(t('Conversation'));
     expect([...(log?.querySelectorAll('strong') ?? [])].map((one) => one.textContent)).toEqual([t('You'), t('Support')]);
