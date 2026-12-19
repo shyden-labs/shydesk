@@ -21,6 +21,7 @@
     "db:migrate": "node scripts/release.ts migrate",
     "db:restore": "node scripts/release.ts restore",
     "deploy:release": "node scripts/release.ts deploy",
+    "test:smoke": "node scripts/release.ts smoke",
     "test:e2e:device": "wdio run wdio.conf.ts; status=$?; node scripts/e2e-totals.ts .e2e-runs tests/e2e && exit $status"
   },
   "devDependencies": {

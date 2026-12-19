@@ -7,6 +7,7 @@
  *   node scripts/release.ts migrate <environment>  db:migrate
  *   node scripts/release.ts restore <environment>  db:restore, to $BOOKMARK
  *   node scripts/release.ts deploy <environment>   deploy:release, the build at $BUILD
+ *   node scripts/release.ts smoke <environment>    test:smoke, at the address just deployed
  *
  * A release is built once. cf puts an environment's settings in files beside the code, so the build holds
  * one folder per environment with the same code in each; the SHA-256 printed at the build and again at
@@ -16,13 +17,15 @@ import { execFileSync } from 'node:child_process';
 import { runIfEntry } from './cli.ts';
 import { commandPath } from './command-path.ts';
 
-/** Each environment a release reaches, with its D1 database, as cloudflare.config.ts gives it: cf takes a database by its id alone. */
-export const DATABASES: Record<string, string> = { prod: 'ac3be099-947d-4afc-9859-46fd3e4f52a8' };
+/** Each environment a release reaches, with its D1 database and its address, as cloudflare.config.ts gives them: cf takes a database by its id alone. */
+export const ENVIRONMENTS: Record<string, { database: string; address: string }> = {
+  prod: { database: 'ac3be099-947d-4afc-9859-46fd3e4f52a8', address: 'https://shydesk.dpdns.org' },
+};
 
 const CF = './node_modules/.bin/cf';
 const OUTPUT = '.cloudflare/output';
 const CODE = 'v1/workers/default/bundle/index.js';
-const USAGE = 'usage: node scripts/release.ts build | bookmark|migrate|restore|deploy <environment>';
+const USAGE = 'usage: node scripts/release.ts build | bookmark|migrate|restore|deploy|smoke <environment>';
 
 const sha256 = (file: string) => ['shasum', '-a', '256', file];
 
@@ -34,7 +37,7 @@ function given(env: NodeJS.ProcessEnv, name: string): string {
 }
 
 function build(): string[][] {
-  const environments = Object.keys(DATABASES);
+  const environments = Object.keys(ENVIRONMENTS);
   return [
     ['rm', '-rf', 'release'],
     ['node', 'scripts/build-api-docs.ts'],
@@ -51,8 +54,9 @@ function build(): string[][] {
 /** The commands one step runs, in order. */
 export function plan([step = '', environment = '']: string[], env: NodeJS.ProcessEnv): string[][] {
   if (step === 'build') return build();
-  const database = new Map(Object.entries(DATABASES)).get(environment);
-  if (database === undefined) throw new Error(`scripts/release.ts knows no environment "${environment}"`);
+  const target = new Map(Object.entries(ENVIRONMENTS)).get(environment);
+  if (target === undefined) throw new Error(`scripts/release.ts knows no environment "${environment}"`);
+  const { database, address } = target;
   const mode = ['--mode', environment];
   switch (step) {
     case 'bookmark':
@@ -69,6 +73,8 @@ export function plan([step = '', environment = '']: string[], env: NodeJS.Proces
         sha256(`${OUTPUT}/${CODE}`),
         [CF, 'deploy', '--prebuilt', ...mode],
       ];
+    case 'smoke':
+      return [['env', `SMOKE_ADDRESS=${address}`, process.execPath, 'scripts/smoke.ts']];
     default:
       throw new Error(USAGE);
   }

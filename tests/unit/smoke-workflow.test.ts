@@ -225,9 +225,12 @@ describe('nothing before a merge is named smoke', () => {
     expect({ jobs: named, outside: /smoke/i.test(outside) }).toEqual({ jobs: [], outside: false });
   });
 
-  it('names no package script smoke', () => {
+  // repo-template's release workflows call test:smoke after each deploy (shyden-labs/shydesk#365).
+  it('names no package script smoke but the one the release workflows run after a deploy', () => {
     const { scripts } = JSON.parse(readFileSync('package.json', 'utf8')) as { scripts: Record<string, string> };
-    expect(Object.entries(scripts).filter((entry) => /smoke/i.test(entry.join(' ')))).toEqual([]);
+    expect(Object.entries(scripts).filter((entry) => /smoke/i.test(entry.join(' ')))).toEqual([
+      ['test:smoke', 'node scripts/release.ts smoke'],
+    ]);
   });
 
   it('names no script smoke but the after-deploy step and its parts', () => {

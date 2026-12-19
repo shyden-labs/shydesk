@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { bookmarkIn, DATABASES, main, plan } from '../../scripts/release.ts';
+import { bookmarkIn, ENVIRONMENTS, main, plan } from '../../scripts/release.ts';
 
 /**
  * The commands repo-template's release workflows call (shyden-labs/shydesk#365, its docs/adopting.md, "The
@@ -15,13 +15,13 @@ const started = vi.mocked(execFileSync);
 
 const CF = './node_modules/.bin/cf';
 const CODE = 'output/v1/workers/default/bundle/index.js';
-const PROD_DB = DATABASES.prod ?? 'no live database';
+const PROD_DB = ENVIRONMENTS.prod?.database ?? 'no live database';
 
 describe('a release step', () => {
   // cf takes a database by its id alone, so the id is written in both places.
   it("uses live's database as cloudflare.config.ts names it", () => {
     const live = /^const PROD = \{$[^]*?\bDB: bindings\.d1\(\{ name: 'shydesk', id: '([0-9a-f-]{36})' \}\)/m;
-    expect(live.exec(readFileSync('cloudflare.config.ts', 'utf8'))?.[1]).toBe(DATABASES.prod);
+    expect(live.exec(readFileSync('cloudflare.config.ts', 'utf8'))?.[1]).toBe(PROD_DB);
   });
 
   it('builds every environment once and packs them into release/build.tgz, naming the code by its SHA-256', () => {
@@ -54,6 +54,14 @@ describe('a release step', () => {
     expect(plan(['restore', 'prod'], { BOOKMARK: '0000-a-b' })).toEqual([
       [CF, 'd1', 'time-travel', 'restore', PROD_DB, '--bookmark', '0000-a-b', '--force', '--mode', 'prod'],
     ]);
+  });
+
+  it("smokes the environment's own address, the one cloudflare.config.ts serves it on", () => {
+    const live =
+      /mode === 'prod'\) return \{ worker: \{ \.\.\.WORKER, domains: \['([^']+)'\]/.exec(
+        readFileSync('cloudflare.config.ts', 'utf8'),
+      )?.[1] ?? 'no live address';
+    expect(plan(['smoke', 'prod'], {})).toEqual([['env', `SMOKE_ADDRESS=https://${live}`, process.execPath, 'scripts/smoke.ts']]);
   });
 
   it.each([
@@ -127,6 +135,7 @@ describe('package.json', () => {
     ['db:migrate', 'migrate'],
     ['db:restore', 'restore'],
     ['deploy:release', 'deploy'],
+    ['test:smoke', 'smoke'],
   ])('%s, as the release workflows call it, runs the %s step', (script, step) => {
     expect(scripts[script]).toBe(`node scripts/release.ts ${step}`);
   });
