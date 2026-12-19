@@ -23,7 +23,9 @@ In **Admin > Products**, add the product with:
 - **Ticket page URL**: the page that shows a customer's ticket. The private
   link is this URL followed by `#t=<token>`. The token stays in the fragment,
   so it never reaches any server log.
-- A **support type** with any extra fields the form should ask for.
+- A **support type** with any extra fields the form should ask for, and their
+  labels and choices in the piece's other languages (a language left empty
+  shows English).
 
 ## 2. Add the piece to the support page
 
@@ -39,8 +41,12 @@ In **Admin > Products**, add the product with:
   shows the decision a ban notice link names (`#appeal=<token>`) and takes
   one appeal of it, for the product's appeal page. The tokens stay in the
   fragment, so the product's server never receives them.
-- `lang`: the page's language. It is accepted now and used once the piece is
-  translated; English is shown until then.
+- `lang`: the language to read in: `en`, `id`, `th`, `vi` or `zh` (a longer tag such as
+  `zh-Hans` or `id-ID` reads by its first part). Without it the piece takes the page's
+  `<html lang>`; in any other language, or when its words cannot load, it reads in English.
+  Set it when the page is made, before the piece is placed: a later change is not read.
+  A page with a Content-Security-Policy already allows what this needs, the same ShyDesk
+  host as the piece itself (`/embed-text/<language>.json`).
 
 The piece calls the ShyDesk it was loaded from, so a test page loads it from
 the Non-Prod ShyDesk (`https://shydesk.<non-prod-subdomain>.workers.dev/embed.js`)

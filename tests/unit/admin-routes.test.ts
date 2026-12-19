@@ -293,6 +293,49 @@ describe('support fields', () => {
     expect(response.status).toBe(400);
     expect(await response.text()).toContain('Field &quot;Area&quot; is a choice list and needs at least one option.');
   });
+
+  // shyden-labs/shydesk#309: each field's label and choices, as the customer reads them in another language.
+  describe('in other languages', () => {
+    const FIELDS = 'Device; text; required\nArea; select; optional; Chat, Profile';
+    const save = (env: ReturnType<typeof setup>['env'], words: Record<string, string>) =>
+      post('/admin/products/shytalk/support', ADMIN, env, { name: 'Support', fields: FIELDS, ...words });
+
+    it('saves the words of each language filled in, and none for a box left empty', async () => {
+      const { env, statements } = setup();
+      const response = await save(env, { words_id: 'Perangkat\nBagian; Obrolan, Profil\n', words_th: ' \n' });
+      expect(response.status).toBe(303);
+      expect(JSON.parse(String(writes(statements)[0]?.values[4]))).toEqual([
+        { label: 'Device', kind: 'text', required: true, words: { id: { label: 'Perangkat' } } },
+        {
+          label: 'Area',
+          kind: 'select',
+          required: false,
+          options: ['Chat', 'Profile'],
+          words: { id: { label: 'Bagian', options: ['Obrolan', 'Profil'] } },
+        },
+      ]);
+    });
+
+    it.each([
+      ['too few lines', 'Perangkat', 'Indonesian: write one line for each of the 2 fields, in the same order.'],
+      ['too many lines', 'a\nb; c, d\ne', 'Indonesian: write one line for each of the 2 fields, in the same order.'],
+      ['a line with no label', 'Perangkat\n; Obrolan, Profil', 'Indonesian line 2: write label; then the 2 options of &quot;Area&quot;.'],
+      ['a choice missing', 'Perangkat\nBagian; Obrolan', 'Indonesian line 2: write label; then the 2 options of &quot;Area&quot;.'],
+      [
+        'choices on a text field',
+        'Perangkat; x\nBagian; Obrolan, Profil',
+        'Indonesian line 1: write only the label of &quot;Device&quot;.',
+      ],
+    ])('refuses %s, and keeps what was typed', async (_what, typed, error) => {
+      const { env, statements } = setup();
+      const response = await save(env, { words_id: typed });
+      expect(response.status).toBe(400);
+      const page = await response.text();
+      expect(page).toContain(error);
+      expect(page).toContain(`<textarea id="words_id" name="words_id" rows="4" lang="id">${typed}</textarea>`);
+      expect(writes(statements)).toEqual([]);
+    });
+  });
 });
 
 describe('canned replies', () => {
@@ -435,8 +478,14 @@ describe('refusals and failures', () => {
 
 describe('pages with saved settings', () => {
   const FIELDS = [
-    { label: 'Device', kind: 'text', required: true },
-    { label: 'Area', kind: 'select', required: false, options: ['Chat', 'Profile'] },
+    { label: 'Device', kind: 'text', required: true, words: { vi: { label: 'Thiết bị' } } },
+    {
+      label: 'Area',
+      kind: 'select',
+      required: false,
+      options: ['Chat', 'Profile'],
+      words: { vi: { label: 'Khu vực', options: ['Trò chuyện', 'Hồ sơ'] } },
+    },
   ];
 
   function filled(): StaffEnv {
@@ -454,6 +503,11 @@ describe('pages with saved settings', () => {
 
   it.each([
     ['shows the support fields one per line', 'Device; text; required\nArea; select; optional; Chat, Profile'],
+    [
+      'shows the words saved for a language',
+      '<textarea id="words_vi" name="words_vi" rows="4" lang="vi">Thiết bị\nKhu vực; Trò chuyện, Hồ sơ</textarea>',
+    ],
+    ['shows an empty box for a language with none', '<textarea id="words_zh" name="words_zh" rows="4" lang="zh"></textarea>'],
     ['offers canned replies on the support type', '<option value="shytalk:support">Help</option>'],
     ['lists the canned replies', '<strong>Thanks</strong>: Thanks for writing.'],
     ['shows the saved type name', '<input id="supportName" name="name" value="Help" required />'],

@@ -66,6 +66,10 @@ describe('the shared piece', () => {
     ['the media code', 'embed-media.js'],
     ['the viewer (shyden-labs/shydesk#25)', 'embed-viewer.js'],
     ['the shared piece', 'embed.js'],
+    ['the id words (shyden-labs/shydesk#309)', 'embed-text/id.json'],
+    ['the th words (shyden-labs/shydesk#309)', 'embed-text/th.json'],
+    ['the vi words (shyden-labs/shydesk#309)', 'embed-text/vi.json'],
+    ['the zh words (shyden-labs/shydesk#309)', 'embed-text/zh.json'],
   ])('copies %s unchanged to <out>/%s', (_what, file) => {
     const dir = out();
     buildApiDocs(ROOT, dir);
