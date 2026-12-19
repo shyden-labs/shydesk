@@ -80,12 +80,15 @@ export async function pressVideoControl(page: Page, label: string, control: Vide
   const video = named(page, label);
   const box = await boxOf(video, label);
   const at = videoControlPoint(box, control, targetForProject(test.info().project.name));
+  // WebKit matches no :hover on a video, so the video itself says the pointer reached it.
+  const reached = await video.evaluateHandle((shown) => {
+    const seen = { pointer: false };
+    shown.addEventListener('pointermove', () => (seen.pointer = true), { capture: true, once: true });
+    return seen;
+  });
   await page.mouse.move(at.x, at.y);
   await expect
-    .poll(() => video.evaluate((shown) => shown.matches(':hover')), {
-      message: `the pointer never reached "${label}"`,
-      timeout: JOURNEY_WAIT,
-    })
+    .poll(() => reached.evaluate((seen) => seen.pointer), { message: `the pointer never reached "${label}"`, timeout: JOURNEY_WAIT })
     .toBe(true);
   await page.mouse.down();
   await page.mouse.up();
