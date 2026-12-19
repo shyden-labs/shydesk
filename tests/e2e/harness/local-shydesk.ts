@@ -8,6 +8,7 @@
  */
 import { createHash } from 'node:crypto';
 import { desktopProjects } from '@shyden-labs/playwright-devices/desktop';
+import { PHONE_PROJECTS } from '@shyden-labs/playwright-devices/phones';
 import { TARGETS } from './targets.ts';
 
 /** The ShyDesk the demo page loads the piece from when deployed. */
@@ -43,8 +44,8 @@ const sha256 = (text: string): string => createHash('sha256').update(text).diges
 
 export const seededAppealToken = (target: string): string => `e2e-appeal-${target}`;
 
-/** Every target that appeals: the WebdriverIO targets and the Playwright browsers (shyden-labs/shydesk#176), once each. */
-const APPEALING = [...new Set<string>([...TARGETS, ...desktopProjects().map((project) => project.name ?? '')])];
+/** Every target that appeals: the WebdriverIO targets, the Playwright browsers and the phone projects (shyden-labs/shydesk#176), once each. */
+const APPEALING = [...new Set<string>([...TARGETS, ...desktopProjects().map((project) => project.name ?? ''), ...PHONE_PROJECTS])];
 
 /** The demo product's one extra field in each language, read back by Google Cloud Translation (shyden-labs/shydesk#309). */
 export const DEVICE_WORDS = {
