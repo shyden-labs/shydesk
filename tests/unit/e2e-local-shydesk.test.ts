@@ -7,6 +7,7 @@ import {
   seedSql,
   shydeskOrigin,
   wranglerDevArgs,
+  DEVICE_WORDS,
   NON_PROD_SHYDESK,
   SEEDED_TICKET_TOKEN,
   seededAppealToken,
@@ -97,8 +98,10 @@ describe('seedSql', () => {
     expect(sql).toContain(`('demo-test:support', 'demo-test', 'support', 'Support', '[]', '[]', 1)`);
   });
 
-  it('gives the demo product a support type with a required Device field', () => {
-    expect(sql).toContain(`('demo:support', 'demo', 'support', 'Support', '[{"label":"Device","kind":"text","required":true}]', '[]', 1)`);
+  it('gives the demo product a support type with a required Device field, named in each language', () => {
+    const fields = [{ label: 'Device', kind: 'text', required: true, words: DEVICE_WORDS }];
+    expect(sql).toContain(`('demo:support', 'demo', 'support', 'Support', '${JSON.stringify(fields)}', '[]', 1)`);
+    expect(Object.keys(DEVICE_WORDS)).toEqual(['id', 'th', 'vi', 'zh']);
   });
 
   it('refuses an origin that would break out of the SQL', () => {
