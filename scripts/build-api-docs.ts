@@ -11,7 +11,7 @@
  * Every request reaches the Worker first, which serves these only to
  * staff (src/api/docs.ts).
  */
-import { copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { runIfEntry } from './cli.ts';
 
@@ -37,6 +37,8 @@ export function buildApiDocs(root: string, out: string): void {
   for (const [name, source] of Object.entries(DOCS_FILES)) copyFileSync(join(root, source), join(docs, name));
   // The shared support piece (shyden-labs/shydesk#19) sits at the assets root; the Worker serves it as /embed.js.
   copyFileSync(join(root, 'public/embed.js'), join(out, 'embed.js'));
+  // Its words in each other language, fetched by a page in it (shyden-labs/shydesk#309).
+  cpSync(join(root, 'public/embed-text'), join(out, 'embed-text'), { recursive: true });
   // Its media code, imported on the first file picked (shyden-labs/shydesk#21).
   copyFileSync(join(root, 'public/embed-media.js'), join(out, 'embed-media.js'));
   // The read-only media viewer (shyden-labs/shydesk#25), for the piece and the desk alike.
