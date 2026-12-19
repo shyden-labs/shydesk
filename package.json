@@ -16,6 +16,11 @@
     "prepare": "husky",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:e2e:pw": "playwright test --config playwright.config.ts",
+    "release:build": "node scripts/release.ts build",
+    "db:bookmark": "node scripts/release.ts bookmark",
+    "db:migrate": "node scripts/release.ts migrate",
+    "db:restore": "node scripts/release.ts restore",
+    "deploy:release": "node scripts/release.ts deploy",
     "test:e2e:device": "wdio run wdio.conf.ts; status=$?; node scripts/e2e-totals.ts .e2e-runs tests/e2e && exit $status"
   },
   "devDependencies": {
