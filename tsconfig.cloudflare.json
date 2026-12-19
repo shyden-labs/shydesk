@@ -1,0 +1,8 @@
+{
+  "//": "cloudflare.config.ts and its test alone. cf's own type files need Cloudflare's globals, which clash with the browser and Node types the rest uses, so they are not checked here; our two files are (shyden-labs/shydesk#386).",
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "composite": true, "noEmit": false, "emitDeclarationOnly": true, "outDir": ".cloudflare/tsc", "skipLibCheck": true },
+  "include": ["cloudflare.config.ts", "tests/unit/cloudflare-config.test.ts"],
+  "exclude": ["node_modules"],
+  "references": []
+}

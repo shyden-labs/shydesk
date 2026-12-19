@@ -26,5 +26,6 @@
     "skipLibCheck": false
   },
   "include": ["**/*.ts", "**/*.js"],
-  "exclude": ["node_modules", "coverage", ".assets"]
+  "exclude": ["node_modules", "coverage", ".assets", ".cloudflare", "cloudflare.config.ts", "tests/unit/cloudflare-config.test.ts"],
+  "references": [{ "path": "./tsconfig.cloudflare.json" }]
 }

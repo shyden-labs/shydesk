@@ -5,3 +5,9 @@ dist/
 .wrangler/
 .e2e-runs/
 .assets/
+
+.dev.vars*
+!.dev.vars.example
+.env*
+!.env.example
+.cloudflare/
