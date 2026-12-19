@@ -86,7 +86,11 @@ function encodedWords(text: string): string {
 const encodedSubject = (subject: string): string => (ASCII.test(subject) ? subject : encodedWords(subject));
 
 /** RFC 5322 3.4: a quoted display name, or an RFC 2047 encoded word when it is not plain ASCII. */
-const displayName = (name: string): string => (ASCII.test(name) ? `"${name.replaceAll(/["\\]/g, String.raw`\$&`)}"` : encodedWords(name));
+function displayName(name: string): string {
+  if (!ASCII.test(name)) return encodedWords(name);
+  const escaped = name.replaceAll(/["\\]/g, String.raw`\$&`);
+  return `"${escaped}"`;
+}
 
 /** The sender, its address on a folded line of its own when the name leaves no room for it. */
 function fromHeader(mail: SmtpMail): string {
