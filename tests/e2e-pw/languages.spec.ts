@@ -7,7 +7,7 @@
 import { expect, test } from './harness/test.ts';
 import { wordsIn } from '../fixtures/customer-words.ts';
 import { DEVICE_WORDS, SEEDED_TICKET_TOKEN } from '../e2e/harness/local-shydesk.ts';
-import { tap, type } from './harness/input.ts';
+import { named, tap, type } from './harness/input.ts';
 import { textHolding, touchSized } from './harness/read.ts';
 
 for (const language of ['id', 'th', 'vi', 'zh'] as const) {
@@ -20,7 +20,7 @@ for (const language of ['id', 'th', 'vi', 'zh'] as const) {
       await page.goto(`/contact.html?product=demo&lang=${language}`);
       await touchSized(page, [...['Email', 'Subject', 'Category', 'Message', 'Photos and videos', 'Send'].map(t)]);
       expect
-        .soft(await page.getByLabel(t('Category'), { exact: true }).locator('option').allTextContents())
+        .soft(await named(page, t('Category')).locator('option').allTextContents())
         .toEqual(['Question', 'Something is not working', 'Account', 'Payment', 'Something else'].map(t));
       await type(page, t('Email'), 'e2e');
       await type(page, t('Subject'), 'A refused request');
