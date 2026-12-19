@@ -16,13 +16,14 @@ archive=node-v$version-linux-x64.tar.xz
 # setup-node takes this folder for Node only when the .complete file stands beside it.
 home=$RUNNER_TOOL_CACHE/node/$version/x64
 
-if [ -f "$home.complete" ]; then
+if [[ -f "$home.complete" ]]; then
   echo "Node $version is already in the tool cache"
   exit 0
 fi
 
 fetch() {
-  curl --fail --silent --show-error --location --connect-timeout 10 --max-time "$1" --output "$RUNNER_TEMP/$2" "$site/$2"
+  local seconds=$1 file=$2
+  curl --fail --silent --show-error --location --connect-timeout 10 --max-time "$seconds" --output "$RUNNER_TEMP/$file" "$site/$file"
 }
 
 download() {
@@ -41,7 +42,7 @@ for attempt in 1 2 3; do
     exit 0
   fi
   echo "::warning::Download $attempt of 3 of Node $version failed"
-  [ "$attempt" = 3 ] || sleep 15
+  [[ "$attempt" == 3 ]] || sleep 15
 done
 echo "::error::Node $version could not be downloaded in 3 tries"
 exit 1
