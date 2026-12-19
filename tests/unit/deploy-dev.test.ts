@@ -9,6 +9,8 @@ import { withoutYamlComments, withoutYamlQuotes, yamlBlock as topLevel, withoutA
  * widened trigger fails as surely as a missing one.
  */
 
+/** Non-Prod's database, as cloudflare.config.ts gives it for `dev`: cf takes a database by its id alone. */
+const DEV_DATABASE = '482eef16-a848-488a-a1fa-e859031aabd1';
 const WORKFLOW = '.github/workflows/deploy-dev.yml';
 const workflow = () => withoutYamlQuotes(withoutYamlComments(readFileSync(WORKFLOW, 'utf8')));
 
@@ -94,6 +96,7 @@ describe('deploy-dev', () => {
   // FIRST_ADMIN_EMAIL is a person's email in a public repo, so it lives as a dev environment secret and is put on
   // the Worker as a Worker secret on each deploy (shyden-labs/shydesk#81).
   // TURNSTILE_SECRET is Cloudflare's public always-pass test secret on dev (shyden-labs/shydesk#251).
+  // The three go up as one patch, which leaves every secret it does not name (SMTP_LOGINS) as it was (shyden-labs/shydesk#386).
   it('builds the Worker on a pull request and migrates and deploys it from develop, refusing a missing secret', () => {
     const jobs = topLevel(workflow(), 'jobs').split('\n');
     const step = jobs.indexOf('      - name: Deploy the Worker to dev');
@@ -108,12 +111,14 @@ describe('deploy-dev', () => {
       '          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}',
       '          FIRST_ADMIN_EMAIL: ${{ secrets.FIRST_ADMIN_EMAIL }}',
       '          TICKET_TOKEN_KEY: ${{ secrets.TICKET_TOKEN_KEY }}',
-      '          WRANGLER_SEND_METRICS: false',
+      '          TURNSTILE_SECRET: 1x0000000000000000000000000000000AA',
+      '          CF_SEND_TELEMETRY: false',
       '        run: |',
       '          node scripts/npm-ci.ts',
+      '          node scripts/build-api-docs.ts',
       '          if [ $DEPLOY_REHEARSAL = true ]; then',
-      '            ./node_modules/.bin/wrangler deploy --env dev --dry-run --outdir dist',
-      '            ./node_modules/.bin/wrangler deploy --config demo-host/wrangler.jsonc --dry-run --outdir dist/demo',
+      '            ./node_modules/.bin/cf deploy --mode dev --dry-run',
+      '            (cd demo-host && ../node_modules/.bin/cf deploy public --dry-run)',
       '            exit 0',
       '          fi',
       '          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID FIRST_ADMIN_EMAIL TICKET_TOKEN_KEY; do',
@@ -122,13 +127,12 @@ describe('deploy-dev', () => {
       '              exit 1',
       '            fi',
       '          done',
-      '          ./node_modules/.bin/wrangler d1 migrations apply shydesk --env dev --remote',
-      '          ./node_modules/.bin/wrangler deploy --env dev',
-      '          printf %s $FIRST_ADMIN_EMAIL | ./node_modules/.bin/wrangler secret put FIRST_ADMIN_EMAIL --env dev',
-      '          printf %s $TICKET_TOKEN_KEY | ./node_modules/.bin/wrangler secret put TICKET_TOKEN_KEY --env dev',
-      '          printf %s 1x0000000000000000000000000000000AA | ./node_modules/.bin/wrangler secret put TURNSTILE_SECRET --env dev',
-      '          ./node_modules/.bin/wrangler d1 execute shydesk --env dev --remote --file demo-host/seed.sql',
-      '          ./node_modules/.bin/wrangler deploy --config demo-host/wrangler.jsonc',
+      `          ./node_modules/.bin/cf d1 migrations apply ${DEV_DATABASE} --mode dev`,
+      '          ./node_modules/.bin/cf deploy --mode dev',
+      '          secrets=$(jq -n {secrets: ($ENV | {FIRST_ADMIN_EMAIL, TICKET_TOKEN_KEY, TURNSTILE_SECRET} | with_entries(.value = {name: .key, type: secret_text, text: .value}))})',
+      '          ./node_modules/.bin/cf workers secrets bulk-edit --mode dev --worker shydesk --body $secrets',
+      `          ./node_modules/.bin/cf d1 raw ${DEV_DATABASE} --mode dev --sql=$(cat demo-host/seed.sql)`,
+      '          (cd demo-host && ../node_modules/.bin/cf deploy public)',
     ]);
   });
 

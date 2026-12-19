@@ -88,7 +88,7 @@ export function socketConnection(socket: SmtpSocket): SmtpConnection {
 /**
  * Where each send's step times go (shyden-labs/shydesk#324): one line per
  * send naming the host and each step, never an address. In the Worker the
- * line is read with `wrangler tail`; the clock moves on each socket read.
+ * line is read in Workers Logs; the clock moves on each socket read.
  */
 export interface DeliverLog {
   clock?: () => number;

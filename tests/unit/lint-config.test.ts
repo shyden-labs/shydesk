@@ -68,11 +68,13 @@ describe('eslint.config.js', () => {
     expect(config.findIndex((c) => c.rules !== undefined && c !== js.configs.recommended)).toBeGreaterThan(strictAt);
   });
 
-  it('leaves out only generated folders', () => {
+  it('leaves out only git-ignored folders', () => {
     expect(config.flatMap((c) => (Object.keys(c).length === 1 ? (c.ignores ?? []) : []))).toEqual([
       'coverage/',
       'node_modules/',
       '.assets/',
+      '**/.cloudflare/',
+      '.superpowers/',
     ]);
   });
 });

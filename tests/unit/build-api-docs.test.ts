@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildApiDocs, main, DOCS_FILES } from '../../scripts/build-api-docs.ts';
 
-// wrangler's build step (shyden-labs/shydesk#26) puts the API docs into the
+// the step before every cf build (shyden-labs/shydesk#26) puts the API docs into the
 // Worker's static assets: the page and its start-up script from
 // public/api/docs/, the Swagger UI files from the pinned swagger-ui-dist
 // package (with its licence and notice, as Apache-2.0 asks), and the spec.
@@ -102,7 +102,7 @@ describe('main', () => {
     expect(readdirSync(join(dir, 'api/docs'))).toContain('index.html');
   });
 
-  // wrangler runs it with no argument; .assets is git-ignored.
+  // The deploys and the e2e harness run it with no argument; .assets is git-ignored.
   it('builds into .assets in the repo by default', () => {
     expect(main([])).toBe(0);
     expect(readdirSync(join(ROOT, '.assets/api/docs')).sort()).toEqual(Object.keys(DOCS_FILES).sort());

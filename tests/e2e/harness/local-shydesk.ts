@@ -1,12 +1,13 @@
 /**
  * The local ShyDesk the e2e suite runs against (shyden-labs/shydesk#19):
- * this branch's Worker under `wrangler dev` with a local D1, so a pull
+ * this branch's Worker, built and served by Vite, with a local D1, so a pull
  * request tests its own code, not what Non-Prod last deployed. Its seed has
  * a demo product allowed only on the suite's origin and a second product
  * allowed only elsewhere, and the demo page (demo-host/public/index.html) is
  * served with its piece pointed at this ShyDesk.
  */
 import { createHash } from 'node:crypto';
+import { resolve } from 'node:path';
 import { desktopProjects } from '@shyden-labs/playwright-devices/desktop';
 import { TARGETS } from './targets.ts';
 
@@ -111,32 +112,30 @@ export function pageStylePolicy(html: string): string {
   return ["style-src 'self'", ...hashes].join(' ');
 }
 
-/** `npx` arguments for the local ShyDesk, its state kept in `stateDir`. */
-export function wranglerDevArgs(stateDir: string, accessKeys: string): string[] {
+/** The local D1's id: any will do, as it exists only in a run's state folder. */
+const LOCAL_DATABASE = '00000000-0000-4000-8000-000000000001';
+
+/** `cf` arguments that fill the local D1 in `stateDir`: the migrations, then `seed`. Local alone, whatever the mode. */
+export function databaseArgs(stateDir: string, seed: string): string[][] {
+  const local = [LOCAL_DATABASE, '--local', '--persist-to', stateDir];
   return [
-    'wrangler',
-    'dev',
-    'tests/e2e/harness/worker.ts',
-    '--local',
-    '--ip',
-    '0.0.0.0',
-    '--port',
-    String(SHYDESK_PORT),
-    '--persist-to',
-    stateDir,
-    '--var',
-    `TURNSTILE_SITE_KEY:${TEST_SITE_KEY}`,
-    '--var',
-    `TURNSTILE_SECRET:${TEST_SECRET}`,
-    '--var',
-    `TICKET_TOKEN_KEY:${TEST_TOKEN_KEY}`,
-    '--var',
-    `ACCESS_TEAM_DOMAIN:${E2E_ACCESS_TEAM}`,
-    '--var',
-    `ACCESS_AUD:${E2E_ACCESS_AUD}`,
-    '--var',
-    'FIRST_ADMIN_EMAIL:e2e-admin@example.com',
-    '--var',
-    `E2E_ACCESS_JWKS:${accessKeys}`,
+    ['d1', 'migrations', 'apply', ...local, '--dir', 'migrations', '--mode', 'prod'],
+    // `=`, as the seed may start with the dashes of a comment.
+    ['d1', 'raw', ...local, '--mode', 'prod', `--sql=${seed}`],
   ];
+}
+
+/** What the local ShyDesk's configuration (shydesk/) reads from the environment, its state kept in `stateDir`. */
+export function localShydeskEnv(stateDir: string, accessKeys: string): Record<string, string> {
+  return {
+    SHYDESK_E2E_STATE: resolve(stateDir),
+    SHYDESK_E2E_DATABASE: LOCAL_DATABASE,
+    TURNSTILE_SITE_KEY: TEST_SITE_KEY,
+    TURNSTILE_SECRET: TEST_SECRET,
+    TICKET_TOKEN_KEY: TEST_TOKEN_KEY,
+    ACCESS_TEAM_DOMAIN: E2E_ACCESS_TEAM,
+    ACCESS_AUD: E2E_ACCESS_AUD,
+    FIRST_ADMIN_EMAIL: 'e2e-admin@example.com',
+    E2E_ACCESS_JWKS: accessKeys,
+  };
 }

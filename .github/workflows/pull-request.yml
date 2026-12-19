@@ -33,7 +33,7 @@ jobs:
       sonar-organization: shyden-labs
       sonar-project-key: shyden-labs_shydesk
       # Every tracked path but the tests is code, so the two sets are disjoint with nothing excluded.
-      sonar-sources: .github,demo-host,docker,docs,migrations,openapi,public,scripts,src,eslint.config.js,playwright.config.ts,vitest.unit.config.ts,vitest.integration.config.ts,wdio.conf.ts,wrangler.jsonc
+      sonar-sources: .github,demo-host,docker,docs,migrations,openapi,public,scripts,src,eslint.config.js,playwright.config.ts,vitest.unit.config.ts,vitest.integration.config.ts,wdio.conf.ts,cloudflare.config.ts,vite.config.ts
       sonar-tests: tests
     secrets:
       sonar-token: ${{ secrets.SONAR_TOKEN }}

@@ -89,7 +89,7 @@ projects later.
   - Desk sign-in: the Access stand-in cookie via `context.addCookies`.
 - **CI.** The job runs on `ubuntu-latest` with `npx playwright install --with-deps chromium chrome
   firefox webkit msedge`, which is cheaper than macOS. WebKit there is Playwright's WebKit build, as
-  AC2 names. If the local ShyDesk (`wrangler dev`) or a browser channel fails on Linux, fall back to
+  AC2 names. If the local ShyDesk (`cf dev`) or a browser channel fails on Linux, fall back to
   `macos-26` and record why.
 - **Checks.** After the run, `npx one-suite --group desktop=chromium,chrome,firefox,webkit,msedge
   --list <list.json> --report <report.json> --assertions <assertions.json>`. The list comes from

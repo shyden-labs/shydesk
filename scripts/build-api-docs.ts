@@ -1,6 +1,6 @@
 /**
  * Puts the API docs into the Worker's static assets (shyden-labs/shydesk#26).
- * wrangler runs it as its build step before every deploy and dry run:
+ * It runs before every `cf deploy`, dry runs included, and before the e2e suite's build:
  *
  *   node scripts/build-api-docs.ts [<out-folder>]   (default: .assets)
  *

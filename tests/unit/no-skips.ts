@@ -41,11 +41,11 @@ export function isRunnerConfig(file: string): boolean {
 
 const SCRIPT = /\.(?:ts|js|mjs|cjs)$/;
 
-/** Every test file and runner config in the repository, as sorted relative paths. */
+/** Every test file and runner config in the repository, as sorted relative paths; never the suite's git-ignored build (.cloudflare/). */
 export function suiteFiles(): string[] {
   const tests = readdirSync('tests', { recursive: true, encoding: 'utf8' })
     .map((path) => `tests/${path.replaceAll('\\', '/')}`)
-    .filter((path) => SCRIPT.test(path));
+    .filter((path) => SCRIPT.test(path) && !path.includes('/.cloudflare/'));
   const configs = readdirSync('.').filter(isRunnerConfig);
   return [...tests, ...configs].sort();
 }

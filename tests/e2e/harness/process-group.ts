@@ -13,9 +13,9 @@ const POLL_MS = 250;
 
 /**
  * Stops a process spawned `detached`, with everything it started: SIGTERM to its whole process group, then a wait
- * until the server stops answering, failing at `ceilingMs` naming the group (shyden-labs/shydesk#335). `npx
- * wrangler dev` starts wrangler and workerd under the process spawn returns; signalling that one alone left them
- * holding the port for the next suite start.
+ * until the server stops answering, failing at `ceilingMs` naming the group (shyden-labs/shydesk#335). The
+ * local ShyDesk starts workerd under the process spawn returns; signalling that one alone left workerd holding the
+ * port for the next suite start.
  */
 export async function stopGroup(child: Pick<ChildProcess, 'pid'>, { what, stillAnswers, ceilingMs }: StopOptions): Promise<void> {
   const { pid } = child;
