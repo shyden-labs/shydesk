@@ -4,7 +4,7 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import { parse } from 'yaml';
 import { contactRoutes } from '../../src/customer/contact.ts';
 import { app } from '../../src/index.ts';
-import { hashKey } from '../../src/products.ts';
+import { hashKey, PIECE_LANGUAGES } from '../../src/products.ts';
 import { uploadRoutes } from '../../src/uploads/routes.ts';
 import { standInDb, type Answer } from './d1-stand-in.ts';
 
@@ -107,6 +107,13 @@ describe('openapi/shydesk.v1.yaml', () => {
     const answer = await call(url, key);
     expect(answer.status).toBe(status);
     expect(check(FEED, 'get', answer.status, answer.body)).toEqual([]);
+  });
+
+  // shyden-labs/shydesk#363: the piece names the language its form was shown in.
+  it('documents the languages a new ticket can name', () => {
+    expect(spec.components.schemas.NewTicket).toMatchObject({
+      properties: { language: { type: 'string', enum: ['en', ...Object.keys(PIECE_LANGUAGES)] } },
+    });
   });
 
   it('would catch a response that strays from the spec', () => {

@@ -324,6 +324,7 @@ describe('the contact form', () => {
       fields: { Order: 'A-1', Platform: 'iOS', Mood: '' },
       attachmentIds: [],
       turnstileToken: 'token-1',
+      language: 'en',
     });
     expect(view.form?.hidden).toBe(true);
     expect(view.picker?.isConnected).toBe(false);
@@ -1234,8 +1235,14 @@ describe('the page language', () => {
   it('reads in English when ShyDesk has no words to send', async () => {
     routes['GET config'] = () => json(config);
     routes['GET /embed-text/vi.json'] = () => json({ error: 'gone' }, 404);
+    routes['POST tickets'] = () => json({ errors: {} }, 400);
     const { root } = await mount({ product: 'demo', view: 'contact', lang: 'vi' }, 'Complete the check below to send.');
     expect(root.querySelector('button[type="submit"]')?.textContent).toBe('Send');
+    // The form was in English, so the ticket and its emails are too (shyden-labs/shydesk#363).
+    submit(root.querySelector('form'));
+    await vi.waitFor(() => {
+      expect(sent('tickets')).toMatchObject({ language: 'en' });
+    });
   });
 
   it("shows a product's own fields and choices in the page language, and sends them in English", async () => {
@@ -1268,7 +1275,7 @@ describe('the page language', () => {
     await vi.waitFor(() => {
       expect(shown.Pesanan?.closest('.field')?.querySelector('.error')?.textContent).toBe(t('This field is required.'));
     });
-    expect(sent('tickets')).toMatchObject({ fields: { Order: 'A-1', Platform: 'Other' } });
+    expect(sent('tickets')).toMatchObject({ fields: { Order: 'A-1', Platform: 'Other' }, language: 'id' });
 
     const thai = await mount({ product: 'demo', view: 'contact', lang: 'th' }, words('th')('Complete the check below to send.'));
     expect(Object.keys(controls(thai.root)).slice(4)).toEqual(['Order', 'ระบบ']);

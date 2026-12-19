@@ -63,13 +63,39 @@ function checkInput(mail: SmtpMail): void {
 
 const base64 = (text: string): string => btoa(String.fromCodePoint(...new TextEncoder().encode(text)));
 
-const encodedSubject = (subject: string): string => (ASCII.test(subject) ? subject : `=?UTF-8?B?${base64(subject)}?=`);
+/**
+ * The most bytes one encoded word holds. RFC 2047 section 2 allows a word 75 characters and its line 76:
+ * 39 bytes are 52 in base64 and 64 as a word, which leaves room for `Subject: ` before it.
+ */
+const WORD_BYTES = 39;
+
+/** `text` as RFC 2047 encoded words on folded lines, split between characters, never inside one. */
+function encodedWords(text: string): string {
+  const words: string[] = [];
+  let word = '';
+  for (const character of text) {
+    if (new TextEncoder().encode(word + character).length > WORD_BYTES) {
+      words.push(word);
+      word = '';
+    }
+    word += character;
+  }
+  return [...words, word].map((part) => `=?UTF-8?B?${base64(part)}?=`).join('\r\n ');
+}
+
+const encodedSubject = (subject: string): string => (ASCII.test(subject) ? subject : encodedWords(subject));
 
 /** RFC 5322 3.4: a quoted display name, or an RFC 2047 encoded word when it is not plain ASCII. */
-const displayName = (name: string): string =>
-  ASCII.test(name) ? `"${name.replaceAll(/["\\]/g, String.raw`\$&`)}"` : `=?UTF-8?B?${base64(name)}?=`;
+const displayName = (name: string): string => (ASCII.test(name) ? `"${name.replaceAll(/["\\]/g, String.raw`\$&`)}"` : encodedWords(name));
 
-const fromHeader = (mail: SmtpMail): string => (mail.fromName === undefined ? mail.from : `${displayName(mail.fromName)} <${mail.from}>`);
+/** The sender, its address on a folded line of its own when the name leaves no room for it. */
+function fromHeader(mail: SmtpMail): string {
+  if (mail.fromName === undefined) return mail.from;
+  const name = displayName(mail.fromName);
+  const line = `From: ${name} <${mail.from}>`;
+  const lastLine = line.length - (line.lastIndexOf('\n') + 1);
+  return `${name}${lastLine > 76 ? '\r\n' : ''} <${mail.from}>`;
+}
 
 /** The sender address's domain: the full name EHLO gives (RFC 5321 4.1.1.1) and the Message-ID's right side. */
 const senderDomain = (mail: SmtpMail): string => mail.from.slice(mail.from.indexOf('@') + 1);
