@@ -117,8 +117,8 @@
     .pick::before { content: '+'; content: '+' / ''; }
     .pick:focus-within { outline: 3px solid var(--shydesk-accent, #4b3fd8); outline-offset: 2px; }
     .text { white-space: pre-wrap; }
-    /* The real file input, unseen over the whole button; !important, as the product page's own input styles would win. */
-    ::slotted(input) { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; margin: 0 !important; opacity: 0 !important; cursor: pointer; }
+    /* The real file input, unseen over the whole button, its 1px border included; !important, as the product page's own input styles would win. */
+    ::slotted(input) { position: absolute !important; inset: -1px !important; width: calc(100% + 2px) !important; height: calc(100% + 2px) !important; margin: 0 !important; opacity: 0 !important; cursor: pointer; }
     label { display: grid; gap: 4px; font-weight: 600; }
     input, select, textarea, button { box-sizing: border-box; min-height: 44px; }
     input, select, textarea { font: inherit; font-weight: 400; padding: 10px; min-width: 0; border-radius: 8px; border: 1px solid var(--shydesk-border, #82828c); background: var(--shydesk-field-background, var(--shydesk-background, #ffffff)); color: var(--shydesk-field-text, var(--shydesk-text, #1b1b1f)); }
