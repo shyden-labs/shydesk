@@ -25,6 +25,7 @@ describe('undeployedPaths', () => {
         'README.md',
         'audit-exceptions.json',
         'tsconfig.json',
+        'tsconfig.cloudflare.json',
         'eslint.config.js',
         'vitest.unit.config.ts',
         'vitest.integration.config.ts',
@@ -163,8 +164,15 @@ describe('main', () => {
 
   it('returns 1 and writes worker=false when a path no area covers changed', () => {
     const output = join(folder(), 'output');
-    expect(main([file('src/a.ts\nother/b.ts\n'), output])).toBe(1);
+    expect(main([file('src/a.ts\nother/b.ts\n'), output], () => true)).toBe(1);
     expect(readFileSync(output, 'utf8')).toBe('worker=false\n');
+  });
+
+  // Nothing is left of it to deploy, so it needs no dev deploy (shyden-labs/shydesk#386).
+  it('passes a path no area covers that the change deleted', () => {
+    const output = join(folder(), 'output');
+    expect(main([file('src/a.ts\nother/deleted.ts\n'), output])).toBe(0);
+    expect(readFileSync(output, 'utf8')).toBe('worker=true\n');
   });
 
   it('refuses a missing argument', () => {

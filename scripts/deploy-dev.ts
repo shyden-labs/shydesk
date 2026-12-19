@@ -9,9 +9,10 @@
  * the script appends `worker=true` to the step output for the workflow's
  * deploy step. Files that never deploy (docs, tests, scripts, workflows,
  * hooks, root config, CI's Node pin) pass. Any other path fails, named, and deploys nothing,
- * so new deployable code cannot land without a dev deploy defined for it here.
+ * so new deployable code cannot land without a dev deploy defined for it here; one the change
+ * deleted passes, as nothing of it is left to deploy.
  */
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { runIfEntry } from './cli.ts';
 
 const WORKER_FOLDERS = ['src', 'public', 'migrations', 'openapi', 'demo-host'];
@@ -27,6 +28,7 @@ const NEVER_DEPLOYED_FILES = [
   // CI's after-deploy check reads it (shyden-labs/shydesk#340).
   'smoke-checks.json',
   'tsconfig.json',
+  'tsconfig.cloudflare.json',
   'eslint.config.js',
   'vitest.unit.config.ts',
   'vitest.integration.config.ts',
@@ -77,12 +79,13 @@ export function verdict(paths: string[]): { code: number; worker: boolean; lines
   return { code: 0, worker: false, lines: ['Nothing to deploy: no deployable file changed.'] };
 }
 
-export function main(args: string[]): number {
+export function main(args: string[], exists: (path: string) => boolean = existsSync): number {
   const [file, output] = args;
   if (file === undefined || output === undefined) {
     throw new Error('usage: node scripts/deploy-dev.ts <changed-files.txt> <step-output-file>');
   }
-  const result = verdict(readFileSync(file, 'utf8').split('\n'));
+  const changed = listed(readFileSync(file, 'utf8').split('\n'));
+  const result = verdict(changed.filter((path) => exists(path) || undeployedPaths([path]).length === 0));
   for (const line of result.lines) console.log(line);
   appendFileSync(output, `worker=${String(result.worker)}\n`);
   return result.code;
