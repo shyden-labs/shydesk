@@ -4,7 +4,7 @@ import { failOnWarnings } from './tests/setup/warnings.ts';
 
 // The unit suite: tests under tests/unit, 1 s per test and hook, no process or
 // connection (tests/setup/unit-refusal.ts). `npm run test:coverage` runs the
-// same suite with V8 coverage over the TypeScript under scripts/ and src/, held to one
+// same suite with V8 coverage over the TypeScript under scripts/ and src/ and what cf reads, held to one
 // overall threshold (shyden-labs/repo-template#149). A type-only import: `defineConfig` only types the object.
 export default {
   plugins: [failOnWarnings],
@@ -22,7 +22,14 @@ export default {
     hookTimeout: 1_000,
     coverage: {
       provider: 'v8',
-      include: ['scripts/**/*.ts', 'src/**/*.ts', 'public/**/*.js'],
+      include: [
+        'scripts/**/*.ts',
+        'src/**/*.ts',
+        'public/**/*.js',
+        'cloudflare.config.ts',
+        'demo-host/cloudflare.config.ts',
+        'vite.config.ts',
+      ],
       reporter: ['text-summary', 'lcov'],
       thresholds: { lines: 100, branches: 100, functions: 100, statements: 100 },
     },
