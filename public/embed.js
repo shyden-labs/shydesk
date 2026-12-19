@@ -132,7 +132,8 @@
   `;
 
   /**
-   * @typedef {{ label: string, kind: 'text' | 'select', required: boolean, options?: string[] }} SupportField
+   * @typedef {{ label: string, options?: string[] }} FieldWords
+   * @typedef {{ label: string, kind: 'text' | 'select', required: boolean, options?: string[], words?: Record<string, FieldWords> }} SupportField
    * @typedef {{ id: string, name: string, fields: SupportField[] }} SupportType
    * @typedef {{ product: { id: string, name: string }, types: SupportType[], categories: string[], maxAttachments: number, maxVideoSeconds: number, turnstileSiteKey: string }} FormConfig
    * @typedef {{ render(target: HTMLElement, options: Record<string, unknown>): string, reset(widget: string): void }} TurnstileApi
@@ -191,6 +192,8 @@
       this.text = TEXT;
       /** @type {Record<string, string>} */
       this.words = {};
+      /** The language the piece reads in: English until its words have come. */
+      this.language = 'en';
     }
 
     /**
@@ -224,6 +227,7 @@
         // Its words did not come: the piece still works, in English.
         return;
       }
+      this.language = language;
       const lines = Object.entries(TEXT).map(([name, english]) => [name, this.inLanguage(english)]);
       const translated = /** @type {unknown} */ (Object.fromEntries(lines));
       this.text = /** @type {typeof TEXT} */ (translated);
@@ -372,19 +376,20 @@
         )
       );
       const message = /** @type {HTMLTextAreaElement} */ (make('textarea', { maxlength: '10000', required: '' }));
-      /** @type {{ label: string, control: HTMLInputElement | HTMLSelectElement }[]} */
+      /** @type {{ label: string, name: string, control: HTMLInputElement | HTMLSelectElement }[]} */
       const extras = type.fields.map((f) => {
+        const words = f.words?.[this.language];
         const control =
           f.kind === 'select'
             ? /** @type {HTMLSelectElement} */ (
                 make('select', {}, [
                   make('option', { value: '' }, [this.text.pick]),
-                  ...(f.options ?? []).map((o) => make('option', { value: o }, [o])),
+                  ...(f.options ?? []).map((o, i) => make('option', { value: o }, [words?.options?.[i] ?? o])),
                 ])
               )
             : /** @type {HTMLInputElement} */ (make('input', { type: 'text', maxlength: '1000' }));
         if (f.required) control.setAttribute('required', '');
-        return { label: f.label, control };
+        return { label: f.label, name: words?.label ?? f.label, control };
       });
       const checkError = make('span', { class: 'error' });
       errorFor.set('turnstileToken', checkError);
@@ -400,7 +405,7 @@
         field('subject', this.text.subject, subject),
         field('category', this.text.category, category),
         field('message', this.text.message, message),
-        ...extras.map((x) => field(`fields.${x.label}`, x.label, x.control)),
+        ...extras.map((x) => field(`fields.${x.label}`, x.name, x.control)),
         make('div', { class: 'field' }, [
           make('span', { class: 'picker-name' }, [this.text.attach]),
           make('slot', { name: 'picker' }),
