@@ -504,7 +504,7 @@ describe('softwareResizer', () => {
   it('leaves a crop to the library', () => {
     const { calls, makeCanvas, resize } = resizer();
     const crop = { left: 10, top: 0, width: 3830, height: 2160 };
-    expect(resize(sampleOf(3840, 2160, calls) as never, box(1920, 1080, { crop }) as never)).toBeNull();
+    expect(resize(sampleOf(3840, 2160, calls), box(1920, 1080, { crop }) as never)).toBeNull();
     expect(makeCanvas).not.toHaveBeenCalled();
   });
 
@@ -514,7 +514,7 @@ describe('softwareResizer', () => {
     ['narrower', { left: 0, top: 0, width: 3000, height: 2160 }],
   ])('leaves a crop %s than the whole frame to the library', (_name, crop) => {
     const { calls, resize } = resizer();
-    expect(resize(sampleOf(3840, 2160, calls) as never, box(1920, 1080, { crop }) as never)).toBeNull();
+    expect(resize(sampleOf(3840, 2160, calls), box(1920, 1080, { crop }) as never)).toBeNull();
   });
 
   it.each([
@@ -551,34 +551,34 @@ describe('softwareResizer', () => {
 
     it('leaves the frame to the library when the browser gives no 2D drawing', () => {
       vi.stubGlobal('document', { createElement: () => ({ getContext: () => null }) });
-      expect(softwareResizer(Made as never)(sampleOf(3840, 2160, []) as never, box(1920, 1080) as never)).toBeNull();
+      expect(softwareResizer(Made)(sampleOf(3840, 2160, []), box(1920, 1080) as never)).toBeNull();
     });
   });
 
   it('leaves a crop smaller than the frame to the library', () => {
     const { calls, resize } = resizer();
     const crop = { left: 0, top: 0, width: 3840, height: 2000 };
-    expect(resize(sampleOf(3840, 2160, calls) as never, box(1920, 1080, { crop }) as never)).toBeNull();
+    expect(resize(sampleOf(3840, 2160, calls), box(1920, 1080, { crop }) as never)).toBeNull();
   });
 
   it('leaves a cover fit to the library', () => {
     const { calls, resize } = resizer();
-    expect(resize(sampleOf(3840, 2160, calls) as never, box(1920, 1080, { fit: 'cover' }) as never)).toBeNull();
+    expect(resize(sampleOf(3840, 2160, calls), box(1920, 1080, { fit: 'cover' }) as never)).toBeNull();
   });
 
   it("leaves a turn other than the frame's own to the library", () => {
     const { calls, resize } = resizer();
-    expect(resize(sampleOf(3840, 2160, calls) as never, box(1920, 1080, { rotation: 90 }) as never)).toBeNull();
+    expect(resize(sampleOf(3840, 2160, calls), box(1920, 1080, { rotation: 90 }) as never)).toBeNull();
   });
 
   it("leaves a flip other than the frame's own to the library", () => {
     const { calls, resize } = resizer();
-    expect(resize(sampleOf(3840, 2160, calls) as never, box(1920, 1080, { flip: true }) as never)).toBeNull();
+    expect(resize(sampleOf(3840, 2160, calls), box(1920, 1080, { flip: true }) as never)).toBeNull();
   });
 
   it('leaves the frame to the library when no canvas can be drawn on', () => {
     const resize = softwareResizer(Made, () => null);
-    expect(resize(sampleOf(3840, 2160, []) as never, box(1920, 1080) as never)).toBeNull();
+    expect(resize(sampleOf(3840, 2160, []), box(1920, 1080) as never)).toBeNull();
   });
 });
 

@@ -8,7 +8,8 @@ import { expect, test } from './harness/test.ts';
 import { wordsIn } from '../fixtures/customer-words.ts';
 import { DEVICE_WORDS, SEEDED_TICKET_TOKEN } from '../e2e/harness/local-shydesk.ts';
 import { named, tap, type } from './harness/input.ts';
-import { textHolding, touchSized } from './harness/read.ts';
+import { everyPartReadable } from './harness/journey.ts';
+import { fileButton, textHolding, touchSized } from './harness/read.ts';
 
 for (const language of ['id', 'th', 'vi', 'zh'] as const) {
   // The product's own field, as its admin page saves it for this language.
@@ -22,6 +23,9 @@ for (const language of ['id', 'th', 'vi', 'zh'] as const) {
       expect
         .soft(await named(page, t('Category')).locator('option').allTextContents())
         .toEqual(['Question', 'Something is not working', 'Account', 'Payment', 'Something else'].map(t));
+      await fileButton(page, t('Photos and videos'));
+      // The button's words and edge read on a light page; contact.spec.ts measures the dark one.
+      await everyPartReadable(page);
       await type(page, t('Email'), 'e2e');
       await type(page, t('Subject'), 'A refused request');
       await type(page, t('Message'), 'Never stored: its address is refused.');
@@ -37,6 +41,7 @@ for (const language of ['id', 'th', 'vi', 'zh'] as const) {
       await textHolding(page, t('Conversation'), t('Attachment removed after 30 days.'));
       await textHolding(page, t('Conversation'), t('You'));
       await touchSized(page, [t('Reply'), t('Photos and videos'), t('Send reply')]);
+      await fileButton(page, t('Photos and videos'));
       await page.goto(`/support/ticket?unknown&lang=${language}#t=nobody-holds-this`);
       await textHolding(page, t('Support status'), t('This link is no longer valid.'));
     });
