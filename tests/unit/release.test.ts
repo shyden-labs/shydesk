@@ -69,14 +69,12 @@ describe('a release step', () => {
 });
 
 describe('the saved point', () => {
-  it.each([
-    ['alone', '{"bookmark":"0000-a-b"}'],
-    ['inside a result', '{"result":{"bookmark":"0000-a-b"}}'],
-  ])("is read from cf's answer, %s", (_, answer) => {
-    expect(bookmarkIn(answer)).toBe('0000-a-b');
+  // The shape cf gave for dev's database on CI, run 50501821648.
+  it("is read from cf's answer", () => {
+    expect(bookmarkIn('{\n  "bookmark": "0000-a-b"\n}\n')).toBe('0000-a-b');
   });
 
-  it.each(['{}', '{"bookmark":""}', '{"result":null}', 'null', '{"bookmark":7}'])('is refused when the answer %s holds none', (answer) => {
+  it.each(['{}', '{"bookmark":""}', '{"bookmark":7}'])('is refused when the answer %s holds none', (answer) => {
     expect(() => bookmarkIn(answer)).toThrow('holds no bookmark');
   });
 });

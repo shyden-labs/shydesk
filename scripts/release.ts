@@ -76,8 +76,7 @@ export function plan([step = '', environment = '']: string[], env: NodeJS.Proces
 
 /** The restore point in cf's JSON answer. */
 export function bookmarkIn(answer: string): string {
-  const parsed = JSON.parse(answer) as { bookmark?: unknown; result?: { bookmark?: unknown } | null } | null;
-  const bookmark = parsed?.bookmark ?? parsed?.result?.bookmark;
+  const { bookmark } = JSON.parse(answer) as { bookmark?: unknown };
   if (typeof bookmark !== 'string' || bookmark === '') throw new Error(`cf's answer holds no bookmark: ${answer}`);
   return bookmark;
 }
