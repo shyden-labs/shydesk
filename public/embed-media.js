@@ -100,7 +100,7 @@ export async function shrinkImage(file) {
  *   ALL_FORMATS: unknown,
  *   BlobSource: new (blob: Blob) => unknown,
  *   BufferTarget: new () => { buffer: ArrayBuffer | null },
- *   Conversion: { init(options: object): Promise<{ isValid: boolean, discardedTracks: unknown[], execute(): Promise<void>, cancel(): Promise<void> }> },
+ *   Conversion: { init(options: object): Promise<{ isValid: boolean, discardedTracks: { reason: string }[], execute(): Promise<void>, cancel(): Promise<void> }> },
  *   Input: new (options: { source: unknown, formats: unknown }) => {
  *     getPrimaryVideoTrack(): Promise<{
  *       getDisplayWidth(): Promise<number>,
@@ -209,6 +209,17 @@ function loadVideoTools() {
 }
 
 /**
+ * Says in the console why a video goes unshrunk (shyden-labs/shydesk#420): the step and the reason only.
+ * @param {string} step
+ * @param {string} reason
+ * @returns {null}
+ */
+function unshrunk(step, reason) {
+  console.warn(`ShyDesk sends this video as it is, not shrunk. ${step}: ${reason}`);
+  return null;
+}
+
+/**
  * The video as an MP4 at its planned size, or null if this browser cannot make
  * one with its sound, or takes too long: the original is sent instead.
  * @param {Blob} file
@@ -218,16 +229,20 @@ function loadVideoTools() {
 export async function shrinkVideo(file, load = loadVideoTools) {
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let timer;
+  let step = 'loading the video tools';
   try {
     const tools = await load();
+    step = 'reading the video';
     const { ALL_FORMATS, BlobSource, BufferTarget, Conversion, Input, Mp4OutputFormat, Output } = tools;
     tools.registerVideoSampleTransformer(softwareResizer(tools.VideoSample));
     const track = await new Input({ source: new BlobSource(file), formats: ALL_FORMATS }).getPrimaryVideoTrack();
-    if (track === null) return null;
+    if (track === null) return unshrunk(step, 'it has no video track');
     const { averagePacketRate } = await track.computePacketStats(PACKETS_TO_MEASURE);
     const plan = planVideo(await track.getDisplayWidth(), await track.getDisplayHeight(), averagePacketRate);
+    let lost = '';
     // AAC at the planned rate, or the sound as it is where this browser cannot encode AAC (Firefox).
     for (const audio of [{ codec: 'aac', bitrate: AUDIO_BITRATE }, { codec: 'aac' }]) {
+      step = 'planning the video';
       const target = new BufferTarget();
       const conversion = await Conversion.init({
         input: new Input({ source: new BlobSource(file), formats: ALL_FORMATS }),
@@ -244,7 +259,9 @@ export async function shrinkVideo(file, load = loadVideoTools) {
         audio,
         showWarnings: false,
       });
-      if (!conversion.isValid || conversion.discardedTracks.length > 0) continue;
+      lost = conversion.discardedTracks.map((discarded) => discarded.reason).join(', ');
+      if (!conversion.isValid || lost !== '') continue;
+      step = 'encoding the video';
       const stopped = new Promise((_, reject) => {
         timer = setTimeout(() => {
           void conversion.cancel();
@@ -252,11 +269,11 @@ export async function shrinkVideo(file, load = loadVideoTools) {
         }, VIDEO_WAIT_MS);
       });
       await Promise.race([conversion.execute(), stopped]);
-      return target.buffer === null ? null : new Blob([target.buffer], { type: 'video/mp4' });
+      return target.buffer === null ? unshrunk(step, 'it gave no bytes') : new Blob([target.buffer], { type: 'video/mp4' });
     }
-    return null;
-  } catch {
-    return null;
+    return unshrunk(step, lost || 'this browser cannot make it');
+  } catch (error) {
+    return unshrunk(step, String(error));
   } finally {
     clearTimeout(timer);
   }

@@ -106,7 +106,8 @@ export function socketDeliver(connect: Connect, { clock = Date.now, log = consol
     const report = (times: Record<string, number>) => {
       const entries = Object.entries(times);
       const total = entries.reduce((sum, [, ms]) => sum + ms, 0);
-      log(`smtp ${host}: ${entries.map(([step, ms]) => `${step} ${String(ms)} ms`).join(', ')}, total ${String(total)} ms`);
+      const steps = entries.map(([step, ms]) => `${step} ${String(ms)} ms`).join(', ');
+      log(`smtp ${host}: ${steps}, total ${String(total)} ms`);
     };
     await sendSmtp(socketConnection(socket), login, mail, new Date(), { clock, report });
   };
