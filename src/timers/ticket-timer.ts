@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { D1Database, R2Bucket } from '@cloudflare/workers-types';
 import { timerPlan, writeStatus, type Kind, type TimerPlan } from '../tickets/status.ts';
+import { pingTimers } from './ping.ts';
 import { deleteAttachments, deleteText } from './retention.ts';
 
 /**
@@ -12,13 +13,15 @@ import { deleteAttachments, deleteText } from './retention.ts';
  *
  * A failure is logged and not retried: the item stays stored past its due date
  * and the admin desk's overdue panel (src/desk/overdue.ts) shows it, to be fixed
- * by its cause.
+ * by its cause. With TIMER_PING_URL set, the operator is told too (shyden-labs/shydesk#430).
  */
 
 export interface TicketTimerEnv {
   DB: D1Database;
   /** Bound once R2 is enabled (shyden-labs/shydesk#35, shyden-labs/shydesk#20); until then no attachment can be stored. */
   FILES?: R2Bucket;
+  /** The Healthchecks.io check told how each alarm went, a secret (shyden-labs/shydesk#430); unset, nothing is sent. */
+  TIMER_PING_URL?: string;
 }
 
 const KINDS: Kind[] = ['autoclose', 'attachments', 'text', 'clear'];
@@ -39,27 +42,34 @@ export class TicketTimer extends DurableObject<TicketTimerEnv> {
     const ticketId = await this.storage.get<string>('ticket');
     if (ticketId === undefined) return;
     const now = Date.now();
-    await this.fire(KINDS, ticketId, now);
+    const results = await this.fire(KINDS, ticketId, now);
     await this.arm();
+    if (this.env.TIMER_PING_URL !== undefined && results.length > 0) {
+      await pingTimers(this.env.TIMER_PING_URL, !results.includes(false));
+    }
   }
 
   /**
    * Runs each due timer in KINDS order on purpose: each is cleared before it runs, and one failing
    * does not stop the next (shyden-labs/shydesk#185). Each step starts the next, so no loop awaits (shyden-labs/shydesk#291).
+   * Answers whether each timer that was due worked.
    */
-  private async fire(kinds: readonly Kind[], ticketId: string, now: number): Promise<void> {
+  private async fire(kinds: readonly Kind[], ticketId: string, now: number): Promise<boolean[]> {
     const [kind, ...rest] = kinds;
-    if (kind === undefined) return;
+    if (kind === undefined) return [];
+    const results: boolean[] = [];
     const at = await this.storage.get<number>(due(kind));
     if (at !== undefined && at <= now) {
       await this.storage.delete(due(kind));
       try {
         await this.run(kind, ticketId, now);
+        results.push(true);
       } catch (error) {
+        results.push(false);
         console.error(`ticket ${ticketId}: ${kind} timer failed: ${(error as Error).message}`);
       }
     }
-    await this.fire(rest, ticketId, now);
+    return [...results, ...(await this.fire(rest, ticketId, now))];
   }
 
   private async run(kind: Kind, ticketId: string, now: number): Promise<void> {

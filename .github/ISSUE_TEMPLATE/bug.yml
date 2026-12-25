@@ -1,0 +1,89 @@
+name: Bug report
+description: Something in ShyDesk does not work as it should.
+labels: []
+body:
+  - type: markdown
+    id: before-you-start
+    attributes:
+      value: |
+        This form is for ShyDesk itself. For help with a product that uses ShyDesk, use that product's own support page.
+
+        Reports are public: leave out customers’ names, email addresses, messages, private links, passwords and keys.
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did it go wrong?
+      options:
+        - Not sure
+        - The contact form
+        - The private ticket page
+        - Photos and videos
+        - The staff desk
+        - The admin pages
+        - Emails
+        - The API
+        - Installing or deploying
+        - Somewhere else
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should have happened?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What steps lead to it?
+      description: One step per line, from the first page or command to the problem.
+      value: |
+        1.
+    validations:
+      required: true
+  - type: textarea
+    id: message
+    attributes:
+      label: Was there a message or any output?
+      description: Paste it exactly as it was shown. It is kept as printed.
+      render: text
+  - type: dropdown
+    id: how-often
+    attributes:
+      label: How often does it happen?
+      options:
+        - Not sure
+        - Every time
+        - Sometimes
+        - Once so far
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Which computer, phone or tablet, and which version of its system?
+      placeholder: 'Example: iPhone 17, iOS 27.2'
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Which browser and version?
+      placeholder: 'Example: Firefox 160'
+  - type: input
+    id: version
+    attributes:
+      label: Which version of ShyDesk?
+      description: The release tag or commit that is deployed.
+      placeholder: 'Example: v0.1.0'
+  - type: textarea
+    id: media
+    attributes:
+      label: Screenshots and videos
+      description: Drop files into this box to upload them. Cover any customer's details first.
