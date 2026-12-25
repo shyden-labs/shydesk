@@ -59,7 +59,7 @@ function world(status: 'open' | 'waiting' | 'closed', attachments: Attachment[] 
   return standInDb(answer);
 }
 
-function timerWith(status: 'open' | 'waiting' | 'closed', attachments: Attachment[] = [], files?: unknown) {
+function timerWith(status: 'open' | 'waiting' | 'closed', attachments: Attachment[] = [], files?: unknown, pingUrl?: string) {
   const store = storage();
   const { db, statements } = world(status, attachments);
   const deleted: string[][] = [];
@@ -71,7 +71,7 @@ function timerWith(status: 'open' | 'waiting' | 'closed', attachments: Attachmen
         return Promise.resolve();
       },
     } as const);
-  const env = files === null ? { DB: db } : { DB: db, FILES: bucket };
+  const env = { DB: db, ...(files !== null && { FILES: bucket }), ...(pingUrl !== undefined && { TIMER_PING_URL: pingUrl }) };
   const timer = new TicketTimer({ storage: store.api } as never, env as never);
   return { timer, store, statements, deleted };
 }
@@ -294,5 +294,94 @@ describe('TicketTimer.alarm', () => {
     const { timer, statements } = timerWith('closed');
     await timer.alarm();
     expect(statements).toEqual([]);
+  });
+});
+
+// A failed timer tells the operator (shyden-labs/shydesk#430): Healthchecks.io's success and failure pings.
+describe('TicketTimer pings', () => {
+  const URL = 'https://ping.example/secret-check';
+  const FILE = { id: 'a1', r2_key: 'k1', thumb_key: null, bytes: 5 };
+  const brokenFiles = { delete: () => Promise.reject(new Error('R2 is away')) };
+
+  /** Stands in fetch with `answer`, and gives what was asked for and what was logged. */
+  function listen(answer: () => Promise<Response> = () => Promise.resolve(new Response('OK'))) {
+    const fetched = vi.fn<typeof fetch>(answer);
+    vi.stubGlobal('fetch', fetched);
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    return { fetched, log: () => logged.mock.calls.flat().join('\n') };
+  }
+
+  /** Closes t1 with one file stored, then fires its alarm `days` later. */
+  async function fireAfter(days: number, files?: unknown, pingUrl?: string) {
+    const made = timerWith('closed', [FILE], files, pingUrl);
+    await made.timer.apply('t1', timerPlan('closed', KEEP, NOW));
+    vi.setSystemTime(NOW + days * DAY_MS);
+    await made.timer.alarm();
+    return made;
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('a timer that worked pings the address itself, once', async () => {
+    const { fetched } = listen();
+    await fireAfter(30, undefined, URL);
+    expect(fetched.mock.calls.map(([to]) => to)).toEqual([URL]);
+  });
+
+  it('a timer that failed pings the address plus /fail, once', async () => {
+    const { fetched } = listen();
+    await fireAfter(30, brokenFiles, URL);
+    expect(fetched.mock.calls.map(([to]) => to)).toEqual([`${URL}/fail`]);
+  });
+
+  it('one failure among timers that worked is still a failure', async () => {
+    const { fetched } = listen();
+    let first = true;
+    const failsOnce = {
+      delete: () => {
+        const answer = first ? Promise.reject(new Error('R2 is away')) : Promise.resolve();
+        first = false;
+        return answer;
+      },
+    };
+    await fireAfter(365, failsOnce, URL);
+    expect(fetched.mock.calls.map(([to]) => to)).toEqual([`${URL}/fail`]);
+  });
+
+  it('the ping carries nothing about the ticket', async () => {
+    const { fetched } = listen();
+    await fireAfter(30, brokenFiles, URL);
+    const [, init] = fetched.mock.calls[0] ?? [];
+    expect(Object.keys(init ?? {}).toSorted((a, b) => a.localeCompare(b))).toEqual(['method', 'signal']);
+    expect(init?.method).toBe('POST');
+  });
+
+  it('without the setting nothing is sent, and a failure is still logged', async () => {
+    const { fetched, log } = listen();
+    await fireAfter(30, brokenFiles);
+    expect(fetched).not.toHaveBeenCalled();
+    expect(log()).toContain('attachments timer failed: R2 is away');
+  });
+
+  it('an alarm with nothing due sends nothing', async () => {
+    const { fetched } = listen();
+    await fireAfter(29, undefined, URL);
+    expect(fetched).not.toHaveBeenCalled();
+  });
+
+  it('a ping that cannot be sent is logged without its address, and the timers carry on', async () => {
+    const { log } = listen(() => Promise.reject(new TypeError(`cannot reach ${URL}`)));
+    const { store, deleted } = await fireAfter(30, undefined, URL);
+    expect(log()).toBe('timer ping not sent: TypeError');
+    expect(deleted).toEqual([['k1']]);
+    expect(store.alarm()).toBe(NOW + 365 * DAY_MS);
+  });
+
+  it('a ping that is refused is logged with its status, without its address', async () => {
+    const { log } = listen(() => Promise.resolve(new Response('slow down', { status: 429 })));
+    await fireAfter(30, undefined, URL);
+    expect(log()).toBe('timer ping refused: 429');
   });
 });
