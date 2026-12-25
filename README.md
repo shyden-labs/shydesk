@@ -29,7 +29,7 @@ and project tooling.
 | `.github/dependabot.yml` | Version updates for npm, GitHub Actions and the Node pin, each waiting 7 days. |
 | `docker/node/Dockerfile` | CI's one exact Node version (`FROM node:<major>.<minor>.<patch>`), bumped by Dependabot as a pull request of its own (shyden-labs/repo-template#143). |
 | `scripts/npm-ci.ts` | Every workflow installs through it: `npm ci` that fails on any warning npm prints, naming each line (shyden-labs/repo-template#140). |
-| `.github/workflows/deploy-prod.yml` | Deploys production, only when started by hand from a release version tag `vX.Y.Z`, and only after Shyden approves it in the `production` environment. A merge to `main` never deploys production (shyden-labs/shydesk#375). See [Deploying production](#deploying-production). |
+| `.github/workflows/deploy-prod.yml` | Deploys production, only when started by hand from a release version tag `vX.Y.Z`, and only after Shyden approves it in the `prod` environment. A merge to `main` never deploys production (shyden-labs/shydesk#375). See [Deploying production](#deploying-production). |
 | `.github/workflows/deploy-dev.yml`, `scripts/deploy-dev.ts` | Every merge into `develop` deploys to dev and every pull request rehearses it. Until the app exists it deploys nothing, and fails naming any changed file that would need a deploy (shyden-labs/shydesk#7). |
 | `scripts/repo-setup.ts` | Writes the repository's rulesets, settings, security and environments (Shyden runs it). |
 | `scripts/board-*.ts`, `scripts/file-story.ts`, `.github/ISSUE_TEMPLATE/story.yml`, `docs/project-board.md` | The project board: filing stories, Estimate and Priority fields, the next ticket, progress, and orphaned In Progress tickets. |
@@ -53,9 +53,9 @@ A merge to `main` never deploys production (Shyden, 2026-12-08; shyden-labs/shyd
 
 1. In GitHub, open **Actions > deploy-prod > Run workflow**.
 2. Under **Use workflow from**, choose **Tags** and the release tag, `vX.Y.Z`, then **Run workflow**.
-3. The run waits in the `production` environment until Shyden approves it. Only then does it check out that tag's commit, apply the D1 migrations and deploy the Worker.
+3. The run waits in the `prod` environment until Shyden approves it. Only then does it check out that tag's commit, apply the D1 migrations and deploy the Worker.
 
-**Rolling back** is the same run started from an earlier tag, and it waits for the same approval. A run started from anything other than a `vX.Y.Z` tag fails at its first step, naming the ref. A tag whose commit is not on `main` fails too, before anything is installed. The `production` environment lets only version tags deploy, so a branch cannot get past it.
+**Rolling back** is the same run started from an earlier tag, and it waits for the same approval. A run started from anything other than a `vX.Y.Z` tag fails at its first step, naming the ref. A tag whose commit is not on `main` fails too, before anything is installed. The `prod` environment lets only version tags deploy, so a branch cannot get past it.
 
 ## After each deploy
 

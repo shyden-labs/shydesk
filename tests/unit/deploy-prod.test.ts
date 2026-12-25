@@ -5,7 +5,7 @@ import { withoutYamlComments, withoutYamlQuotes, yamlBlock as topLevel } from '.
 /**
  * Production is deployed only by hand from a release version tag, or as a
  * rollback to an earlier one, never by a merge to `main` (Shyden 2026-12-08,
- * shyden-labs/shydesk#375), and only through the `production` environment, whose
+ * shyden-labs/shydesk#375), and only through the `prod` environment, whose
  * required reviewer is ShydenMcM (shyden-labs/shydesk#14 AC3).
  * Read from comment-stripped, quote-free text and compared exactly, so a widened
  * trigger or a second environment fails as surely as a missing one.
@@ -61,8 +61,8 @@ describe('deploy-prod', () => {
     expect(workflow()).not.toContain('refs/heads/main');
   });
 
-  it('deploys from the production environment and no other', () => {
-    expect(jobs().filter((line) => /^ {4}environment:/.test(line))).toEqual(['    environment: production']);
+  it('deploys from the prod environment and no other', () => {
+    expect(jobs().filter((line) => /^ {4}environment:/.test(line))).toEqual(['    environment: prod']);
   });
 
   it('migrates and deploys the live Worker, never the dev one, refusing a missing secret', () => {
@@ -73,6 +73,6 @@ describe('deploy-prod', () => {
     expect(text).toMatch(/^ *\.\/node_modules\/\.bin\/wrangler deploy --env=$/m);
     expect(text).not.toMatch(/--env\s+dev/);
     expect(text).not.toContain('--dry-run');
-    expect(text).toContain('::error title=No $name in the production environment::');
+    expect(text).toContain('::error title=No $name in the prod environment::');
   });
 });
