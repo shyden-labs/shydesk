@@ -2,15 +2,22 @@
 # themselves. Version updates are NOT inheritable org-wide -- only SECURITY
 # updates are -- so this file is mandatory in every repo and must be created
 # deliberately each time. Never assume an org setting covers it.
+# No updater names a target-branch: every pull request goes to the default branch, `main` once the
+# repository has one branch (design, Branching). Each waits 7 days before proposing a new version
+# (zizmor's dependabot-cooldown audit); security updates are not delayed.
 version: 2
 updates:
   - package-ecosystem: 'npm'
     directory: '/'
-    # Never `main`. A PR opened against a protected default branch either
-    # cannot merge or bypasses the dev gate entirely.
-    target-branch: 'develop'
     schedule:
       interval: 'weekly'
+    # No typescript-eslint release accepts these yet, and trying one fails the whole run. Remove this
+    # when one does (shyden-labs/repo-template#127); tests/unit/supply-chain.test.ts goes red then.
+    ignore:
+      - dependency-name: 'typescript'
+        versions: ['>=6.1.0']
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 10
     groups:
       # Vitest and @vitest/coverage-v8 must stay at one exact version
@@ -19,6 +26,11 @@ updates:
         patterns:
           - 'vitest'
           - '@vitest/*'
+      # @playwright/test and playwright are pinned at one version, so they move together.
+      playwright:
+        patterns:
+          - '@playwright/test'
+          - 'playwright'
       # The WebdriverIO packages are released together at one version, so
       # they move in one pull request, not six (shyden-labs/shydesk#113).
       wdio:
@@ -34,14 +46,18 @@ updates:
         exclude-patterns:
           - 'vitest'
           - '@vitest/*'
+          - '@playwright/test'
+          - 'playwright'
           - '@wdio/*'
           - 'webdriverio'
 
   - package-ecosystem: 'github-actions'
+    # ShyDesk has no local actions in .github/actions, so `/` reads every workflow.
     directory: '/'
-    target-branch: 'develop'
     schedule:
       interval: 'weekly'
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 10
     groups:
       # CONFIGURED, not described. Dependabot treats actions/cache,
@@ -70,10 +86,11 @@ updates:
   # release, which alone goes red if the release warns. Majors are chosen.
   - package-ecosystem: 'docker'
     directory: '/docker/node'
-    target-branch: 'develop'
     schedule:
       interval: 'weekly'
     ignore:
       - dependency-name: 'node'
         update-types:
           - 'version-update:semver-major'
+    cooldown:
+      default-days: 7

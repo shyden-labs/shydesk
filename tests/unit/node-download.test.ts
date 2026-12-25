@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { withoutPinnedShas, withoutYamlComments } from './source-text.ts';
+import { withoutActionVersions, withoutYamlComments } from './source-text.ts';
 
 /**
  * Node's own download is tried again within its step (shyden-labs/shydesk#408; Shyden, 2026-12-13:
@@ -15,12 +15,12 @@ const DOWNLOAD = [
   '        env:',
   '          NODE_VERSION: ${{ steps.node.outputs.version }}',
   '        run: scripts/node-download.sh "$NODE_VERSION"',
-  '      - uses: actions/setup-node@<sha>',
+  '      - uses: actions/setup-node@<version>',
 ].join('\n');
 
 /** The workflow without its comments and blank lines. */
 const read = (file: string) =>
-  withoutPinnedShas(withoutYamlComments(readFileSync(`.github/workflows/${file}`, 'utf8')))
+  withoutActionVersions(withoutYamlComments(readFileSync(`.github/workflows/${file}`, 'utf8')))
     .split('\n')
     .filter((line) => line.trim() !== '')
     .join('\n');
