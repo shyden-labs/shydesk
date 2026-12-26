@@ -56,11 +56,12 @@ test.describe('the contact form', () => {
     await page.goto('/contact.html?product=demo');
     // Every control on the form takes a fingertip (shyden-labs/shydesk#256).
     await touchSized(page, ['Email', 'Subject', 'Category', 'Message', 'Device', 'Photos and videos', 'Send']);
-    // Above Send, what is kept and for how long, with the product's English policy (shyden-labs/shydesk#78 AC2, AC4).
+    // Above Send, what is kept and for how long, with the product's English policy (shyden-labs/shydesk#78 AC2, AC4),
+    // and that the law can keep it longer, then only a record without the text (shyden-labs/shydesk#62 AC4, shyden-labs/shydesk#191 AC3).
     await textHolding(
       page,
       'Privacy notice',
-      'Messages are kept for 365 days, and photos and videos for 30 days, after the request is closed.',
+      'Messages are kept for 365 days, and photos and videos for 30 days, after the request is closed. They may be kept longer when the law requires it. After that, only a record without the text stays.',
     );
     await expect.soft(named(page, 'Privacy policy')).toHaveAttribute('href', /\/privacy-en\.html$/);
     await type(page, 'Email', 'e2e');

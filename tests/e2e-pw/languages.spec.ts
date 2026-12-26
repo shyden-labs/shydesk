@@ -27,7 +27,9 @@ for (const language of ['id', 'th', 'vi', 'zh'] as const) {
       // Above Send, what is kept and for how long, with the Indonesian policy for Indonesian and the English one for the rest
       // (shyden-labs/shydesk#78 AC2).
       const kept = t('Messages are kept for {text} days, and photos and videos for {attachments} days, after the request is closed.');
-      await textHolding(page, t('Privacy notice'), kept.replace('{text}', '365').replace('{attachments}', '30'));
+      // Then that the law can keep it longer, and only a record without the text after (shyden-labs/shydesk#62 AC4, shyden-labs/shydesk#191 AC3).
+      const keptLonger = t('They may be kept longer when the law requires it. After that, only a record without the text stays.');
+      await textHolding(page, t('Privacy notice'), `${kept.replace('{text}', '365').replace('{attachments}', '30')} ${keptLonger}`);
       await expect
         .soft(named(page, t('Privacy policy')))
         .toHaveAttribute('href', new RegExp(`/privacy-${language === 'id' ? 'id' : 'en'}\\.html$`));

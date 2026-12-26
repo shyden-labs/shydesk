@@ -88,6 +88,7 @@
   "Photo {n} full size": "รูปภาพ {n} ขนาดเต็ม",
   "Video {n} full size": "วิดีโอ {n} ขนาดเต็ม",
   "Messages are kept for {text} days, and photos and videos for {attachments} days, after the request is closed.": "หลังจากปิดคำขอ ข้อความจะถูกเก็บไว้ {text} วัน ส่วนรูปภาพและวิดีโอ {attachments} วัน",
+  "They may be kept longer when the law requires it. After that, only a record without the text stays.": "ข้อความและไฟล์อาจถูกเก็บไว้นานขึ้นหากกฎหมายกำหนดให้เก็บ หลังจากนั้นจะเก็บไว้เพียงบันทึกที่ไม่มีเนื้อหาข้อความ",
   "Privacy notice": "ประกาศความเป็นส่วนตัว",
   "Privacy policy": "นโยบายความเป็นส่วนตัว"
 }

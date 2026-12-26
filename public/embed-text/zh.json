@@ -88,6 +88,7 @@
   "Photo {n} full size": "照片 {n}（完整尺寸）",
   "Video {n} full size": "视频 {n}（完整尺寸）",
   "Messages are kept for {text} days, and photos and videos for {attachments} days, after the request is closed.": "请求关闭后，消息保留 {text} 天，照片和视频保留 {attachments} 天。",
+  "They may be kept longer when the law requires it. After that, only a record without the text stays.": "如法律要求，保留时间可能更长。此后，只保留一条不含文本的记录。",
   "Privacy notice": "隐私声明",
   "Privacy policy": "隐私政策"
 }

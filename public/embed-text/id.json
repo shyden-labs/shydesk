@@ -88,6 +88,7 @@
   "Photo {n} full size": "Foto {n} ukuran penuh",
   "Video {n} full size": "Video {n} ukuran penuh",
   "Messages are kept for {text} days, and photos and videos for {attachments} days, after the request is closed.": "Pesan disimpan selama {text} hari, serta foto dan video selama {attachments} hari, setelah permintaan ditutup.",
+  "They may be kept longer when the law requires it. After that, only a record without the text stays.": "Pesan dan file dapat disimpan lebih lama jika diwajibkan oleh hukum. Setelah itu, hanya catatan data tanpa isi pesannya yang tetap disimpan.",
   "Privacy notice": "Pemberitahuan privasi",
   "Privacy policy": "Kebijakan privasi"
 }

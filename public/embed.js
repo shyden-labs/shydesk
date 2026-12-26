@@ -30,6 +30,8 @@
     cannotLoad: 'The support form could not load here.',
     // shyden-labs/shydesk#78: wording approved by Shyden 2026-11-11.
     kept: 'Messages are kept for {text} days, and photos and videos for {attachments} days, after the request is closed.',
+    // shyden-labs/shydesk#62 AC4 and shyden-labs/shydesk#191 AC3: wording approved by Shyden 2026-12-26.
+    keptLonger: 'They may be kept longer when the law requires it. After that, only a record without the text stays.',
     privacyNotice: 'Privacy notice',
     privacyPolicy: 'Privacy policy',
     needsCheck: 'Complete the check below to send.',
@@ -419,7 +421,7 @@
         .replace('{attachments}', String(config.keepDays.attachments));
       const policyUrl = this.language === 'id' ? config.privacy.id : config.privacy.en;
       const notice = make('p', { class: 'notice', 'aria-label': this.text.privacyNotice }, [
-        `${kept} `,
+        `${kept} ${this.text.keptLonger} `,
         make('a', { href: policyUrl, target: '_blank', rel: 'noopener', 'aria-label': this.text.privacyPolicy }, [this.text.privacyPolicy]),
       ]);
 
