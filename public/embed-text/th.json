@@ -86,5 +86,8 @@
   "Too many requests for now. Try again in an hour.": "มีคำขอมากเกินไปในขณะนี้ โปรดลองอีกครั้งในอีกหนึ่งชั่วโมง",
   "Support requests cannot be taken right now. Try again later.": "ขณะนี้ไม่สามารถรับคำขอความช่วยเหลือได้ โปรดลองอีกครั้งภายหลัง",
   "Photo {n} full size": "รูปภาพ {n} ขนาดเต็ม",
-  "Video {n} full size": "วิดีโอ {n} ขนาดเต็ม"
+  "Video {n} full size": "วิดีโอ {n} ขนาดเต็ม",
+  "Messages are kept for {text} days, and photos and videos for {attachments} days, after the request is closed.": "หลังจากปิดคำขอ ข้อความจะถูกเก็บไว้ {text} วัน ส่วนรูปภาพและวิดีโอ {attachments} วัน",
+  "Privacy notice": "ประกาศความเป็นส่วนตัว",
+  "Privacy policy": "นโยบายความเป็นส่วนตัว"
 }

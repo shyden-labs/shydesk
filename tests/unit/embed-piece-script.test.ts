@@ -22,6 +22,8 @@ describe('the script', () => {
       maxAttachments: 10,
       maxVideoSeconds: 30,
       turnstileSiteKey: 'k',
+      privacy: { en: 'https://demo.example/privacy', id: 'https://demo.example/id/privacy' },
+      keepDays: { attachments: 30, text: 365 },
     };
     vi.stubGlobal('fetch', () => Promise.resolve(Response.json(config)));
     Object.defineProperty(document, 'currentScript', { configurable: true, value: { src: 'https://shydesk.test/embed.js' } });

@@ -59,8 +59,8 @@ export function seedSql(suiteOrigin: string, otherOrigins: readonly string[] = [
   const allowed = [...new Set([suiteOrigin, ...otherOrigins])];
   for (const origin of allowed) if (!PLAIN_ORIGIN.test(origin)) throw new Error(`${origin} is not a plain origin`);
   const product = (id: string, name: string, origins: readonly string[], testOrigins: readonly string[] = [], page = '/support/ticket') =>
-    `INSERT INTO products (id, name, sender_address, ticket_page_url, allowed_origins_json, test_origins_json, monthly_email_share, created_at) VALUES ` +
-    `('${id}', '${name}', 'no-reply@example.com', '${origins[0] ?? ''}${page}', '${JSON.stringify(origins)}', '${JSON.stringify(testOrigins)}', 100, 0);`;
+    `INSERT INTO products (id, name, sender_address, ticket_page_url, allowed_origins_json, test_origins_json, monthly_email_share, privacy_url_en, privacy_url_id, created_at) VALUES ` +
+    `('${id}', '${name}', 'no-reply@example.com', '${origins[0] ?? ''}${page}', '${JSON.stringify(origins)}', '${JSON.stringify(testOrigins)}', 100, '${origins[0] ?? ''}/privacy-en.html', '${origins[0] ?? ''}/privacy-id.html', 0);`;
   const fields = JSON.stringify([{ label: 'Device', kind: 'text', required: true, words: DEVICE_WORDS }]);
   return [
     product('demo', 'Demo', allowed),
