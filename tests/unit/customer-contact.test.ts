@@ -259,6 +259,26 @@ describe('POST /support-api/tickets from a form in another language', () => {
 });
 
 describe('POST /support-api/tickets', () => {
+  // shyden-labs/shydesk#452: a request is taken only where the privacy notice could be shown, as the form is.
+  const NOT_SET_UP = 'The support form for ShyTalk is not set up yet: its English and Indonesian privacy policy links are missing.';
+
+  it.each(['privacy_url_en', 'privacy_url_id'])('refuses a request, storing nothing, for a product without %s', async (column) => {
+    const { post, statements, siteverify, sent } = appWith({ product: { ...PRODUCT, [column]: null } });
+    const response = await post(good());
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: NOT_SET_UP });
+    expect(ticketInserts(statements)).toHaveLength(0);
+    expect(siteverify).toHaveLength(0);
+    expect(sent).toHaveLength(0);
+  });
+
+  it('refuses before reading the body, for a product without its privacy links', async () => {
+    const { post } = appWith({ product: { ...PRODUCT, privacy_url_id: null } });
+    const response = await post('not json at all');
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: NOT_SET_UP });
+  });
+
   it('writes the new-ticket notice down against the new ticket, with no message (shyden-labs/shydesk#232)', async () => {
     const { post, statements, sent } = appWith({ bounceDomain: 'bounce.example' });
     expect((await post(good())).status).toBe(201);
