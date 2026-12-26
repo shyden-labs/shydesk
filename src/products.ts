@@ -57,8 +57,6 @@ export function isExactOrigin(origin: string): boolean {
 
 const isWhole = (n: number, min: number): boolean => Number.isInteger(n) && n >= min;
 
-const isHttps = (url: string): boolean => parse(url)?.protocol === 'https:';
-
 /** The allowed and test origins' rules the product breaks, in form order. */
 function originErrors(p: ProductInput): string[] {
   const errors: string[] = [];
@@ -89,8 +87,13 @@ export function validateProduct(p: ProductInput): string[] {
   if (!isWhole(p.monthlyEmailShare, 0)) errors.push('Monthly email share must be a whole number of 0 or more.');
   if (!isWhole(p.attachmentsKeepDays, 1)) errors.push('Attachment keep-days must be a whole number of 1 or more.');
   if (!isWhole(p.textKeepDays, 1)) errors.push('Text keep-days must be a whole number of 1 or more.');
-  if (!isHttps(p.privacyPolicyUrlEn)) errors.push('English privacy policy URL must be an https address.');
-  if (!isHttps(p.privacyPolicyUrlId)) errors.push('Indonesian privacy policy URL must be an https address.');
+  // The form's privacy notice links both policies (shyden-labs/shydesk#78).
+  for (const [url, language] of [
+    [p.privacyPolicyUrlEn, 'English'],
+    [p.privacyPolicyUrlId, 'Indonesian'],
+  ] as const) {
+    if (parse(url)?.protocol !== 'https:') errors.push(`${language} privacy policy URL must be an https address.`);
+  }
   return errors;
 }
 
