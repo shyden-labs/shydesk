@@ -74,6 +74,12 @@ describe('seedSql', () => {
     expect(sql).toContain(`('demo', 'Demo', 'no-reply@example.com', 'http://localhost:8765/support/ticket', '["http://localhost:8765"]'`);
   });
 
+  // shyden-labs/shydesk#78: the contact form only shows once both privacy policy links are set.
+  it('gives each product its English and Indonesian privacy policy links', () => {
+    expect(sql).toContain("100, 'http://localhost:8765/privacy-en.html', 'http://localhost:8765/privacy-id.html', 0);");
+    expect(sql).toContain("100, 'https://elsewhere.example/privacy-en.html', 'https://elsewhere.example/privacy-id.html', 0);");
+  });
+
   it('also allows the demo product on the other origins a target reads the suite from', () => {
     expect(seedSql('http://192.168.1.7:8765', ['http://localhost:8765', 'http://192.168.1.7:8765'])).toContain(
       `'http://192.168.1.7:8765/support/ticket', '["http://192.168.1.7:8765","http://localhost:8765"]'`,

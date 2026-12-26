@@ -6,3 +6,4 @@ dist/
 .e2e-runs/
 test-results/
 .assets/
+.superpowers/
