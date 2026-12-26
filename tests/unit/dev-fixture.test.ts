@@ -1,11 +1,18 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { commandPath } from '../../scripts/command-path.ts';
 import { DEV_ACCOUNT_ID, DEV_DATABASE_ID, FIXTURE, fixtureBatch, main } from '../../scripts/dev-fixture.ts';
 import { hashKey } from '../../src/products.ts';
 
-// `cf` and the file write are stood in: a unit test starts no process and writes nothing.
+// `cf`, where it is found and the file write are stood in: a unit test starts no process, writes
+// nothing and needs no cf on the machine (CI has none; shyden-labs/shydesk#449's first CI run).
 vi.mock('node:child_process', () => ({ execFileSync: vi.fn() }));
+vi.mock('../../scripts/command-path.ts', async (real) => ({
+  ...(await real<typeof import('../../scripts/command-path.ts')>()),
+  commandPath: vi.fn(() => '/stand-in/cf'),
+}));
 vi.mock('node:fs', async (real) => ({ ...(await real<typeof import('node:fs')>()), writeFileSync: vi.fn() }));
 const cf = vi.mocked(execFileSync);
 const write = vi.mocked(writeFileSync);
@@ -88,7 +95,10 @@ describe('main', () => {
     expect(await main(['/keys/fixture.env'], NOW)).toBe(0);
 
     const [command, args, options] = cf.mock.calls[0] ?? [];
-    expect(command).toMatch(/\/cf$/);
+    expect(command).toBe('/stand-in/cf');
+    expect(vi.mocked(commandPath)).toHaveBeenCalledWith('cf', {
+      dirs: expect.arrayContaining([dirname(process.execPath)]) as unknown,
+    });
     expect(args?.slice(0, 3)).toEqual(['d1', 'query', DEV_DATABASE_ID]);
     expect(DEV_DATABASE_ID).toBe('482eef16-a848-488a-a1fa-e859031aabd1');
     expect(DEV_ACCOUNT_ID).toBe('5bf57d1deff03bfbb596674c1bdb30d4');
