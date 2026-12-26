@@ -24,13 +24,14 @@
   const HOST = new URL(current.src).origin;
 
   /**
-   * Whether a link is an https address. `new URL` throws on anything unreadable; it is used in place of `URL.parse`,
-   * which older browsers lack.
+   * Whether a link is safe to show: https, or http on a loopback host, which W3C Secure Contexts (section 3.2) counts
+   * as trustworthy. `new URL` throws on anything unreadable; it is used in place of `URL.parse`, which older browsers lack.
    * @param {string} link
    */
-  const isHttps = (link) => {
+  const isSafeLink = (link) => {
     try {
-      return new URL(link).protocol === 'https:';
+      const url = new URL(link);
+      return url.protocol === 'https:' || (url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname));
     } catch {
       return false;
     }
@@ -318,8 +319,8 @@
         return;
       }
       const type = config.types[0];
-      // The notice links only an https policy, whatever the config says (shyden-labs/shydesk#452).
-      const policiesSafe = [config.privacy.en, config.privacy.id].every(isHttps);
+      // The notice links only a safe policy link, whatever the config says (shyden-labs/shydesk#452).
+      const policiesSafe = [config.privacy.en, config.privacy.id].every(isSafeLink);
       if (type === undefined || !policiesSafe) this.settle('failed', this.text.cannotLoad);
       else this.buildForm(config, type);
     }
