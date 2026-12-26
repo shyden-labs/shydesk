@@ -214,14 +214,17 @@ describe('products', () => {
     ]);
   });
 
-  // shyden-labs/shydesk#78: the product page asks for both privacy policy links.
-  it('asks for the English and Indonesian privacy policy links, and refuses the form without them', async () => {
+  // shyden-labs/shydesk#78 AC1: a product is saved only with both privacy policy links.
+  it.each([
+    ['privacyPolicyUrlEn', 'English privacy policy URL must be an https address.'],
+    ['privacyPolicyUrlId', 'Indonesian privacy policy URL must be an https address.'],
+  ] as const)('asks for %s on the product page and refuses to save without it', async (field, message) => {
     const { env } = setup();
     const page = await (await get('/admin', ADMIN, env)).text();
-    expect(page).toContain('<input id="privacyPolicyUrlEn" name="privacyPolicyUrlEn" type="url" value="" required />');
-    expect(page).toContain('<input id="privacyPolicyUrlId" name="privacyPolicyUrlId" type="url" value="" required />');
-    const refused = await (await post('/admin/products', ADMIN, env, { ...PRODUCT_FORM, privacyPolicyUrlId: '' })).text();
-    expect(refused).toContain('Indonesian privacy policy URL must be an https address.');
+    expect(page).toContain(`<input id="${field}" name="${field}" type="url" value="" required />`);
+    const response = await post('/admin/products', ADMIN, env, { ...PRODUCT_FORM, [field]: '' });
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain(message);
   });
 
   it('shows every error and keeps what was typed when the form is invalid', async () => {
