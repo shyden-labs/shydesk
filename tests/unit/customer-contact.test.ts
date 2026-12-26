@@ -140,7 +140,9 @@ describe('GET /support-api/config', () => {
     });
   });
 
-  it.each(['privacy_url_en', 'privacy_url_id'])('refuses to set up the form, naming the product, while %s is missing', async (column) => {
+  // shyden-labs/shydesk#78 AC1: the notice above Send needs both policies, so without either the form does not show,
+  // and the owner is told which product to fix.
+  it.each(['privacy_url_en', 'privacy_url_id'])('does not show the form, and names the product, without %s', async (column) => {
     const { config } = appWith({ product: { ...PRODUCT, [column]: null } });
     const response = await config();
     expect(response.status).toBe(503);
