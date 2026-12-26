@@ -323,6 +323,16 @@ describe('the contact form', () => {
     expect(root.querySelector('a[href]')).toBeNull();
   });
 
+  // A loopback address is a trustworthy origin (W3C Secure Contexts, section 3.2), as the local e2e host uses.
+  it.each(['http://localhost:8765/privacy-en.html', 'http://127.0.0.1:8765/privacy-en.html'])(
+    'draws the form with a loopback policy link, %s',
+    async (link) => {
+      routes['GET config'] = () => json({ ...config, privacy: { ...config.privacy, en: link } });
+      const { root } = await mount({ product: 'demo' }, 'Complete the check below to send.');
+      expect(root.querySelector(`a[href="${link}"]`)).not.toBeNull();
+    },
+  );
+
   it('sends every field, the files and the check token, then shows the private link and that it was mailed', async () => {
     const view = await contact();
     view.options.callback('token-1');
