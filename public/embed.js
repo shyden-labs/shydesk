@@ -28,6 +28,10 @@
   const TEXT = {
     loading: 'Loading the support form…',
     cannotLoad: 'The support form could not load here.',
+    // shyden-labs/shydesk#78: wording approved by Shyden 2026-11-11.
+    kept: 'Messages are kept for {text} days, and photos and videos for {attachments} days, after the request is closed.',
+    privacyNotice: 'Privacy notice',
+    privacyPolicy: 'Privacy policy',
     needsCheck: 'Complete the check below to send.',
     ready: 'Ready to send',
     sending: 'Sending…',
@@ -138,7 +142,7 @@
    * @typedef {{ label: string, options?: string[] }} FieldWords
    * @typedef {{ label: string, kind: 'text' | 'select', required: boolean, options?: string[], words?: Record<string, FieldWords> }} SupportField
    * @typedef {{ id: string, name: string, fields: SupportField[] }} SupportType
-   * @typedef {{ product: { id: string, name: string }, types: SupportType[], categories: string[], maxAttachments: number, maxVideoSeconds: number, turnstileSiteKey: string }} FormConfig
+   * @typedef {{ product: { id: string, name: string }, types: SupportType[], categories: string[], maxAttachments: number, maxVideoSeconds: number, turnstileSiteKey: string, privacy: { en: string, id: string }, keepDays: { attachments: number, text: number } }} FormConfig
    * @typedef {{ render(target: HTMLElement, options: Record<string, unknown>): string, reset(widget: string): void }} TurnstileApi
    * @typedef {{ id: string, mime: string, bytes: number, durationMs: number | null, removed: boolean }} ThreadAttachment
    * @typedef {{ author: 'customer' | 'staff', body: string, createdAt: number, attachments: ThreadAttachment[] }} ThreadMessage
@@ -283,6 +287,13 @@
       let config;
       try {
         const answer = await fetch(this.endpoint('config'));
+        if (answer.status === 503) {
+          // A product not set up yet says which, so its owner knows what to fix (shyden-labs/shydesk#78).
+          const body = /** @type {unknown} */ (await answer.json());
+          const error = typeof body === 'object' && body !== null && 'error' in body ? body.error : undefined;
+          this.settle('failed', typeof error === 'string' ? error : this.text.cannotLoad);
+          return;
+        }
         if (!answer.ok) throw new Error(`config answered ${String(answer.status)}`);
         const raw = /** @type {unknown} */ (await answer.json());
         config = /** @type {FormConfig} */ (raw);
@@ -402,6 +413,15 @@
         updateSend();
       });
       const send = /** @type {HTMLButtonElement} */ (make('button', { type: 'submit', disabled: '' }, [this.text.send]));
+      // Above Send: what is kept and for how long, and the product's policy. Policies exist in English and Indonesian (shyden-labs/shydesk#78).
+      const kept = this.text.kept
+        .replace('{text}', String(config.keepDays.text))
+        .replace('{attachments}', String(config.keepDays.attachments));
+      const policyUrl = this.language === 'id' ? config.privacy.id : config.privacy.en;
+      const notice = make('p', { class: 'notice', 'aria-label': this.text.privacyNotice }, [
+        `${kept} `,
+        make('a', { href: policyUrl, target: '_blank', rel: 'noopener', 'aria-label': this.text.privacyPolicy }, [this.text.privacyPolicy]),
+      ]);
 
       const form = make('form', { class: 'panel', novalidate: '' }, [
         field('email', this.text.email, email),
@@ -413,6 +433,7 @@
         uploads.lines,
         make('slot', { name: 'turnstile' }),
         checkError,
+        notice,
         send,
       ]);
       this.shadow.insertBefore(form, this.statusLine);

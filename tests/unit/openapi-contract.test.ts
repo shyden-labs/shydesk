@@ -218,6 +218,8 @@ const PRODUCT = {
   monthly_email_share: 100,
   attachments_keep_days: 30,
   text_keep_days: 365,
+  privacy_url_en: 'https://example.com/privacy',
+  privacy_url_id: 'https://example.com/id/privacy',
   created_at: 1,
 };
 /** Optional, so a body with no fields still passes; its words are in the config answer (shyden-labs/shydesk#309). */

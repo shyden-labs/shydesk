@@ -1,8 +1,10 @@
 // The Release 1 schema on a real D1 database (shyden-labs/shydesk#15): every
 // table and index the plan lists exists, and the CHECK constraints refuse a
 // value outside their set while the same row with an allowed value is kept.
+import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, inject, it } from 'vitest';
 import { query } from './d1.ts';
+import { statementsOf } from './sql-statements.ts';
 
 const db = inject('databaseId');
 
@@ -39,6 +41,9 @@ describe('tables', () => {
       'callback_secret',
       'appeal_page_url',
       'test_origins_json',
+      // shyden-labs/shydesk#78 (migration 0011).
+      'privacy_url_en',
+      'privacy_url_id',
     ]);
   });
   it('ticket_types', async () => {
@@ -263,5 +268,33 @@ describe('one appeal per punishment (shyden-labs/shydesk#57)', () => {
 
   it("lists a ticket's notices by when they were sent (shyden-labs/shydesk#232)", async () => {
     expect(await indexColumns('notices')).toContainEqual(['ticket_id', 'sent_at']);
+  });
+});
+
+// shyden-labs/shydesk#78: the form is refused for a product with no privacy links, so each product already
+// there gets its own from the migration, and its form never stops between the deploy and an admin's visit.
+describe('the privacy links of products added before them', () => {
+  const ids = ['shyden-co-uk', 'shytalk', 'yawelo-idle', 'it-no-links'];
+  const marks = ids.map(() => '?').join(', ');
+
+  it('come from the migration, for the products it knows', async () => {
+    await rows(`DELETE FROM products WHERE id IN (${marks})`, ids);
+    for (const id of ids) {
+      await rows(
+        `INSERT INTO products (id, name, sender_address, ticket_page_url, allowed_origins_json, monthly_email_share, created_at)
+         VALUES (?, ?, 'no-reply@example.com', 'https://example.com/ticket', '[]', 0, 0)`,
+        [id, id],
+      );
+    }
+    const migration = statementsOf(readFileSync('migrations/0011_product_privacy_urls.sql', 'utf8'));
+    for (const statement of migration.filter((sql) => sql.startsWith('UPDATE'))) await rows(statement);
+    const links = await rows(`SELECT id, privacy_url_en, privacy_url_id FROM products WHERE id IN (${marks}) ORDER BY id`, ids);
+    await rows(`DELETE FROM products WHERE id IN (${marks})`, ids);
+    expect(links).toEqual([
+      { id: 'it-no-links', privacy_url_en: null, privacy_url_id: null },
+      { id: 'shyden-co-uk', privacy_url_en: 'https://shyden.co.uk/privacy/', privacy_url_id: 'https://shyden.co.uk/id/privacy/' },
+      { id: 'shytalk', privacy_url_en: 'https://shytalk.app/privacy', privacy_url_id: 'https://shytalk.app/id/privacy' },
+      { id: 'yawelo-idle', privacy_url_en: 'https://yaweloidle.com/privacy', privacy_url_id: 'https://yaweloidle.com/id/privacy' },
+    ]);
   });
 });
