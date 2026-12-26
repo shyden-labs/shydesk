@@ -149,8 +149,12 @@ describe('the contact form', () => {
     // The test site key passes by itself; the button is enabled once it has.
     await textHolding('Support status', 'Ready to send');
     // Above Send, what is kept and for how long, and the product's English privacy policy for an English page
-    // (shyden-labs/shydesk#78 AC2, AC4; seeded: tests/e2e/harness/local-shydesk.ts).
-    await textHolding('Privacy notice', 'Messages are kept for 365 days, and photos and videos for 30 days, after the request is closed.');
+    // (shyden-labs/shydesk#78 AC2, AC4; seeded: tests/e2e/harness/local-shydesk.ts), and that the law can keep it longer,
+    // then only a record without the text (shyden-labs/shydesk#62 AC4, shyden-labs/shydesk#191 AC3).
+    await textHolding(
+      'Privacy notice',
+      'Messages are kept for 365 days, and photos and videos for 30 days, after the request is closed. They may be kept longer when the law requires it. After that, only a record without the text stays.',
+    );
     const policy = await named('Privacy policy');
     const pageOrigin = await driver().execute<string>('return location.origin;');
     assert.equal(await policy.getAttribute('href'), `${pageOrigin}/privacy-en.html`);
