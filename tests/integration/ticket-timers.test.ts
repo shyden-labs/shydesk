@@ -27,6 +27,8 @@ async function product(id: string, attachmentsKeepDays = 30, textKeepDays = 365)
       monthlyEmailShare: 100,
       attachmentsKeepDays,
       textKeepDays,
+      privacyPolicyUrlEn: 'https://example.com/privacy',
+      privacyPolicyUrlId: 'https://example.com/id/privacy',
     },
     1000,
   );
@@ -133,6 +135,37 @@ describe('retention on D1', () => {
       await one(`SELECT COUNT(*) AS n FROM attachments WHERE ticket_id = ? AND state = 'deleted' AND deleted_at = ?`, 'it-tm-a1', NOW),
     ).toEqual({ n: 2 });
     expect(await storedBytes(db)).toBe(before - 150);
+  });
+
+  // D1 takes 100 bound values per query, and a ticket can hold more files than that (shyden-labs/shydesk#432).
+  it('deletes all 120 files of a closed ticket, then its text', async () => {
+    const files120 = Array.from({ length: 120 }, (_, n) => `it-tm-many-${String(n)}`);
+    await product('it-tm-many');
+    await ticket('it-tm-many', 'it-tm-m1', 'closed', 1000, 1000);
+    await db.batch([
+      ...files120.map((id) =>
+        db
+          .prepare(
+            `INSERT INTO attachments (id, product_id, ticket_id, r2_key, thumb_key, mime, bytes, state, created_at)
+             VALUES (?, 'it-tm-many', 'it-tm-m1', ?, ?, 'image/jpeg', 10, 'stored', 1000)`,
+          )
+          .bind(id, `k-${id}`, `th-${id}`),
+      ),
+      db
+        .prepare(`INSERT INTO counters (key, value) VALUES (?, 1200) ON CONFLICT (key) DO UPDATE SET value = value + 1200`)
+        .bind(STORED_BYTES),
+    ]);
+    const before = await storedBytes(db);
+    const { deleted, files } = recorder();
+    await deleteAttachments(db, files, 'it-tm-m1', NOW);
+    expect(new Set(deleted.flat())).toEqual(new Set(files120.flatMap((id) => [`k-${id}`, `th-${id}`])));
+    expect(
+      await one(`SELECT COUNT(*) AS n FROM attachments WHERE ticket_id = ? AND state = 'deleted' AND deleted_at = ?`, 'it-tm-m1', NOW),
+    ).toEqual({ n: 120 });
+    expect(await storedBytes(db)).toBe(before - 1200);
+    await deleteText(db, files, 'it-tm-m1', NOW);
+    expect(await one('SELECT COUNT(*) AS n FROM attachments WHERE product_id = ?', 'it-tm-many')).toEqual({ n: 0 });
+    expect(await one('SELECT COUNT(*) AS n FROM tickets WHERE id = ?', 'it-tm-m1')).toEqual({ n: 0 });
   });
 
   it('leaves a reopened ticket’s attachments and text alone', async () => {

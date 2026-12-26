@@ -153,7 +153,7 @@ describe('TicketTimer.alarm', () => {
     expect(deleted).toEqual([['k1', 'th1', 'k2']]);
     const marked = statements.find((s) => s.sql.startsWith('UPDATE attachments'));
     expect(marked?.sql).toContain("state = 'deleted'");
-    expect(marked?.values).toEqual([fired, 'a1', 'a2']);
+    expect(marked?.values).toEqual([fired, JSON.stringify(['a1', 'a2'])]);
     const total = statements.find((s) => s.sql.startsWith('UPDATE counters'));
     expect(total?.values).toEqual([150, STORED_BYTES]);
     expect(store.values.has('due:attachments')).toBe(false);
