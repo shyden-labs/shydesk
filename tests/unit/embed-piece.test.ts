@@ -310,6 +310,29 @@ describe('the contact form', () => {
     expect(root.querySelector('form')).toBeNull();
   });
 
+  // shyden-labs/shydesk#452 AC3: the notice links only an https policy, whatever the config says.
+  it.each([
+    ['en', 'http://demo.example/privacy'],
+    ['en', 'javascript:alert(1)'],
+    ['id', 'http://demo.example/id/privacy'],
+    ['id', 'not a link'],
+  ] as const)('says it cannot load, and draws no form, when the %s policy link is %j', async (language, link) => {
+    routes['GET config'] = () => json({ ...config, privacy: { ...config.privacy, [language]: link } });
+    const { root } = await mount({ product: 'demo' }, 'The support form could not load here.');
+    expect(root.querySelector('form')).toBeNull();
+    expect(root.querySelector('a[href]')).toBeNull();
+  });
+
+  // A loopback address is a trustworthy origin (W3C Secure Contexts, section 3.2), as the local e2e host uses.
+  it.each(['http://localhost:8765/privacy-en.html', 'http://127.0.0.1:8765/privacy-en.html'])(
+    'draws the form with a loopback policy link, %s',
+    async (link) => {
+      routes['GET config'] = () => json({ ...config, privacy: { ...config.privacy, en: link } });
+      const { root } = await mount({ product: 'demo' }, 'Complete the check below to send.');
+      expect(root.querySelector(`a[href="${link}"]`)).not.toBeNull();
+    },
+  );
+
   it('sends every field, the files and the check token, then shows the private link and that it was mailed', async () => {
     const view = await contact();
     view.options.callback('token-1');
