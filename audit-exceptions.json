@@ -1,3 +1,46 @@
 {
-  "exceptions": []
+  "exceptions": [
+    {
+      "advisory": "GHSA-42h4-gpjh-8xhf",
+      "package": "domutils",
+      "expires": "2027-02-01",
+      "ticket": "shyden-labs/shydesk#445",
+      "why": "Shyden's ruling of 2026-12-26 on shyden-labs/shydesk#439: domutils is development-only (webdriverio 10.2.0 > cheerio 1.2.0) and reads only ShyDesk's own pages; its only fix, 4.1.x, breaks cheerio-select 2.1.0, the newest (measured on shyden-labs/shydesk#440)."
+    },
+    {
+      "advisory": "GHSA-qx47-vpjg-465w",
+      "package": "domutils",
+      "expires": "2027-02-01",
+      "ticket": "shyden-labs/shydesk#445",
+      "why": "Shyden's ruling of 2026-12-26 on shyden-labs/shydesk#439: domutils is development-only (webdriverio 10.2.0 > cheerio 1.2.0) and reads only ShyDesk's own pages; its only fix, 4.1.x, breaks cheerio-select 2.1.0, the newest (measured on shyden-labs/shydesk#440)."
+    },
+    {
+      "advisory": "GHSA-f3vc-4w2g-4762",
+      "package": "domutils",
+      "expires": "2027-02-01",
+      "ticket": "shyden-labs/shydesk#445",
+      "why": "Shyden's ruling of 2026-12-26 on shyden-labs/shydesk#439: domutils is development-only (webdriverio 10.2.0 > cheerio 1.2.0) and reads only ShyDesk's own pages; its only fix, 4.1.x, breaks cheerio-select 2.1.0, the newest (measured on shyden-labs/shydesk#440)."
+    },
+    {
+      "advisory": "GHSA-5pwf-qwq7-cwxj",
+      "package": "domutils",
+      "expires": "2027-02-01",
+      "ticket": "shyden-labs/shydesk#445",
+      "why": "Shyden's ruling of 2026-12-26 on shyden-labs/shydesk#439: domutils is development-only (webdriverio 10.2.0 > cheerio 1.2.0) and reads only ShyDesk's own pages; its only fix, 4.1.x, breaks cheerio-select 2.1.0, the newest (measured on shyden-labs/shydesk#440)."
+    },
+    {
+      "advisory": "GHSA-pvqx-4ghw-x6gp",
+      "package": "domutils",
+      "expires": "2027-02-01",
+      "ticket": "shyden-labs/shydesk#445",
+      "why": "Shyden's ruling of 2026-12-26 on shyden-labs/shydesk#439: domutils is development-only (webdriverio 10.2.0 > cheerio 1.2.0) and reads only ShyDesk's own pages; its only fix, 4.1.x, breaks cheerio-select 2.1.0, the newest (measured on shyden-labs/shydesk#440)."
+    },
+    {
+      "advisory": "GHSA-67qx-9g9r-35qr",
+      "package": "domutils",
+      "expires": "2027-02-01",
+      "ticket": "shyden-labs/shydesk#445",
+      "why": "Shyden's ruling of 2026-12-26 on shyden-labs/shydesk#439: domutils is development-only (webdriverio 10.2.0 > cheerio 1.2.0) and reads only ShyDesk's own pages; its only fix, 4.1.x, breaks cheerio-select 2.1.0, the newest (measured on shyden-labs/shydesk#440)."
+    }
+  ]
 }
