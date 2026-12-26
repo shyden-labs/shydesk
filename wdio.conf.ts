@@ -1,6 +1,6 @@
 /**
  * The end-to-end suite on the real phones, run unchanged on each (shyden-labs/shydesk#42).
- * Desktop browsers run the same journeys on Playwright: `npm run test:e2e:pw` (shyden-labs/shydesk#176).
+ * Desktop browsers run the same journeys on Playwright: `npm run test:browsers` (shyden-labs/shydesk#176).
  *
  *   E2E_TARGETS=android,ios E2E_ORIGIN=http://<this Mac's LAN address>:8765 \
  *     E2E_IOS_UDID=<udid> E2E_ANDROID_SERIAL=<serial> \
