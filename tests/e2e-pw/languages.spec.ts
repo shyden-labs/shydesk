@@ -24,6 +24,13 @@ for (const language of ['id', 'th', 'vi', 'zh'] as const) {
         .soft(await named(page, t('Category')).locator('option').allTextContents())
         .toEqual(['Question', 'Something is not working', 'Account', 'Payment', 'Something else'].map(t));
       await fileButton(page, t('Photos and videos'));
+      // Above Send, what is kept and for how long, with the Indonesian policy for Indonesian and the English one for the rest
+      // (shyden-labs/shydesk#78 AC2).
+      const kept = t('Messages are kept for {text} days, and photos and videos for {attachments} days, after the request is closed.');
+      await textHolding(page, t('Privacy notice'), kept.replace('{text}', '365').replace('{attachments}', '30'));
+      await expect
+        .soft(named(page, t('Privacy policy')))
+        .toHaveAttribute('href', new RegExp(`/privacy-${language === 'id' ? 'id' : 'en'}\\.html$`));
       // The button's words and edge read on a light page; contact.spec.ts measures the dark one.
       await everyPartReadable(page);
       await type(page, t('Email'), 'e2e');

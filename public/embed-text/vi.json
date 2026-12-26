@@ -86,5 +86,8 @@
   "Too many requests for now. Try again in an hour.": "Hiện có quá nhiều yêu cầu. Hãy thử lại sau một giờ.",
   "Support requests cannot be taken right now. Try again later.": "Hiện không thể nhận yêu cầu hỗ trợ. Hãy thử lại sau.",
   "Photo {n} full size": "Ảnh {n} ở kích thước đầy đủ",
-  "Video {n} full size": "Video {n} ở kích thước đầy đủ"
+  "Video {n} full size": "Video {n} ở kích thước đầy đủ",
+  "Messages are kept for {text} days, and photos and videos for {attachments} days, after the request is closed.": "Sau khi yêu cầu được đóng, tin nhắn được lưu {text} ngày, ảnh và video được lưu {attachments} ngày.",
+  "Privacy notice": "Thông báo quyền riêng tư",
+  "Privacy policy": "Chính sách quyền riêng tư"
 }

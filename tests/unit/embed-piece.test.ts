@@ -56,6 +56,8 @@ const config = {
   maxAttachments: 2,
   maxVideoSeconds: 30,
   turnstileSiteKey: 'site-key',
+  privacy: { en: 'https://demo.example/privacy', id: 'https://demo.example/id/privacy' },
+  keepDays: { attachments: 30, text: 365 },
 };
 
 const thread = {
@@ -340,7 +342,7 @@ describe('the contact form', () => {
     expect(view.form?.hidden).toBe(true);
     expect(view.picker?.isConnected).toBe(false);
     expect(view.piece.querySelector('[slot="turnstile"]')).toBeNull();
-    const link = view.root.querySelector('a');
+    const link = view.root.querySelector('a[aria-label="Private link"]');
     expect(link?.getAttribute('href')).toBe(`${HOST}/t#t=abc`);
     expect(link?.textContent).toBe(`${HOST}/t#t=abc`);
     expect(link?.getAttribute('aria-label')).toBe('Private link');
