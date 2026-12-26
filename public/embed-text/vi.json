@@ -88,6 +88,7 @@
   "Photo {n} full size": "Ảnh {n} ở kích thước đầy đủ",
   "Video {n} full size": "Video {n} ở kích thước đầy đủ",
   "Messages are kept for {text} days, and photos and videos for {attachments} days, after the request is closed.": "Sau khi yêu cầu được đóng, tin nhắn được lưu {text} ngày, ảnh và video được lưu {attachments} ngày.",
+  "They may be kept longer when the law requires it. After that, only a record without the text stays.": "Tin nhắn và tệp có thể được lưu lâu hơn khi pháp luật yêu cầu. Sau đó, chỉ còn lại một bản ghi không kèm nội dung tin nhắn.",
   "Privacy notice": "Thông báo quyền riêng tư",
   "Privacy policy": "Chính sách quyền riêng tư"
 }
