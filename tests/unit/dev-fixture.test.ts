@@ -1,0 +1,119 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { DEV_ACCOUNT_ID, DEV_DATABASE_ID, FIXTURE, fixtureBatch, main } from '../../scripts/dev-fixture.ts';
+import { hashKey } from '../../src/products.ts';
+
+// `cf` and the file write are stood in: a unit test starts no process and writes nothing.
+vi.mock('node:child_process', () => ({ execFileSync: vi.fn() }));
+vi.mock('node:fs', async (real) => ({ ...(await real<typeof import('node:fs')>()), writeFileSync: vi.fn() }));
+const cf = vi.mocked(execFileSync);
+const write = vi.mocked(writeFileSync);
+
+/**
+ * DEV keeps one ShyTalk ticket and one appeal that ShyTalk's after-deploy smoke can open
+ * (shyden-labs/shydesk#449, for shyden-labs/ShyTalk#700 AC2). An open ticket never expires and a
+ * punishment never lifted or appealed keeps can_appeal true, so fixed rows seeded once stay usable.
+ */
+
+const NOW = 1_766_740_000_000;
+const HASHES = { ticketTokenHash: 'ticket-hash', appealTokenHash: 'appeal-hash' };
+
+const sqlOf = (batch: { sql: string }[]): string => batch.map((s) => s.sql).join('\n');
+
+describe('fixtureBatch', () => {
+  const batch = fixtureBatch({ ...HASHES, now: NOW });
+  const all = sqlOf(batch);
+
+  it('writes an open shytalk support ticket and an open shytalk report ticket, by fixed ids', () => {
+    const tickets = batch.filter((s) => s.sql.startsWith('INSERT INTO tickets'));
+    expect(tickets).toHaveLength(2);
+    expect(tickets[0]?.params).toEqual(
+      expect.arrayContaining([FIXTURE.ticketId, 'shytalk', 'shytalk:support', HASHES.ticketTokenHash, String(NOW)]),
+    );
+    expect(tickets[1]?.params).toEqual(expect.arrayContaining([FIXTURE.reportTicketId, 'shytalk', 'shytalk:report']));
+    for (const t of tickets) expect(t.sql).toContain("'open'");
+  });
+
+  it('reopens and re-keys the same rows when run again, never adding more', () => {
+    for (const s of batch.filter((x) => x.sql.startsWith('INSERT'))) expect(s.sql).toContain('ON CONFLICT');
+    expect(all).toMatch(/status = 'open'/);
+    expect(all).toMatch(/closed_at = NULL/);
+    expect(all).toMatch(/text_deleted_at = NULL/);
+    expect(all).toMatch(/token_hash = excluded\.token_hash/);
+  });
+
+  it('gives the ticket a customer message, so its thread draws', () => {
+    const message = batch.find((s) => s.sql.startsWith('INSERT INTO messages'));
+    expect(message?.sql).toContain("'customer'");
+    expect(message?.params).toEqual(expect.arrayContaining([FIXTURE.messageId, FIXTURE.ticketId]));
+  });
+
+  it('files the report and a punishment never lifted and never appealed, keyed by the appeal hash', () => {
+    expect(batch.find((s) => s.sql.startsWith('INSERT INTO reports'))?.params).toEqual(
+      expect.arrayContaining([FIXTURE.reportTicketId, 'shytalk']),
+    );
+    const punishment = batch.find((s) => s.sql.startsWith('INSERT INTO punishments'));
+    expect(punishment?.params).toEqual(
+      expect.arrayContaining([FIXTURE.punishmentId, FIXTURE.reportTicketId, 'warning', HASHES.appealTokenHash]),
+    );
+    expect(punishment?.sql).toMatch(/lifted_at = NULL/);
+    expect(all).toContain('DELETE FROM appeals WHERE punishment_id = ?');
+  });
+
+  it('marks the punishment applied, so nothing is sent to ShyTalk, and uses a reserved address no mail reaches', () => {
+    expect(all).toContain("'applied'");
+    expect(sqlOf(batch)).not.toMatch(/'sending'/);
+    expect(JSON.stringify(batch)).toContain('@example.com');
+  });
+
+  it('passes every value as a parameter, as text', () => {
+    for (const s of batch) for (const p of s.params) expect(typeof p).toBe('string');
+  });
+});
+
+describe('main', () => {
+  beforeEach(() => {
+    cf.mockReset();
+    write.mockReset();
+  });
+
+  it('refuses without the file to write the tokens to', async () => {
+    await expect(main([])).rejects.toThrow('usage: node scripts/dev-fixture.ts <tokens-file>');
+    expect(cf).not.toHaveBeenCalled();
+  });
+
+  it('seeds the ShyDesk Non-Prod database only, then writes both tokens owner-only', async () => {
+    cf.mockReturnValue(JSON.stringify([{ success: true }]));
+    expect(await main(['/keys/fixture.env'], NOW)).toBe(0);
+
+    const [command, args, options] = cf.mock.calls[0] ?? [];
+    expect(command).toMatch(/\/cf$/);
+    expect(args?.slice(0, 3)).toEqual(['d1', 'query', DEV_DATABASE_ID]);
+    expect(DEV_DATABASE_ID).toBe('482eef16-a848-488a-a1fa-e859031aabd1');
+    expect(DEV_ACCOUNT_ID).toBe('5bf57d1deff03bfbb596674c1bdb30d4');
+    expect((options as { env: Record<string, string> }).env.CLOUDFLARE_ACCOUNT_ID).toBe(DEV_ACCOUNT_ID);
+
+    const [path, written, mode] = write.mock.calls[0] ?? [];
+    const text = typeof written === 'string' ? written : '';
+    expect(path).toBe('/keys/fixture.env');
+    expect(mode).toEqual({ mode: 0o600 });
+    const ticket = /^SHYDESK_SMOKE_TICKET_TOKEN=(\S+)$/m.exec(text)?.[1] ?? '';
+    const appeal = /^SHYDESK_SMOKE_APPEAL_TOKEN=(\S+)$/m.exec(text)?.[1] ?? '';
+    expect(ticket).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(appeal).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(ticket).not.toBe(appeal);
+
+    const batch = JSON.parse(String(args?.[args.indexOf('--batch') + 1])) as { params: string[] }[];
+    const params = batch.flatMap((s) => s.params);
+    expect(params).toContain(await hashKey(ticket));
+    expect(params).toContain(await hashKey(appeal));
+    expect(text).not.toContain(await hashKey(ticket));
+  });
+
+  it("fails naming cf's answer, and writes no tokens, when the seeding did not take", async () => {
+    cf.mockReturnValue(JSON.stringify([{ success: false, errors: ['no such table'] }]));
+    await expect(main(['/keys/fixture.env'], NOW)).rejects.toThrow(/did not take.*no such table/);
+    expect(write).not.toHaveBeenCalled();
+  });
+});
