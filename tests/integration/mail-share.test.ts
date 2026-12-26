@@ -23,6 +23,8 @@ const product = (id: string, share: number): Product => ({
   monthlyEmailShare: share,
   attachmentsKeepDays: 30,
   textKeepDays: 365,
+  privacyPolicyUrlEn: 'https://example.com/privacy',
+  privacyPolicyUrlId: 'https://example.com/id/privacy',
   testOrigins: [],
   createdAt: 0,
 });

@@ -31,6 +31,9 @@ describe('the demo host', () => {
   });
 
   it('can run on every deploy, updating what is there', () => {
+    // Without them its form does not show (shyden-labs/shydesk#78); updated too, as dev's row is already there.
+    expect(seed).toContain("'https://shyden.co.uk/privacy/', 'https://shyden.co.uk/id/privacy/'");
+    expect(seed).toMatch(/privacy_url_en = excluded\.privacy_url_en,\s+privacy_url_id = excluded\.privacy_url_id/);
     expect(seed.match(/ON CONFLICT \(id\) DO UPDATE/g)).toHaveLength(2);
   });
 
