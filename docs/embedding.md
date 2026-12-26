@@ -23,6 +23,11 @@ In **Admin > Products**, add the product with:
 - **Ticket page URL**: the page that shows a customer's ticket. The private
   link is this URL followed by `#t=<token>`. The token stays in the fragment,
   so it never reaches any server log.
+- **Privacy policy URLs**, English and Indonesian: the product's published
+  policy pages, both https. The contact form says above Send how long a request
+  is kept and links the policy: the Indonesian one when the piece reads in
+  Indonesian, the English one otherwise. Without both, the form does not show
+  and names the product (shyden-labs/shydesk#78).
 - A **support type** with any extra fields the form should ask for, and their
   labels and choices in the piece's other languages (a language left empty
   shows English).
