@@ -18,6 +18,10 @@ updates:
         versions: ['>=6.1.0']
     cooldown:
       default-days: 7
+      # Our own packages arrive at once (Shyden, 2026-11-20: every project moves to the latest version every time;
+      # shyden-labs/repo-template#426).
+      exclude:
+        - '@shyden-labs/*'
     open-pull-requests-limit: 10
     groups:
       # Vitest and @vitest/coverage-v8 must stay at one exact version
@@ -58,6 +62,10 @@ updates:
       interval: 'weekly'
     cooldown:
       default-days: 7
+      # The template's own releases are proven by its self-test and are to arrive at once; the wait is for other
+      # people's releases (shyden-labs/repo-template#413).
+      exclude:
+        - 'shyden-labs/*'
     open-pull-requests-limit: 10
     groups:
       # CONFIGURED, not described. Dependabot treats actions/cache,
@@ -76,11 +84,16 @@ updates:
       actions-subpaths:
         patterns:
           - 'actions/cache*'
+      # Every template workflow a project calls moves in one pull request, minor releases included.
+      repo-template:
+        patterns:
+          - 'shyden-labs/repo-template*'
       patch-updates:
         update-types:
           - 'patch'
         exclude-patterns:
           - 'actions/cache*'
+          - 'shyden-labs/repo-template*'
 
   # The exact Node CI runs (shyden-labs/repo-template#143): Dependabot opens one pull request per Node
   # release, which alone goes red if the release warns. Majors are chosen.
