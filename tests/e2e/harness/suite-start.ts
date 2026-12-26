@@ -9,11 +9,16 @@ import { SignJWT, exportJWK, generateKeyPair } from 'jose';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { createServer, type Server } from 'node:http';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname, join, normalize } from 'node:path';
 import { NPX_CLI } from '../../../scripts/command-path.ts';
 import {
+  CSP_REPORT_PATH,
+  CSP_REPORTS_PATH,
   E2E_ACCESS_AUD,
+  cspFailure,
+  cspViolation,
+  type CspViolation,
   E2E_ACCESS_TEAM,
   E2E_REP,
   demoPage,
@@ -49,7 +54,7 @@ export interface SuiteOptions {
 }
 
 export interface SuiteHandle {
-  /** Stops the pages server and the local ShyDesk. */
+  /** Stops the pages server and the local ShyDesk, then fails naming any style policy violation reported. */
   stop(): Promise<void>;
 }
 
@@ -112,9 +117,32 @@ async function startShydesk({ runsDir, base, suiteOrigins }: SuiteOptions): Prom
   );
 }
 
+/**
+ * Keeps each CSP violation report a page sends (shyden-labs/shydesk#447) and answers the list, so
+ * each test, and the run's end, fails on any. True when `request` was one of these two.
+ */
+function cspReports(request: IncomingMessage, response: ServerResponse, violations: CspViolation[]): boolean {
+  const path = new URL(request.url ?? '/', 'https://x').pathname;
+  if (request.method === 'POST' && path === CSP_REPORT_PATH) {
+    const chunks: Buffer[] = [];
+    request.on('data', (chunk: Buffer) => chunks.push(chunk));
+    request.on('end', () => {
+      violations.push(cspViolation(Buffer.concat(chunks).toString('utf8')));
+      response.writeHead(204).end();
+    });
+    return true;
+  }
+  if (request.method === 'GET' && path === CSP_REPORTS_PATH) {
+    response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(violations));
+    return true;
+  }
+  return false;
+}
+
 /** Serves the suite's pages, and each demo page pointed at the local ShyDesk, on `port`. */
-function servePages(port: number): Promise<Server> {
+function servePages(port: number, violations: CspViolation[]): Promise<Server> {
   const server = createServer((request, response) => {
+    if (cspReports(request, response, violations)) return;
     // The server listens on the LAN for the iPhone, so nothing outside the pages folder is served.
     let path = '';
     try {
@@ -171,7 +199,8 @@ function stopShydesk(server: ChildProcess, origin: string): Promise<void> {
 export async function startSuite(options: SuiteOptions): Promise<SuiteHandle> {
   const shydesk = await startShydesk(options);
   const origin = shydeskOrigin(options.base);
-  const pages = await servePages(options.port).catch(async (error: unknown) => {
+  const violations: CspViolation[] = [];
+  const pages = await servePages(options.port, violations).catch(async (error: unknown) => {
     await stopShydesk(shydesk, origin);
     throw error;
   });
@@ -183,6 +212,9 @@ export async function startSuite(options: SuiteOptions): Promise<SuiteHandle> {
           resolve();
         });
       });
+      // A report that came after its test's own check still fails the run, named.
+      const failure = cspFailure(violations);
+      if (failure !== undefined) throw new Error(failure);
     },
   };
 }
