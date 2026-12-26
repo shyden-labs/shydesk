@@ -22,6 +22,19 @@
   const current = /** @type {HTMLScriptElement | null} */ (document.currentScript);
   if (current === null || customElements.get('shydesk-support') !== undefined) return;
   const HOST = new URL(current.src).origin;
+
+  /**
+   * Whether a link is an https address. `new URL` throws on anything unreadable; it is used in place of `URL.parse`,
+   * which older browsers lack.
+   * @param {string} link
+   */
+  const isHttps = (link) => {
+    try {
+      return new URL(link).protocol === 'https:';
+    } catch {
+      return false;
+    }
+  };
   const TURNSTILE_URL = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
 
   /** Everything the customer reads. None says we, us, our, I, me, my, the team or solo (tests/unit/customer-copy.test.ts). */
@@ -305,7 +318,9 @@
         return;
       }
       const type = config.types[0];
-      if (type === undefined) this.settle('failed', this.text.cannotLoad);
+      // The notice links only an https policy, whatever the config says (shyden-labs/shydesk#452).
+      const policiesSafe = [config.privacy.en, config.privacy.id].every(isHttps);
+      if (type === undefined || !policiesSafe) this.settle('failed', this.text.cannotLoad);
       else this.buildForm(config, type);
     }
 
