@@ -87,6 +87,13 @@ export function validateProduct(p: ProductInput): string[] {
   if (!isWhole(p.monthlyEmailShare, 0)) errors.push('Monthly email share must be a whole number of 0 or more.');
   if (!isWhole(p.attachmentsKeepDays, 1)) errors.push('Attachment keep-days must be a whole number of 1 or more.');
   if (!isWhole(p.textKeepDays, 1)) errors.push('Text keep-days must be a whole number of 1 or more.');
+  // The form's privacy notice links both policies (shyden-labs/shydesk#78).
+  for (const [url, language] of [
+    [p.privacyPolicyUrlEn, 'English'],
+    [p.privacyPolicyUrlId, 'Indonesian'],
+  ] as const) {
+    if (parse(url)?.protocol !== 'https:') errors.push(`${language} privacy policy URL must be an https address.`);
+  }
   return errors;
 }
 

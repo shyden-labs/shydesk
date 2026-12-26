@@ -127,6 +127,11 @@ export function contactRoutes(deps: ContactDeps): Hono<ContactEnv> {
 
   app.get('/support-api/config', async (c) => {
     const product = c.var.product;
+    // Without both policy links the notice above Send cannot be drawn, so the form is not offered (shyden-labs/shydesk#78).
+    if (!product.privacyPolicyUrlEn || !product.privacyPolicyUrlId) {
+      const error = `The support form for ${product.name} is not set up yet: its English and Indonesian privacy policy links are missing.`;
+      return c.json({ error }, 503);
+    }
     const type = await getTicketType(c.env.DB, product.id);
     return c.json({
       product: { id: product.id, name: product.name },
