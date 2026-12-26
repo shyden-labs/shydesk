@@ -256,7 +256,7 @@ describe('cspFailure', () => {
         { page: 'http://h/dark.html', directive: 'style-src-elem', blocked: 'https://c.example/x.css' },
       ]),
     ).toBe(
-      "the support piece broke the page's style policy 2 times (shyden-labs/shydesk#447):\n" +
+      'a page with the support piece broke its style policy 2 times (shyden-labs/shydesk#447):\n' +
         '- http://h/contact.html: style-src-attr blocked inline ("color: red")\n' +
         '- http://h/dark.html: style-src-elem blocked https://c.example/x.css',
     );
@@ -264,7 +264,7 @@ describe('cspFailure', () => {
 
   it('says "1 time" for a single violation', () => {
     expect(cspFailure([{ page: 'p', directive: 'd', blocked: 'b' }])).toBe(
-      "the support piece broke the page's style policy 1 time (shyden-labs/shydesk#447):\n- p: d blocked b",
+      'a page with the support piece broke its style policy 1 time (shyden-labs/shydesk#447):\n- p: d blocked b',
     );
   });
 });

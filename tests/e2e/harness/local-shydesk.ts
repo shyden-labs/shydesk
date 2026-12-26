@@ -163,7 +163,7 @@ export function cspFailure(violations: CspViolation[]): string | undefined {
   const lines = violations.map(
     ({ page, directive, blocked, sample }) => `- ${page}: ${directive} blocked ${blocked}${sample === undefined ? '' : ` ("${sample}")`}`,
   );
-  return [`the support piece broke the page's style policy ${times} (shyden-labs/shydesk#447):`, ...lines].join('\n');
+  return [`a page with the support piece broke its style policy ${times} (shyden-labs/shydesk#447):`, ...lines].join('\n');
 }
 
 /** `npx` arguments for the local ShyDesk, its state kept in `stateDir`. */
