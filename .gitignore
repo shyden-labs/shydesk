@@ -12,3 +12,4 @@ dist/
 !.env.example
 .cloudflare/
 release/
+.superpowers/

@@ -84,3 +84,29 @@ describe('a bare ticket row after the text goes', () => {
     }
   });
 });
+
+// What one call may carry (shyden-labs/shydesk#432): R2 deletes at most 1000 keys, D1 binds at most 100 values.
+describe('a closed ticket with very many files', () => {
+  const stored = Array.from({ length: 600 }, (_, n) => ({
+    id: `a${String(n)}`,
+    r2_key: `k${String(n)}`,
+    thumb_key: `t${String(n)}`,
+    bytes: 1,
+  }));
+
+  it('asks R2 for at most 1000 keys at a time, each key once', async () => {
+    const { db } = standInDb((sql) => (sql.startsWith('SELECT id, r2_key') ? stored : []));
+    const asked: string[][] = [];
+    const bucket = { delete: (keys: string | string[]) => Promise.resolve(void asked.push([keys].flat())) };
+    await deleteAttachments(db, bucket, 't1', NOW);
+    expect(asked.map((keys) => keys.length)).toEqual([1000, 200]);
+    expect(new Set(asked.flat())).toEqual(new Set(stored.flatMap((a) => [a.r2_key, a.thumb_key])));
+  });
+
+  it('binds at most 100 values to any statement', async () => {
+    const { db, statements } = standInDb((sql) => (sql.startsWith('SELECT id, r2_key') ? stored : []));
+    await deleteAttachments(db, files, 't1', NOW);
+    expect(statements.some((s) => s.sql.startsWith('UPDATE attachments'))).toBe(true);
+    expect(Math.max(...statements.map((s) => s.values.length))).toBeLessThanOrEqual(100);
+  });
+});

@@ -31,6 +31,8 @@ async function seed(id = 'it-nt'): Promise<Product> {
       monthlyEmailShare: 100,
       attachmentsKeepDays: 30,
       textKeepDays: 365,
+      privacyPolicyUrlEn: 'https://example.com/privacy',
+      privacyPolicyUrlId: 'https://example.com/id/privacy',
     },
     1000,
   );

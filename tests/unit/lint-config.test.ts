@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import js from '@eslint/js';
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -77,5 +78,13 @@ describe('eslint.config.js', () => {
       'release/',
       '.superpowers/',
     ]);
+  });
+});
+
+describe('.gitignore', () => {
+  // Prettier skips what .gitignore names; a clone's own .git/info/exclude is not read by it
+  // (issue shyden-labs/shydesk#443).
+  it('names the session scratch folder, so format:check never reads it', () => {
+    expect(readFileSync(join(ROOT, '.gitignore'), 'utf8').split('\n')).toContain('.superpowers/');
   });
 });
