@@ -310,6 +310,19 @@ describe('the contact form', () => {
     expect(root.querySelector('form')).toBeNull();
   });
 
+  // shyden-labs/shydesk#452 AC3: the notice links only an https policy, whatever the config says.
+  it.each([
+    ['en', 'http://demo.example/privacy'],
+    ['en', 'javascript:alert(1)'],
+    ['id', 'http://demo.example/id/privacy'],
+    ['id', 'not a link'],
+  ] as const)('says it cannot load, and draws no form, when the %s policy link is %j', async (language, link) => {
+    routes['GET config'] = () => json({ ...config, privacy: { ...config.privacy, [language]: link } });
+    const { root } = await mount({ product: 'demo' }, 'The support form could not load here.');
+    expect(root.querySelector('form')).toBeNull();
+    expect(root.querySelector('a[href]')).toBeNull();
+  });
+
   it('sends every field, the files and the check token, then shows the private link and that it was mailed', async () => {
     const view = await contact();
     view.options.callback('token-1');
