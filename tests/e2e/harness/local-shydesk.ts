@@ -108,7 +108,62 @@ export function pageStylePolicy(html: string): string {
   const hashes = [...html.matchAll(/<style>([\s\S]*?)<\/style>/g)].map(
     ([, css = '']) => `'sha256-${createHash('sha256').update(css).digest('base64')}'`,
   );
-  return ["style-src 'self'", ...hashes].join(' ');
+  return `${["style-src 'self'", ...hashes].join(' ')}; report-uri ${CSP_REPORT_PATH}`;
+}
+
+/** Where the suite's pages send the browser's CSP violation reports (shyden-labs/shydesk#447). */
+export const CSP_REPORT_PATH = '/csp-report';
+
+/** Where a test reads every violation reported so far. */
+export const CSP_REPORTS_PATH = '/csp-reports';
+
+/** One style policy violation, as the browser reported it. */
+export interface CspViolation {
+  page: string;
+  directive: string;
+  blocked: string;
+  sample?: string;
+}
+
+/** How much of a report that cannot be read is kept, so the failure still shows what came. */
+const UNREADABLE_KEPT = 200;
+
+/**
+ * Reads one `report-uri` body (`{"csp-report": {...}}`). A body that cannot be read is kept, its
+ * start as the blocked source, so no report is ever dropped.
+ */
+export function cspViolation(body: string): CspViolation {
+  let report: Record<string, unknown>;
+  try {
+    const parsed = JSON.parse(body) as { 'csp-report'?: Record<string, unknown> };
+    report = parsed['csp-report'] ?? {};
+  } catch {
+    return { page: 'unreadable report', directive: 'unknown', blocked: body.slice(0, UNREADABLE_KEPT) };
+  }
+  const field = (...names: string[]): string | undefined => {
+    for (const name of names) {
+      const value = report[name];
+      if (typeof value === 'string' && value !== '') return value;
+    }
+    return undefined;
+  };
+  const sample = field('script-sample');
+  return {
+    page: field('document-uri') ?? 'unknown',
+    directive: field('effective-directive', 'violated-directive') ?? 'unknown',
+    blocked: field('blocked-uri') ?? 'unknown',
+    ...(sample === undefined ? {} : { sample }),
+  };
+}
+
+/** The failure naming every reported violation, or `undefined` when there was none. */
+export function cspFailure(violations: CspViolation[]): string | undefined {
+  if (violations.length === 0) return undefined;
+  const times = violations.length === 1 ? '1 time' : `${String(violations.length)} times`;
+  const lines = violations.map(
+    ({ page, directive, blocked, sample }) => `- ${page}: ${directive} blocked ${blocked}${sample === undefined ? '' : ` ("${sample}")`}`,
+  );
+  return [`the support piece broke the page's style policy ${times} (shyden-labs/shydesk#447):`, ...lines].join('\n');
 }
 
 /** `npx` arguments for the local ShyDesk, its state kept in `stateDir`. */
