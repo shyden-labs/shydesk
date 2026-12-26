@@ -64,7 +64,7 @@
     }
   },
   "dependencies": {
-    "hono": "4.13.28",
+    "hono": "5.0.5",
     "jose": "6.3.1",
     "mediabunny": "1.66.8"
   }
