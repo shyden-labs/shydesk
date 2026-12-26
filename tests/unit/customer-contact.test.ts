@@ -140,15 +140,6 @@ describe('GET /support-api/config', () => {
     });
   });
 
-  it.each(['privacy_url_en', 'privacy_url_id'])('refuses to set up the form, naming the product, while %s is missing', async (column) => {
-    const { config } = appWith({ product: { ...PRODUCT, [column]: null } });
-    const response = await config();
-    expect(response.status).toBe(503);
-    expect(await response.json()).toEqual({
-      error: 'The support form for ShyTalk is not set up yet: its English and Indonesian privacy policy links are missing.',
-    });
-  });
-
   it('gives no types while the product has no support type set up', async () => {
     const { config } = appWith({ type: null });
     expect(((await (await config()).json()) as { types: unknown[] }).types).toEqual([]);

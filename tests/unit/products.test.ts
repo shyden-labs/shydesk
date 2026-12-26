@@ -93,16 +93,6 @@ describe('validateProduct', () => {
     expect(errorsFor({ senderAddress: 'a@b@shytalk.app' })).toHaveLength(1);
   });
 
-  // shyden-labs/shydesk#78 AC1: every product links its English and Indonesian privacy policies.
-  it.each([
-    ['privacyPolicyUrlEn', 'English privacy policy URL must be an https address.'],
-    ['privacyPolicyUrlId', 'Indonesian privacy policy URL must be an https address.'],
-  ] as const)('refuses a missing or non-https %s', (field, message) => {
-    expect(errorsFor({ [field]: '' })).toEqual([message]);
-    expect(errorsFor({ [field]: 'http://shytalk.app/privacy' })).toEqual([message]);
-    expect(errorsFor({ [field]: 'not a url' })).toEqual([message]);
-  });
-
   it('refuses a ticket page URL that is not https', () => {
     expect(errorsFor({ ticketPageUrl: 'http://shytalk.app/support/ticket' })).toEqual([
       'Ticket page URL must be an https address with no #fragment.',

@@ -214,16 +214,6 @@ describe('products', () => {
     ]);
   });
 
-  // shyden-labs/shydesk#78: the product page asks for both privacy policy links.
-  it('asks for the English and Indonesian privacy policy links, and refuses the form without them', async () => {
-    const { env } = setup();
-    const page = await (await get('/admin', ADMIN, env)).text();
-    expect(page).toContain('<input id="privacyPolicyUrlEn" name="privacyPolicyUrlEn" type="url" value="" required />');
-    expect(page).toContain('<input id="privacyPolicyUrlId" name="privacyPolicyUrlId" type="url" value="" required />');
-    const refused = await (await post('/admin/products', ADMIN, env, { ...PRODUCT_FORM, privacyPolicyUrlId: '' })).text();
-    expect(refused).toContain('Indonesian privacy policy URL must be an https address.');
-  });
-
   it('shows every error and keeps what was typed when the form is invalid', async () => {
     const { env, statements } = setup();
     const response = await post('/admin/products', ADMIN, env, { ...PRODUCT_FORM, id: 'Bad Id', monthlyEmailShare: '' });

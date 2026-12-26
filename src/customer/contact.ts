@@ -34,10 +34,6 @@ const MAX_FIELD = 1_000;
 const MAX_EMAIL = 254;
 const HOUR = 3600;
 
-/** Read by the product's owner, not its customers, so it is not among the translated lines (shyden-labs/shydesk#78). */
-const notSetUp = (product: string): string =>
-  `The support form for ${product} is not set up yet: its English and Indonesian privacy policy links are missing.`;
-
 export interface ContactBindings extends Env, TestTicketSetting, Pick<TimerEnv, 'TICKET_TIMER'> {
   TURNSTILE_SECRET?: string;
   TICKET_TOKEN_KEY?: string;
@@ -131,10 +127,6 @@ export function contactRoutes(deps: ContactDeps): Hono<ContactEnv> {
 
   app.get('/support-api/config', async (c) => {
     const product = c.var.product;
-    // The notice above Send links both policies (shyden-labs/shydesk#78): without them the form is not shown.
-    if (!product.privacyPolicyUrlEn || !product.privacyPolicyUrlId) {
-      return c.json({ error: notSetUp(product.name) }, 503);
-    }
     const type = await getTicketType(c.env.DB, product.id);
     return c.json({
       product: { id: product.id, name: product.name },
