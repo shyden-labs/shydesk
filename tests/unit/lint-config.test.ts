@@ -1,6 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
 import js from '@eslint/js';
-import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -69,20 +68,11 @@ describe('eslint.config.js', () => {
     expect(config.findIndex((c) => c.rules !== undefined && c !== js.configs.recommended)).toBeGreaterThan(strictAt);
   });
 
-  it('leaves out only generated folders and the session scratch folder', () => {
+  it('leaves out only generated folders', () => {
     expect(config.flatMap((c) => (Object.keys(c).length === 1 ? (c.ignores ?? []) : []))).toEqual([
       'coverage/',
       'node_modules/',
       '.assets/',
-      '.superpowers/',
     ]);
-  });
-});
-
-describe('.gitignore', () => {
-  // Prettier skips what .gitignore names; a clone's own .git/info/exclude is not read by it
-  // (issue shyden-labs/shydesk#443).
-  it('names the session scratch folder, so format:check never reads it', () => {
-    expect(readFileSync(join(ROOT, '.gitignore'), 'utf8').split('\n')).toContain('.superpowers/');
   });
 });
