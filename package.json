@@ -15,7 +15,8 @@
     "build": "tsc --noEmit -p .",
     "prepare": "husky",
     "test:integration": "vitest run --config vitest.integration.config.ts",
-    "test:e2e:pw": "playwright test --config playwright.config.ts",
+    "test:browsers": "bash scripts/browsers.sh chromium chrome firefox msedge",
+    "test:browsers:webkit": "bash scripts/browsers.sh webkit",
     "test:e2e:device": "wdio run wdio.conf.ts; status=$?; node scripts/e2e-totals.ts .e2e-runs tests/e2e && exit $status"
   },
   "devDependencies": {
