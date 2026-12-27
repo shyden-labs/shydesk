@@ -35,10 +35,10 @@ the identical set. A WebdriverIO spec named `<name>.desktop.e2e.ts` (first line
 
 ## Desktop (CI)
 
-`npm run test:e2e:pw` (`playwright.config.ts`) runs on two machines, each
-starting the same local ShyDesk first. Under repo-template's CI (shyden-labs/shydesk#374) the
-end-to-end suites run against TEST in each release (`test:suites`), not before a merge.
-Each machine starts ShyDesk with `tests/e2e-pw/global-setup.ts`: one runs Chromium, Chrome,
+Every pull request runs the suite (`playwright.config.ts`) through repo-template's `browsers`
+check, on two machines: `npm run test:browsers` and `npm run test:browsers:webkit`
+(shyden-labs/shydesk#424). Each machine starts its own local ShyDesk with
+`tests/e2e-pw/global-setup.ts`: one runs Chromium, Chrome,
 Firefox and Edge on Linux, and one runs WebKit on macOS, which plays video with Apple's media
 player as Safari does. On Linux, Playwright's WebKit now and then refuses a `blob:` video
 (shyden-labs/shydesk#188). Tests act only through
@@ -48,9 +48,9 @@ file chooser. Each spec takes `test` and `expect` from
 from before it loads: Playwright switches interception off and on with a page's
 `filechooser` listeners without waiting, and a pick that raced that switch got
 no chooser on Firefox (shyden-labs/shydesk#327). `pickFile` refuses any other
-page. The shared package's `one-suite` check fails unless every browser ran the
-same tests and the same assertions, and the job fails unless both machines'
-suites passed.
+page. On each machine, the shared package's `one-suite` check fails unless every
+browser there ran every test, with the same assertions, and skipped none
+(`scripts/browsers.sh`).
 
 ## Phones
 
