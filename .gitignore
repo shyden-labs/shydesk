@@ -4,6 +4,7 @@ coverage/
 dist/
 .wrangler/
 .e2e-runs/
+test-results/
 .assets/
 
 .dev.vars*
