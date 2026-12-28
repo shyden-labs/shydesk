@@ -1,0 +1,77 @@
+/**
+ * On a host page reserving the height docs/embedding.md gives, the support piece keeps one height from first
+ * paint until its form is ready, so nothing below it moves (shyden-labs/shydesk#465 AC3; web.dev, "Optimize
+ * Cumulative Layout Shift": reserve space for embeds, https://web.dev/articles/optimize-cls). Each test holds the
+ * piece's script, then its first request, so the page is measured before the piece runs and while it loads.
+ * One test per language the piece speaks, with the widths and both page themes inside it.
+ */
+import type { Page } from '@playwright/test';
+import { expect, test } from './harness/test.ts';
+import { SEEDED_TICKET_TOKEN } from '../e2e/harness/local-shydesk.ts';
+
+/** The narrowest phone width, a common phone width, then a desktop width. */
+const WIDTHS = [320, 375, 1280] as const;
+
+/** Each view's host page, with the request whose answer turns its loading line into the form. */
+const VIEWS = [
+  { name: 'contact, light page', path: '/contact.html?product=demo', route: 'config' },
+  { name: 'contact, dark page', path: '/dark.html?product=demo', route: 'config' },
+  { name: 'ticket', path: `/support/ticket?seeded#t=${SEEDED_TICKET_TOKEN}`, route: 'ticket' },
+] as const;
+
+/** The piece's height in CSS pixels, as the page lays it out. */
+async function pieceHeight(page: Page): Promise<number> {
+  const box = await page.locator('shydesk-support').boundingBox();
+  if (box === null) throw new Error('the support piece is not laid out');
+  return box.height;
+}
+
+/** A request held until `release` is called. */
+function holder(): { held: Promise<void>; release: () => void } {
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { held, release };
+}
+
+/** Opens `path` and gives the piece's height before its script runs, while it loads, and once its form is ready. */
+async function heightsToReady(page: Page, path: string, route: string): Promise<{ firstPaint: number; loading: number; ready: number }> {
+  const script = holder();
+  const answer = holder();
+  await page.route('**/embed.js', async (request) => {
+    await script.held;
+    await request.continue();
+  });
+  await page.route(`**/support-api/${route}?*`, async (request) => {
+    await answer.held;
+    await request.continue();
+  });
+  await page.goto(path, { waitUntil: 'commit' });
+  await expect(page.locator('shydesk-support')).toBeAttached();
+  const firstPaint = await pieceHeight(page);
+  script.release();
+  const piece = page.locator('shydesk-support');
+  await expect(piece).toHaveAttribute('data-state', 'loading');
+  const loading = await pieceHeight(page);
+  answer.release();
+  await expect(piece).toHaveAttribute('data-state', 'ready');
+  const ready = await pieceHeight(page);
+  await page.unrouteAll({ behavior: 'wait' });
+  return { firstPaint, loading, ready };
+}
+
+for (const language of ['en', 'id', 'th', 'vi', 'zh'] as const) {
+  test(`the support piece keeps the reserved height from first paint to its ready form in ${language}`, async ({ page }) => {
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 800 });
+      for (const view of VIEWS) {
+        const at = view.path.includes('#') ? view.path.replace('#', `&lang=${language}#`) : `${view.path}&lang=${language}`;
+        const heights = await heightsToReady(page, at, view.route);
+        const where = `${view.name} at ${String(width)} px`;
+        expect.soft(heights.loading, `${where}: first paint, then loading`).toBe(heights.firstPaint);
+        expect.soft(heights.ready, `${where}: first paint, then the ready form`).toBe(heights.firstPaint);
+      }
+    }
+  });
+}
