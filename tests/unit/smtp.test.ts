@@ -109,12 +109,45 @@ const login = { user: 'no-reply@shyden.co.uk', pass: 'secret-pass' };
 const mail: SmtpMail = {
   from: 'no-reply@shyden.co.uk',
   to: 'customer@example.com',
-  subject: 'Your support request: something new',
-  text: 'There is a new update on your support request.\nOpen it here: https://shyden.co.uk/support/t/abc',
+  subject: 'Your ShyTalk support request',
+  text: 'Your support request can be viewed here:\nhttps://shyden.co.uk/support/t/abc',
 };
 const now = new Date('2026-11-05T01:02:03Z');
 
 describe('sendSmtp', () => {
+  // shyden-labs/shydesk#324: the time of each step, so a slow send names the step that is slow.
+  it('reports how long each step took, from the greeting to QUIT, by the clock it is given', async () => {
+    const server = new StandIn(HAPPY);
+    let call = 0;
+    let at = 0;
+    // Each reading is one later than the gap before: 0, 1, 3, 6, ... so step n took n.
+    const clock = () => (at += call++);
+    let reported: Record<string, number> | undefined;
+    await sendSmtp(server, login, mail, now, { clock, report: (times) => (reported = times) });
+    expect(reported).toEqual({
+      greeting: 1,
+      ehlo: 2,
+      starttls: 3,
+      'ehlo-tls': 4,
+      auth: 5,
+      'mail-from': 6,
+      'rcpt-to': 7,
+      data: 8,
+      message: 9,
+      quit: 10,
+    });
+  });
+
+  it('reports the steps up to and including the one the server refused', async () => {
+    const server = new StandIn({ ...HAPPY, AUTH: '535 Incorrect authentication data' });
+    let call = 0;
+    let at = 0;
+    const clock = () => (at += call++);
+    let reported: Record<string, number> | undefined;
+    await expect(sendSmtp(server, login, mail, now, { clock, report: (times) => (reported = times) })).rejects.toThrow('auth');
+    expect(reported).toEqual({ greeting: 1, ehlo: 2, starttls: 3, 'ehlo-tls': 4, auth: 5 });
+  });
+
   it('runs EHLO, STARTTLS, EHLO, AUTH PLAIN, MAIL FROM, RCPT TO, DATA and QUIT in order, then closes', async () => {
     const server = new StandIn(HAPPY);
     await sendSmtp(server, login, mail, now);
@@ -153,7 +186,7 @@ describe('sendSmtp', () => {
     expect(lines.slice(0, 4)).toEqual([
       'From: no-reply@shyden.co.uk',
       'To: customer@example.com',
-      'Subject: Your support request: something new',
+      'Subject: Your ShyTalk support request',
       'Date: Thu, 05 Nov 2026 01:02:03 GMT',
     ]);
     expect(lines[4]).toMatch(/^Message-ID: <[0-9a-f-]{36}@shyden\.co\.uk>$/);
@@ -163,11 +196,7 @@ describe('sendSmtp', () => {
       'Content-Transfer-Encoding: 8bit',
       '',
     ]);
-    expect(lines.slice(9)).toEqual([
-      'There is a new update on your support request.',
-      'Open it here: https://shyden.co.uk/support/t/abc',
-      '.',
-    ]);
+    expect(lines.slice(9)).toEqual(['Your support request can be viewed here:', 'https://shyden.co.uk/support/t/abc', '.']);
   });
 
   // A body line starting with a dot would otherwise end the message early (RFC 5321 4.5.2).
@@ -185,6 +214,27 @@ describe('sendSmtp', () => {
     const lines = (server.sent.find((line) => line.includes('\r\n')) ?? '').split('\r\n');
     expect(lines.slice(-7)).toEqual(['a', '..', 'b', '..', 'c', '..end', '.']);
     expect(lines.every((line) => !/[\r\n]/.test(line))).toBe(true);
+  });
+
+  // RFC 2047 section 2: an encoded word is at most 75 characters, its line at most 76 (shyden-labs/shydesk#363).
+  it('splits a long non-ASCII subject and sender name into encoded words on folded lines, no character cut', async () => {
+    const server = new StandIn(HAPPY);
+    const subject = 'คำขอความช่วยเหลือ Yawelo Idle ของคุณ 🎉'.repeat(3);
+    const fromName = 'ความช่วยเหลือ Yawelo Idle '.repeat(2);
+    await sendSmtp(server, login, { ...mail, subject, fromName }, now);
+    const [head = ''] = (server.sent.find((line) => line.includes('\r\n')) ?? '').split('\r\n\r\n');
+    const encoded = head.split('\r\n').filter((line) => line.includes('=?'));
+    expect(encoded.length).toBeGreaterThan(5);
+    expect(encoded.filter((line) => line.length > 76)).toEqual([]);
+    const headers = head.replaceAll(/\r\n (?==\?)/g, '');
+    const read = (name: string) =>
+      [...(new RegExp(`^${name}: (.*)$`, 'm').exec(headers)?.[1] ?? '').matchAll(/=\?UTF-8\?B\?([^?]*)\?=/g)]
+        // Decoded one word at a time, as a mail app does: a character cut in two would read as a replacement mark.
+        .map(([, word = '']) => new TextDecoder().decode(Uint8Array.from(atob(word), (c) => c.codePointAt(0) ?? 0)))
+        .join('');
+    expect(read('Subject')).toBe(subject);
+    expect(read('From')).toBe(fromName);
+    expect(head).toMatch(/\?=\s+<no-reply@shyden\.co\.uk>\r\n/);
   });
 
   it('encodes a subject with non-ASCII characters as RFC 2047 UTF-8 base64', async () => {
@@ -222,12 +272,26 @@ describe('sendSmtp', () => {
     expect(server.sent).toEqual([]);
   });
 
+  // A From: with the product's name, not a bare address, reads as a real sender to spam filters (shyden-labs/shydesk#275).
+  it.each([
+    ['ShyTalk support', 'From: "ShyTalk support" <no-reply@shyden.co.uk>'],
+    ['Say "hi" \\ support', 'From: "Say \\"hi\\" \\\\ support" <no-reply@shyden.co.uk>'],
+    ['Dukungan Ýawelo', `From: =?UTF-8?B?${Buffer.from('Dukungan Ýawelo').toString('base64')}?= <no-reply@shyden.co.uk>`],
+  ])('names the sender %j in the From: header', async (fromName, header) => {
+    const server = new StandIn(HAPPY);
+    await sendSmtp(server, login, { ...mail, fromName }, now);
+    const lines = (server.sent.find((line) => line.includes('\r\n')) ?? '').split('\r\n');
+    expect(lines[0]).toBe(header);
+    expect(server.sent).toContain('MAIL FROM:<no-reply@shyden.co.uk>');
+  });
+
   // Header injection: a CR or LF would start a new header or command.
   it.each([
     ['subject', { subject: 'Hi\r\nBcc: x@example.com' }],
     ['subject', { subject: 'Hi\nBcc: x@example.com' }],
     ['to', { to: 'a@example.com\r\nRCPT TO:<b@example.com>' }],
     ['from', { from: 'a@example.com\n' }],
+    ['fromName', { fromName: 'ShyTalk support\r\nBcc: x@example.com' }],
   ])('refuses a CR or LF in the %s before opening the dialogue', async (field, change) => {
     const server = new StandIn(HAPPY);
     await expect(sendSmtp(server, login, { ...mail, ...change }, now)).rejects.toThrow(

@@ -117,10 +117,12 @@ describe('the ticket timer in wrangler.jsonc', () => {
     });
   });
 
-  // shyden-labs/shydesk#13 AC2: live is served on its own domain, never on workers.dev.
-  it('serves live on shydesk.dpdns.org as a custom domain', () => {
+  // shyden-labs/shydesk#273 AC1 (Shyden, 2026-11-23, replacing shyden-labs/shydesk#13 AC2's "never on workers.dev"):
+  // live keeps its current host and is also served on its workers.dev address, which support.shyden.co.uk's
+  // forwarder targets and which nobody else can take over.
+  it('serves live on shydesk.dpdns.org as a custom domain and on its workers.dev address', () => {
     expect(config.routes).toEqual([{ pattern: 'shydesk.dpdns.org', custom_domain: true }]);
-    expect(config.workers_dev).toBe(false);
+    expect(config.workers_dev).toBe(true);
   });
 
   // Routes are inherited by an environment: without its own empty list, a dev deploy would claim live's domain.

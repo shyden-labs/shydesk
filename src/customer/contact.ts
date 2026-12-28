@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import type { Env } from '../env.ts';
 import { hit } from '../limits.ts';
 import { sendNoReply, type Deliver } from '../mail/notify.ts';
-import { getTicketType, type Product, type SupportField, type TicketType } from '../products.ts';
+import { getTicketType, PIECE_LANGUAGES, type PieceLanguage, type Product, type SupportField, type TicketType } from '../products.ts';
 import { AttachmentError, createTicket, ticketLink } from '../tickets/create.ts';
 import { testSiteReply, ticketPageFor } from '../tickets/test-site.ts';
 import { isTestTicket, TEST_TICKET_CLEAR_MS, type TestTicketSetting } from '../tickets/test-tickets.ts';
@@ -34,6 +34,15 @@ const MAX_FIELD = 1_000;
 const MAX_EMAIL = 254;
 const HOUR = 3600;
 
+/**
+ * The notice above Send links both policies (shyden-labs/shydesk#78), so without them neither the form nor a request is
+ * taken (shyden-labs/shydesk#452). Read by the product's owner, not its customers, so it is not among the translated lines.
+ */
+const notSetUp = (product: Product): string | undefined =>
+  product.privacyPolicyUrlEn && product.privacyPolicyUrlId
+    ? undefined
+    : `The support form for ${product.name} is not set up yet: its English and Indonesian privacy policy links are missing.`;
+
 export interface ContactBindings extends Env, TestTicketSetting, Pick<TimerEnv, 'TICKET_TIMER'> {
   TURNSTILE_SECRET?: string;
   TICKET_TOKEN_KEY?: string;
@@ -60,12 +69,15 @@ interface Request {
   fields: Record<string, string>;
   attachmentIds: string[];
   turnstileToken: string;
+  /** The language the form was shown in; null for English (shyden-labs/shydesk#363). */
+  language: PieceLanguage | null;
 }
 
 type Parsed = { ok: true; value: Request } | { ok: false; errors: Record<string, string> } | { ok: false; unreadable: true };
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+const isPieceLanguage = (v: unknown): v is PieceLanguage => typeof v === 'string' && Object.hasOwn(PIECE_LANGUAGES, v);
 
 function fieldErrors(fields: SupportField[], given: Record<string, string>, errors: Record<string, string>): Record<string, string> {
   const kept: Record<string, string> = {};
@@ -99,6 +111,8 @@ function parse(body: unknown, type: TicketType): Parsed {
     fields: {},
     attachmentIds: attachmentIds as string[],
     turnstileToken: text(body.turnstileToken),
+    // Never refused: a language ShyDesk has no words for gets English emails.
+    language: isPieceLanguage(body.language) ? body.language : null,
   };
   if (value.email.length > MAX_EMAIL || !isEmailAddress(value.email)) errors.email = MESSAGES.emailInvalid;
   if (value.subject === '') errors.subject = MESSAGES.subjectRequired;
@@ -122,6 +136,8 @@ export function contactRoutes(deps: ContactDeps): Hono<ContactEnv> {
 
   app.get('/support-api/config', async (c) => {
     const product = c.var.product;
+    const error = notSetUp(product);
+    if (error !== undefined) return c.json({ error }, 503);
     const type = await getTicketType(c.env.DB, product.id);
     return c.json({
       product: { id: product.id, name: product.name },
@@ -130,11 +146,15 @@ export function contactRoutes(deps: ContactDeps): Hono<ContactEnv> {
       turnstileSiteKey: c.env.TURNSTILE_SITE_KEY ?? '',
       maxAttachments: MAX_ATTACHMENTS,
       maxVideoSeconds: MAX_VIDEO_SECONDS,
+      privacy: { en: product.privacyPolicyUrlEn, id: product.privacyPolicyUrlId },
+      keepDays: { attachments: product.attachmentsKeepDays, text: product.textKeepDays },
     });
   });
 
   app.post('/support-api/tickets', async (c) => {
     const product = c.var.product;
+    const error = notSetUp(product);
+    if (error !== undefined) return c.json({ error }, 503);
     const type = await getTicketType(c.env.DB, product.id);
     if (!type) return c.json({ error: MESSAGES.notFound }, 404);
     let body: unknown;
@@ -189,10 +209,11 @@ export function contactRoutes(deps: ContactDeps): Hono<ContactEnv> {
     }
     const testOrigin = c.var.testOrigin;
     const link = ticketLink(ticketPageFor(product, testOrigin), token);
-    const lead = testOrigin === null ? undefined : testSiteReply(product.name);
+    const lead = testOrigin === null ? undefined : testSiteReply(product.name, request.language);
     const mailed = await sendNoReply(c.env, product, request.email, link, deps.deliver, new Date(now), {
       ticketId,
       messageId: null,
+      language: request.language,
       ...(lead === undefined ? {} : { lead }),
     });
     return c.json({ ticketLink: link, emailSent: mailed === 'sent' }, 201);

@@ -90,6 +90,7 @@ async function notifyCustomer(c: DeskContext, deliver: Deliver, ticket: DeskTick
     {
       ticketId: ticket.id,
       messageId,
+      language: ticket.language,
     },
   );
 }

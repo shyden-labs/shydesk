@@ -28,6 +28,9 @@ export interface ProductInput {
   monthlyEmailShare: number;
   attachmentsKeepDays: number;
   textKeepDays: number;
+  /** The product's privacy policy in English and in Indonesian, linked above Send (shyden-labs/shydesk#78). */
+  privacyPolicyUrlEn: string;
+  privacyPolicyUrlId: string;
 }
 
 const PRODUCT_ID = /^[a-z0-9-]{2,40}$/;
@@ -84,6 +87,13 @@ export function validateProduct(p: ProductInput): string[] {
   if (!isWhole(p.monthlyEmailShare, 0)) errors.push('Monthly email share must be a whole number of 0 or more.');
   if (!isWhole(p.attachmentsKeepDays, 1)) errors.push('Attachment keep-days must be a whole number of 1 or more.');
   if (!isWhole(p.textKeepDays, 1)) errors.push('Text keep-days must be a whole number of 1 or more.');
+  // The form's privacy notice links both policies (shyden-labs/shydesk#78).
+  for (const [url, language] of [
+    [p.privacyPolicyUrlEn, 'English'],
+    [p.privacyPolicyUrlId, 'Indonesian'],
+  ] as const) {
+    if (parse(url)?.protocol !== 'https:') errors.push(`${language} privacy policy URL must be an https address.`);
+  }
   return errors;
 }
 
@@ -117,6 +127,9 @@ interface ProductRow {
   monthly_email_share: number;
   attachments_keep_days: number;
   text_keep_days: number;
+  /** Null for a product saved before shyden-labs/shydesk#78. */
+  privacy_url_en: string | null;
+  privacy_url_id: string | null;
   created_at: number;
 }
 
@@ -130,11 +143,14 @@ const fromRow = (r: ProductRow): Product => ({
   monthlyEmailShare: r.monthly_email_share,
   attachmentsKeepDays: r.attachments_keep_days,
   textKeepDays: r.text_keep_days,
+  // A product saved before the links existed has none: its contact form says it is not set up.
+  privacyPolicyUrlEn: r.privacy_url_en ?? '',
+  privacyPolicyUrlId: r.privacy_url_id ?? '',
   createdAt: r.created_at,
 });
 
 const PRODUCT_COLUMNS =
-  'id, name, sender_address, ticket_page_url, allowed_origins_json, test_origins_json, monthly_email_share, attachments_keep_days, text_keep_days, created_at';
+  'id, name, sender_address, ticket_page_url, allowed_origins_json, test_origins_json, monthly_email_share, attachments_keep_days, text_keep_days, privacy_url_en, privacy_url_id, created_at';
 
 /** Adds a product, or updates it in place keeping when it was created. Throws SettingsError. */
 export async function saveProduct(db: D1Database, p: ProductInput, now = Date.now()): Promise<void> {
@@ -148,12 +164,13 @@ export async function saveProduct(db: D1Database, p: ProductInput, now = Date.no
     .bind(appealTypeId(p.id), p.id, 'appeal', 'Appeal', '[]', '[]', 1);
   const product = db
     .prepare(
-      `INSERT INTO products (${PRODUCT_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO products (${PRODUCT_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (id) DO UPDATE SET name = excluded.name, sender_address = excluded.sender_address,
          ticket_page_url = excluded.ticket_page_url, allowed_origins_json = excluded.allowed_origins_json,
          test_origins_json = excluded.test_origins_json,
          monthly_email_share = excluded.monthly_email_share, attachments_keep_days = excluded.attachments_keep_days,
-         text_keep_days = excluded.text_keep_days`,
+         text_keep_days = excluded.text_keep_days, privacy_url_en = excluded.privacy_url_en,
+         privacy_url_id = excluded.privacy_url_id`,
     )
     .bind(
       p.id,
@@ -165,6 +182,8 @@ export async function saveProduct(db: D1Database, p: ProductInput, now = Date.no
       p.monthlyEmailShare,
       p.attachmentsKeepDays,
       p.textKeepDays,
+      p.privacyPolicyUrlEn,
+      p.privacyPolicyUrlId,
       now,
     );
   await db.batch([product, appealType]);
@@ -235,6 +254,16 @@ export async function listStaff(db: D1Database): Promise<StaffInput[]> {
   }));
 }
 
+/** The languages the shared piece reads in beside English (shyden-labs/shydesk#309), by what the admin page calls them. */
+export const PIECE_LANGUAGES = { id: 'Indonesian', th: 'Thai', vi: 'Vietnamese', zh: 'Chinese' } as const;
+export type PieceLanguage = keyof typeof PIECE_LANGUAGES;
+
+/** A field as a customer reads it in another language, its options in the same order. What is sent and stored stays English. */
+export interface FieldWords {
+  label: string;
+  options?: string[];
+}
+
 /** An extra field on a product's support form. */
 export interface SupportField {
   label: string;
@@ -242,6 +271,8 @@ export interface SupportField {
   required: boolean;
   /** A choice list's options. */
   options?: string[];
+  /** A language with no words here shows the field in English. */
+  words?: Partial<Record<PieceLanguage, FieldWords>>;
 }
 
 export interface TicketTypeInput {

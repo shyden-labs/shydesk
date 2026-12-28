@@ -10,13 +10,21 @@ lack.
 
 `scripts/branch-rules-setup.ts` sets three merge settings and reads each back:
 
-- `develop`'s ruleset allows **squash** alone, so a red commit later fixed on
-  a ticket's branch never lands on `develop` by itself.
+- `develop`'s ruleset allows **squash**, so a red commit later fixed on a
+  ticket's branch never lands on `develop` by itself, and **merge commit** for
+  the one kind of pull request that brings `main` in (issue
+  shyden-labs/shydesk#364, copying shyden-labs/repo-template#236; Shyden
+  2026-12-06). `scripts/develop-history.ts` fails CI on any merge commit that
+  lands on `develop` without bringing in `main`'s commits.
 - `main`'s ruleset allows **merge commit** alone, so a release cut lands
   whole, as one merge commit.
 - The repository's "Allow rebase merging" is **off**, since neither branch
   takes a rebase. Squash merging and merge commits stay on, since each branch
   needs one of them.
+
+Every required check is pinned to GitHub Actions (app 15368), so a status of
+the same name posted by any other app does not count (shyden-labs/repo-template#282).
+The read-back names any check that is not pinned.
 
 It refuses to update a ruleset whose bypass list it cannot read (GitHub hides
 it from anyone without admin rights), since the update could drop a bypass.
@@ -114,7 +122,18 @@ The rules are set by the operator (rulesets need admin rights):
 
 Then read back `rules/branches/develop` (the four checks, strict) and
 `rules/branches/main` (the four checks and `release-cut`, not strict), with
-`develop` allowing squash alone and `main` merge commits alone.
+`develop` allowing squash and merge commits and `main` merge commits alone,
+every check pinned to app 15368.
+
+## Every branch takes `main` in (issue shyden-labs/shydesk#364)
+
+Shyden's ruling of 2026-12-06 (shyden-labs/repo-template#236, the git-flow
+standard): every branch merges `origin/main` into itself, by a merge and never
+a rebase, before its checks run. `.githooks/pre-push` does the merge when the
+branch lacks `main` and stops so the push is run again on the merged code;
+CI's "The branch contains main" step fails a pull request whose branch still
+lacks it. Whatever reaches `develop` from `main` lands as a merge commit,
+never a squash.
 
 `main`'s checks are not enforced when `main` is created (`do_not_enforce_on_create`,
 issue shyden-labs/repo-template#171). Its first commit is never a pull request,

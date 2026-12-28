@@ -7,7 +7,8 @@
  * served with its piece pointed at this ShyDesk.
  */
 import { createHash } from 'node:crypto';
-import { TARGETS, type Target } from './targets.ts';
+import { desktopProjects } from '@shyden-labs/playwright-devices/desktop';
+import { TARGETS } from './targets.ts';
 
 /** The ShyDesk the demo page loads the piece from when deployed. */
 export const NON_PROD_SHYDESK = 'https://shydesk.shydesk-non-prod.workers.dev';
@@ -40,16 +41,27 @@ export function shydeskOrigin(suiteOrigin: string): string {
 /** The ban notice token of the seeded punishment `target` appeals (shyden-labs/shydesk#61): one each, as all share one ShyDesk. */
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
 
-export const seededAppealToken = (target: Target): string => `e2e-appeal-${target}`;
+export const seededAppealToken = (target: string): string => `e2e-appeal-${target}`;
+
+/** Every target that appeals: the WebdriverIO targets and the Playwright browsers (shyden-labs/shydesk#176), once each. */
+const APPEALING = [...new Set<string>([...TARGETS, ...desktopProjects().map((project) => project.name ?? '')])];
+
+/** The demo product's one extra field in each language, read back by Google Cloud Translation (shyden-labs/shydesk#309). */
+export const DEVICE_WORDS = {
+  id: { label: 'Perangkat' },
+  th: { label: 'อุปกรณ์' },
+  vi: { label: 'Thiết bị' },
+  zh: { label: '设备' },
+};
 
 /** The seed for the local D1, after the migrations; the demo product is also allowed on `otherOrigins`. */
 export function seedSql(suiteOrigin: string, otherOrigins: readonly string[] = []): string {
   const allowed = [...new Set([suiteOrigin, ...otherOrigins])];
   for (const origin of allowed) if (!PLAIN_ORIGIN.test(origin)) throw new Error(`${origin} is not a plain origin`);
   const product = (id: string, name: string, origins: readonly string[], testOrigins: readonly string[] = [], page = '/support/ticket') =>
-    `INSERT INTO products (id, name, sender_address, ticket_page_url, allowed_origins_json, test_origins_json, monthly_email_share, created_at) VALUES ` +
-    `('${id}', '${name}', 'no-reply@example.com', '${origins[0] ?? ''}${page}', '${JSON.stringify(origins)}', '${JSON.stringify(testOrigins)}', 100, 0);`;
-  const fields = JSON.stringify([{ label: 'Device', kind: 'text', required: true }]);
+    `INSERT INTO products (id, name, sender_address, ticket_page_url, allowed_origins_json, test_origins_json, monthly_email_share, privacy_url_en, privacy_url_id, created_at) VALUES ` +
+    `('${id}', '${name}', 'no-reply@example.com', '${origins[0] ?? ''}${page}', '${JSON.stringify(origins)}', '${JSON.stringify(testOrigins)}', 100, '${origins[0] ?? ''}/privacy-en.html', '${origins[0] ?? ''}/privacy-id.html', 0);`;
+  const fields = JSON.stringify([{ label: 'Device', kind: 'text', required: true, words: DEVICE_WORDS }]);
   return [
     product('demo', 'Demo', allowed),
     product('demo-elsewhere', 'Elsewhere', ['https://elsewhere.example']),
@@ -64,7 +76,7 @@ export function seedSql(suiteOrigin: string, otherOrigins: readonly string[] = [
     `INSERT INTO attachments (id, product_id, ticket_id, message_id, r2_key, thumb_key, mime, bytes, state, created_at) VALUES ('seeded-photo', 'demo', 'seeded', 'seeded-message', 'gone', 'gone-thumb', 'image/jpeg', 1, 'deleted', 0);`,
     `INSERT INTO ticket_types (id, product_id, kind, name, fields_json, reasons_json, enabled) VALUES ('demo:report', 'demo', 'report', 'Report', '[]', '["Cheating"]', 1);`,
     `INSERT INTO tickets (id, product_id, type_id, status, customer_email, subject, category, fields_json, token_hash, created_at, updated_at, seq) VALUES ('seeded-report', 'demo', 'demo:report', 'closed', '', 'Cheating: player p-2', 'Cheating', '{}', '${sha256('e2e-unused-report-token')}', 0, 0, 0);`,
-    ...TARGETS.map(
+    ...APPEALING.map(
       (target) =>
         `INSERT INTO punishments (id, product_id, report_ticket_id, subject_user_id, punishment_key, label, duration_seconds, applied_by, created_at, send_state, appeal_token_hash) VALUES ('seeded-ban-${target}', 'demo', 'seeded-report', 'p-2', 'ban-7d', 'Ban 7 days', 604800, '${E2E_REP}', 0, 'applied', '${sha256(seededAppealToken(target))}');`,
     ),
@@ -74,13 +86,17 @@ export function seedSql(suiteOrigin: string, otherOrigins: readonly string[] = [
   ].join('\n');
 }
 
-/** The demo page with its piece loaded from `shydesk` for `product`. */
-export function demoPage(html: string, shydesk: string, product: string): string {
+/** The demo page with its piece loaded from `shydesk` for `product`, page and piece both in `language`. */
+export function demoPage(html: string, shydesk: string, product: string, language = 'en'): string {
+  if (!/^[a-z]{2}(-[a-z]+)?$/i.test(language)) throw new Error(`${language} is not a language tag`);
   if (!PRODUCT_ID.test(product)) throw new Error(`${product} is not a product id`);
   if (!html.includes(`${NON_PROD_SHYDESK}/embed.js`) || !html.includes('product="demo"')) {
     throw new Error('the demo page no longer loads the Non-Prod piece for product "demo"');
   }
-  return html.replace(`${NON_PROD_SHYDESK}/embed.js`, `${shydesk}/embed.js`).replace('product="demo"', `product="${product}"`);
+  return html
+    .replace(`${NON_PROD_SHYDESK}/embed.js`, `${shydesk}/embed.js`)
+    .replace('product="demo"', `product="${product}"`)
+    .replaceAll('lang="en"', `lang="${language}"`);
 }
 
 /**
@@ -92,7 +108,62 @@ export function pageStylePolicy(html: string): string {
   const hashes = [...html.matchAll(/<style>([\s\S]*?)<\/style>/g)].map(
     ([, css = '']) => `'sha256-${createHash('sha256').update(css).digest('base64')}'`,
   );
-  return ["style-src 'self'", ...hashes].join(' ');
+  return `${["style-src 'self'", ...hashes].join(' ')}; report-uri ${CSP_REPORT_PATH}`;
+}
+
+/** Where the suite's pages send the browser's CSP violation reports (shyden-labs/shydesk#447). */
+export const CSP_REPORT_PATH = '/csp-report';
+
+/** Where a test reads every violation reported so far. */
+export const CSP_REPORTS_PATH = '/csp-reports';
+
+/** One style policy violation, as the browser reported it. */
+export interface CspViolation {
+  page: string;
+  directive: string;
+  blocked: string;
+  sample?: string;
+}
+
+/** How much of a report that cannot be read is kept, so the failure still shows what came. */
+const UNREADABLE_KEPT = 200;
+
+/**
+ * Reads one `report-uri` body (`{"csp-report": {...}}`). A body that cannot be read is kept, its
+ * start as the blocked source, so no report is ever dropped.
+ */
+export function cspViolation(body: string): CspViolation {
+  let report: Record<string, unknown>;
+  try {
+    const parsed = JSON.parse(body) as { 'csp-report'?: Record<string, unknown> };
+    report = parsed['csp-report'] ?? {};
+  } catch {
+    return { page: 'unreadable report', directive: 'unknown', blocked: body.slice(0, UNREADABLE_KEPT) };
+  }
+  const field = (...names: string[]): string | undefined => {
+    for (const name of names) {
+      const value = report[name];
+      if (typeof value === 'string' && value !== '') return value;
+    }
+    return undefined;
+  };
+  const sample = field('script-sample');
+  return {
+    page: field('document-uri') ?? 'unknown',
+    directive: field('effective-directive', 'violated-directive') ?? 'unknown',
+    blocked: field('blocked-uri') ?? 'unknown',
+    ...(sample === undefined ? {} : { sample }),
+  };
+}
+
+/** The failure naming every reported violation, or `undefined` when there was none. */
+export function cspFailure(violations: CspViolation[]): string | undefined {
+  if (violations.length === 0) return undefined;
+  const times = violations.length === 1 ? '1 time' : `${String(violations.length)} times`;
+  const lines = violations.map(
+    ({ page, directive, blocked, sample }) => `- ${page}: ${directive} blocked ${blocked}${sample === undefined ? '' : ` ("${sample}")`}`,
+  );
+  return [`a page with the support piece broke its style policy ${times} (shyden-labs/shydesk#447):`, ...lines].join('\n');
 }
 
 /** `npx` arguments for the local ShyDesk, its state kept in `stateDir`. */

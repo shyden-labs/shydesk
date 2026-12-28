@@ -101,6 +101,7 @@ const files = readdirSync(GITHUB, { recursive: true, encoding: 'utf8' })
 describe('no workflow approves an install script past allowScripts', () => {
   it('judges every YAML file under .github', () => {
     expect(files).toEqual([
+      'ISSUE_TEMPLATE/bug.yml',
       'ISSUE_TEMPLATE/config.yml',
       'ISSUE_TEMPLATE/story.yml',
       'dependabot.yml',
@@ -108,6 +109,7 @@ describe('no workflow approves an install script past allowScripts', () => {
       'workflows/ci.yml',
       'workflows/deploy-dev.yml',
       'workflows/deploy-prod.yml',
+      'workflows/smoke.yml',
       'workflows/sonarcloud.yml',
     ]);
   });

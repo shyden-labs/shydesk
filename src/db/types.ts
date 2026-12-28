@@ -3,6 +3,7 @@
 // 0002_upload_received_bytes.sql, 0003_ticket_token_sealed.sql, 0005_ticket_text_deleted.sql, 0007_test_sites.sql and
 // 0008_first_notice_unsent.sql and 0009_attachment_thumb_bytes.sql add.
 // Times are Unix epoch milliseconds; *_json columns hold JSON text.
+import type { PieceLanguage } from '../products.ts';
 import type { NoticeUnsent } from '../mail/notify.ts';
 
 export type TicketKind = 'support' | 'report' | 'appeal';
@@ -73,6 +74,8 @@ export interface TicketRow {
   test_origin: string | null;
   /** Why the new ticket's first email was not sent (migrations/0008_first_notice_unsent.sql, shyden-labs/shydesk#274); null once sent. */
   first_notice_unsent: NoticeUnsent | null;
+  /** The language its form was shown in (migrations/0010_ticket_language.sql, shyden-labs/shydesk#363); null for English. */
+  language: PieceLanguage | null;
 }
 
 export interface MessageRow {

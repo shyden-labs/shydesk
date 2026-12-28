@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { NOTICE_SUBJECT, sendNoReply, type Deliver, type MailEnv } from '../../src/mail/notify.ts';
+import { sendNoReply, type Deliver, type MailEnv } from '../../src/mail/notify.ts';
 import { SmtpError } from '../../src/mail/smtp.ts';
+import { customerWords } from '../../src/mail/words.ts';
 import type { Product } from '../../src/products.ts';
 import { standInDb } from './d1-stand-in.ts';
+import { EMAIL_LANGUAGES, emailIn } from '../fixtures/email-words.ts';
 
 /**
  * The no-reply notice (shyden-labs/shydesk#18 AC2 to AC4). The copy is fixed
@@ -25,6 +27,8 @@ const shytalk = (share = 500): Product => ({
   monthlyEmailShare: share,
   attachmentsKeepDays: 30,
   textKeepDays: 365,
+  privacyPolicyUrlEn: 'https://example.com/privacy',
+  privacyPolicyUrlId: 'https://example.com/id/privacy',
   testOrigins: [],
   createdAt: 0,
 });
@@ -63,7 +67,7 @@ afterEach(() => {
 });
 
 describe('the notice', () => {
-  it('goes from the product sender, with its login, saying only that there is something new', async () => {
+  it("goes from the product sender, with its login, with one wording for every notice: the product's support request and its link (shyden-labs/shydesk#272)", async () => {
     const { env, deliver } = world({ shareLeft: true });
     await expect(sendNoReply(env, shytalk(), 'pat@example.com', LINK, deliver, NOW, ABOUT)).resolves.toBe('sent');
     expect(deliver.mock.calls).toEqual([
@@ -71,16 +75,33 @@ describe('the notice', () => {
         { user: 'u', pass: 'p' },
         {
           from: 'no-reply@shytalk.app',
+          fromName: 'ShyTalk support',
           to: 'pat@example.com',
-          subject: 'Your support request: something new',
-          text: `ShyTalk support\r\n\r\nThere is a new update on your support request. Open it here: ${LINK}`,
+          subject: 'Your ShyTalk support request',
+          text: `ShyTalk support\r\n\r\nYour support request can be viewed here: ${LINK}`,
         },
         // The Worker's mail host (shyden-labs/shydesk#68).
         'mail.example',
       ],
     ]);
-    expect(NOTICE_SUBJECT).toBe('Your support request: something new');
+    expect(customerWords(null).subject('Yawelo Idle')).toBe('Your Yawelo Idle support request');
   });
+
+  it.each(EMAIL_LANGUAGES)(
+    'is in %s when the ticket was written in it: sender, subject and body (shyden-labs/shydesk#363)',
+    async (language) => {
+      const { env, deliver } = world({ shareLeft: true });
+      const words = emailIn(language, 'ShyTalk');
+      await sendNoReply(env, shytalk(), 'pat@example.com', LINK, deliver, NOW, { ...ABOUT, language, lead: 'A line before.' });
+      expect(deliver.mock.calls[0]?.[1]).toEqual({
+        from: 'no-reply@shytalk.app',
+        fromName: words.support,
+        to: 'pat@example.com',
+        subject: words.subject,
+        text: `${words.support}\r\n\r\nA line before.\r\n\r\n${words.view} ${LINK}`,
+      });
+    },
+  );
 
   // shyden-labs/shydesk#228: a sender whose mailbox lives on another server names it.
   it("goes through the sender's own mail server when its login names one, with the login alone", async () => {
@@ -181,6 +202,13 @@ describe('a failure', () => {
   it.each([
     ['a refused SMTP step', new SmtpError('rcpt', '550 no such user'), 'mail for shytalk failed: SMTP rcpt failed: 550 no such user'],
     ['a connection that cannot open', new Error('connect timed out'), 'mail for shytalk failed: connect timed out'],
+    // The logs keep no personal data: the customer's address is replaced in any letter case (shyden-labs/shydesk#306).
+    [
+      'a refusal that quotes the address',
+      new SmtpError('rcpt', '550 5.1.1 <Pat@Example.com>: user unknown, pat@example.com'),
+      'mail for shytalk failed: SMTP rcpt failed: 550 5.1.1 <[recipient]>: user unknown, [recipient]',
+    ],
+    ['any error that quotes the address', new Error('no route to pat@example.com'), 'mail for shytalk failed: no route to [recipient]'],
   ])('on %s returns failed, names it, and delivers once', async (_case, thrown, message) => {
     const error = logged();
     const { env, statements, deliver } = world({ shareLeft: true });
@@ -190,6 +218,15 @@ describe('a failure', () => {
     expect(error.mock.calls).toEqual([[message]]);
     expect(statements.map(({ sql, values }) => ({ sql, values }))).toEqual([COUNT, GIVE_BACK]);
   });
+});
+
+// An address holding a regular-expression character is matched as plain text (shyden-labs/shydesk#306).
+it('keeps an address holding + out of the failure log', async () => {
+  const error = logged();
+  const { env, deliver } = world({ shareLeft: true });
+  deliver.mockRejectedValueOnce(new SmtpError('rcpt', '550 <pat+tag@example.com> refused'));
+  await expect(sendNoReply(env, shytalk(), 'pat+tag@example.com', LINK, deliver, NOW, ABOUT)).resolves.toBe('failed');
+  expect(error.mock.calls).toEqual([['mail for shytalk failed: SMTP rcpt failed: 550 <[recipient]> refused']]);
 });
 
 // Each notice is written down and sent from its own bounce address, so a bounce finds its ticket (shyden-labs/shydesk#232).

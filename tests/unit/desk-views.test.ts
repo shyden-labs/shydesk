@@ -22,6 +22,7 @@ const ticket: DeskTicket = {
   test_origin: null,
   last_notice_bounced: 0,
   first_notice_unsent: null,
+  language: null,
 };
 
 const list = (over: Partial<ListData> = {}): ListData => ({

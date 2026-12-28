@@ -88,10 +88,20 @@ describe('problems', () => {
 });
 
 describe('the exceptions file', () => {
-  it('excepts nothing, since GitHub withdrew picomatch’s GHSA-fc5q-39xc-vjpf (shyden-labs/shydesk#221)', async () => {
+  it('excepts only the six domutils advisories Shyden allowed until 2027-02-01 (shyden-labs/shydesk#439)', async () => {
     const { readFileSync: realRead } = await vi.importActual<typeof import('node:fs')>('node:fs');
     const file = JSON.parse(realRead(new URL('../../audit-exceptions.json', import.meta.url), 'utf8')) as { exceptions: AuditException[] };
-    expect(file.exceptions).toEqual([]);
+    expect(file.exceptions.map(({ advisory, package: name, expires, ticket }) => ({ advisory, package: name, expires, ticket }))).toEqual(
+      [
+        'GHSA-42h4-gpjh-8xhf',
+        'GHSA-qx47-vpjg-465w',
+        'GHSA-f3vc-4w2g-4762',
+        'GHSA-5pwf-qwq7-cwxj',
+        'GHSA-pvqx-4ghw-x6gp',
+        'GHSA-67qx-9g9r-35qr',
+      ].map((advisory) => ({ advisory, package: 'domutils', expires: '2027-02-01', ticket: 'shyden-labs/shydesk#445' })),
+    );
+    for (const exception of file.exceptions) expect(exception.why).not.toBe('');
   });
 });
 

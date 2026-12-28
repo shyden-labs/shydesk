@@ -53,10 +53,14 @@ async function mount(view: string, until: string) {
 describe('a page where Turnstile will not load', () => {
   it('says the form cannot load, and keeps sending impossible', async () => {
     const config = { product: { id: 'demo', name: 'Demo' }, types: [{ id: 's', name: 'S', fields: [] }], categories: [] };
-    route({ config: () => Response.json({ ...config, maxAttachments: 10, maxVideoSeconds: 30, turnstileSiteKey: 'k' }) });
+    const privacy = { en: 'https://demo.example/privacy', id: 'https://demo.example/id/privacy' };
+    const limits = { maxAttachments: 10, maxVideoSeconds: 30, keepDays: { attachments: 30, text: 365 } };
+    route({ config: () => Response.json({ ...config, ...limits, privacy, turnstileSiteKey: 'k' }) });
     const root = await mount('contact', 'The support form could not load here.');
     expect(scripts).toHaveLength(1);
     expect(root.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
+    // Drawn, yet it can never send: a partner page reads that as failed (shyden-labs/shydesk#339).
+    expect(root.host.getAttribute('data-state')).toBe('failed');
   });
 });
 
@@ -80,5 +84,32 @@ describe('a page where the viewer cannot be fetched', () => {
     await vi.waitFor(() => {
       expect(root.querySelector('p[role="status"]')?.textContent).toBe('The file viewer could not open. Try again.');
     });
+  });
+});
+
+// shyden-labs/shydesk#78 AC1: the product's owner reads which product to finish setting up.
+describe('a page of a product that is not set up', () => {
+  it("shows ShyDesk's reason and no form, and reads as failed", async () => {
+    const error = 'The support form for Demo is not set up yet.';
+    route({ config: () => Response.json({ error }, { status: 503 }) });
+    const root = await mount('contact', error);
+    expect(root.querySelector('form')).toBeNull();
+    expect(root.host.getAttribute('data-state')).toBe('failed');
+  });
+
+  it('says the form cannot load when the answer gives no reason', async () => {
+    route({ config: () => Response.json({}, { status: 503 }) });
+    const root = await mount('contact', 'The support form could not load here.');
+    expect(root.host.getAttribute('data-state')).toBe('failed');
+  });
+});
+
+describe('a page whose language cannot be fetched', () => {
+  it('reads in English rather than not at all', async () => {
+    document.documentElement.setAttribute('lang', 'th');
+    route({ config: () => Response.json({}, { status: 500 }) });
+    const root = await mount('contact', 'The support form could not load here.');
+    document.documentElement.removeAttribute('lang');
+    expect(root.querySelector('p[role="status"]')?.getAttribute('aria-label')).toBe('Support status');
   });
 });

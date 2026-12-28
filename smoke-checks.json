@@ -1,0 +1,7 @@
+{
+  "ceilingSeconds": 60,
+  "checks": [
+    { "kind": "page", "name": "health", "path": "/health", "marker": "{\"ok\":true}" },
+    { "kind": "page", "name": "support piece", "path": "/embed.js", "marker": "customElements.define('shydesk-support'" }
+  ]
+}

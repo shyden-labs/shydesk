@@ -1,16 +1,15 @@
 import type { D1Database } from '@cloudflare/workers-types';
-import type { Product } from '../products.ts';
+import type { PieceLanguage, Product } from '../products.ts';
 import type { SmtpLogin, SmtpMail } from './smtp.ts';
+import { customerWords } from './words.ts';
 
 /**
  * The no-reply notice sent when a ticket changes (shyden-labs/shydesk#18).
- * Its copy is fixed: the product name, that there is something new, and the
- * private link, never any reply text. A send is counted against the
+ * Its copy is fixed per language (words.ts) and the same for a new ticket and every later notice
+ * (shyden-labs/shydesk#272): the product name and the private link, never any reply text. A send is counted against the
  * product's monthly share before anything is delivered, and a failure is
  * returned as `failed` for the caller to show; nothing is sent twice.
  */
-
-export const NOTICE_SUBJECT = 'Your support request: something new';
 
 /** Hands one mail to the SMTP server under the sender's login. In the Worker: `sendSmtp` over a socket. */
 /** `host` is the Worker's SMTP_HOST setting, which may be unset; a Deliver refuses to send without it. */
@@ -32,6 +31,8 @@ export interface NoticeAbout {
   messageId: string | null;
   /** Said before the link (shyden-labs/shydesk#263: the test-version reply); nothing when left out. */
   lead?: string;
+  /** The language the ticket was written in (shyden-labs/shydesk#363); English when null or left out. */
+  language?: PieceLanguage | null;
 }
 
 export type NoticeResult = 'sent' | 'share-used-up' | 'failed';
@@ -85,7 +86,16 @@ function senderLogin(logins: string | undefined, sender: string): { login: SmtpL
   return { login: { user, pass }, host };
 }
 
-/** Tells the customer at `to` that their ticket has something new, linking to its private page. */
+/**
+ * `text` with each copy of the customer's address, in any letter case, replaced. A mail server's refusal
+ * often quotes the address, and the logs keep no personal data (shyden-labs/shydesk#306).
+ */
+function withoutAddress(text: string, address: string): string {
+  const literal = address.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
+  return text.replaceAll(new RegExp(literal, 'gi'), '[recipient]');
+}
+
+/** Tells the customer at `to` where their ticket's private page is. */
 export async function sendNoReply(
   env: MailEnv,
   product: Product,
@@ -103,12 +113,15 @@ export async function sendNoReply(
   let noticeId: string | null = null;
   try {
     const { login, host } = senderLogin(env.SMTP_LOGINS, product.senderAddress);
+    const words = customerWords(about.language);
+    const support = words.support(product.name);
     const lead = about.lead === undefined ? '' : `${about.lead}\r\n\r\n`;
     const mail: SmtpMail = {
       from: product.senderAddress,
+      fromName: support,
       to,
-      subject: NOTICE_SUBJECT,
-      text: `${product.name} support\r\n\r\n${lead}There is a new update on your support request. Open it here: ${link}`,
+      subject: words.subject(product.name),
+      text: `${support}\r\n\r\n${lead}${words.view} ${link}`,
     };
     // Written down before it leaves, so a bounce that comes back fast finds its row (shyden-labs/shydesk#232).
     if (env.BOUNCE_DOMAIN !== undefined) {
@@ -119,7 +132,7 @@ export async function sendNoReply(
     await deliver(login, mail, host ?? env.SMTP_HOST);
     return 'sent';
   } catch (error) {
-    console.error(`mail for ${product.id} failed: ${(error as Error).message}`);
+    console.error(`mail for ${product.id} failed: ${withoutAddress((error as Error).message, to)}`);
     if (noticeId !== null) await env.DB.prepare(DELETE_NOTICE).bind(noticeId).run();
     await env.DB.prepare(GIVE_BACK).bind(shareKey(product, now)).run();
     return unsent(env.DB, about, 'failed');

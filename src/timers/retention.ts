@@ -14,6 +14,9 @@ const NOT_HELD_ATTACHMENT = `NOT EXISTS (SELECT 1 FROM legal_holds h WHERE h.lif
 /** No active hold of any kind is on the ticket bound to `?`. */
 const TICKET_NOT_HELD = `NOT EXISTS (SELECT 1 FROM legal_holds WHERE lifted_at IS NULL AND ticket_id = ?)`;
 
+/** R2 deletes at most this many keys in one call (Workers API reference, `delete`). */
+const R2_KEYS_PER_DELETE = 1000;
+
 /** Deletes a closed ticket's stored attachments and thumbnails from R2, marks them deleted and takes their bytes off the total. */
 export async function deleteAttachments(
   db: D1Database,
@@ -27,10 +30,15 @@ export async function deleteAttachments(
     .all<{ id: string; r2_key: string; thumb_key: string | null; bytes: number }>();
   if (results.length === 0) return;
   if (files === undefined) throw new Error('the FILES R2 binding is missing (added with shyden-labs/shydesk#20)');
-  await files.delete(results.flatMap((a) => (a.thumb_key === null ? [a.r2_key] : [a.r2_key, a.thumb_key])));
-  const ids = results.map((a) => a.id);
+  const keys = results.flatMap((a) => (a.thumb_key === null ? [a.r2_key] : [a.r2_key, a.thumb_key]));
+  const calls = Array.from({ length: Math.ceil(keys.length / R2_KEYS_PER_DELETE) }, (_, n) =>
+    keys.slice(n * R2_KEYS_PER_DELETE, (n + 1) * R2_KEYS_PER_DELETE),
+  );
+  await Promise.all(calls.map((some) => files.delete(some)));
+  // One JSON value for every id: D1 binds at most 100 values to a statement, and a ticket can hold more files (shyden-labs/shydesk#432).
+  const ids = JSON.stringify(results.map((a) => a.id));
   await db.batch([
-    db.prepare(`UPDATE attachments SET state = 'deleted', deleted_at = ? WHERE id IN (${ids.map(() => '?').join(', ')})`).bind(now, ...ids),
+    db.prepare(`UPDATE attachments SET state = 'deleted', deleted_at = ? WHERE id IN (SELECT value FROM json_each(?))`).bind(now, ids),
     db.prepare('UPDATE counters SET value = value - ? WHERE key = ?').bind(
       results.reduce((sum, a) => sum + a.bytes, 0),
       STORED_BYTES,

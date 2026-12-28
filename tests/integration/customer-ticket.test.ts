@@ -8,9 +8,9 @@ import { beforeAll, describe, expect, inject, it } from 'vitest';
 import { ticketRoutes, type TicketBindings } from '../../src/customer/ticket.ts';
 import { hashKey, saveProduct, saveTicketType, supportTypeId } from '../../src/products.ts';
 import type { TimerPlan } from '../../src/tickets/status.ts';
-import { restD1 } from './d1.ts';
+import { localD1 } from './d1.ts';
 
-const db = restD1(inject('databaseId'));
+const db = await localD1(inject('databaseId'));
 const plans: TimerPlan[] = [];
 const FILES = {
   get: (key: string) => Promise.resolve({ body: new Response(`bytes of ${key}`).body, httpMetadata: { contentType: 'image/webp' } }),
@@ -37,6 +37,8 @@ async function product(id: string): Promise<void> {
       monthlyEmailShare: 100,
       attachmentsKeepDays: 30,
       textKeepDays: 365,
+      privacyPolicyUrlEn: 'https://example.com/privacy',
+      privacyPolicyUrlId: 'https://example.com/id/privacy',
     },
     1000,
   );

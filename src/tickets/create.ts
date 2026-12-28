@@ -1,6 +1,6 @@
 import type { D1Database, D1PreparedStatement } from '@cloudflare/workers-types';
 import { sealToken } from './seal.ts';
-import { hashKey } from '../products.ts';
+import { hashKey, type PieceLanguage } from '../products.ts';
 import { base64url } from '../base64url.ts';
 
 /**
@@ -24,6 +24,8 @@ export interface NewTicket {
   tokenKey: string;
   /** The TEST site it came from (shyden-labs/shydesk#263); null or left out for a live one. */
   testOrigin?: string | null;
+  /** The language its form was shown in (shyden-labs/shydesk#363); null or left out for English. */
+  language?: PieceLanguage | null;
 }
 
 /** An attachment that is not this product's, not finished uploading, or already on a ticket. */
@@ -64,8 +66,8 @@ export async function ticketStatements(
     db.prepare(`INSERT INTO counters (key, value) VALUES ('feed_seq', 1) ON CONFLICT (key) DO UPDATE SET value = value + 1`),
     db
       .prepare(
-        `INSERT INTO tickets (id, product_id, type_id, status, customer_email, subject, category, fields_json, token_hash, token_sealed, created_at, updated_at, test_origin, seq)
-         VALUES (?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT value FROM counters WHERE key = 'feed_seq'))`,
+        `INSERT INTO tickets (id, product_id, type_id, status, customer_email, subject, category, fields_json, token_hash, token_sealed, created_at, updated_at, test_origin, language, seq)
+         VALUES (?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT value FROM counters WHERE key = 'feed_seq'))`,
       )
       .bind(
         id,
@@ -80,6 +82,7 @@ export async function ticketStatements(
         t.now,
         t.now,
         t.testOrigin ?? null,
+        t.language ?? null,
       ),
     db
       .prepare("INSERT INTO messages (id, ticket_id, author, staff_email, body, created_at) VALUES (?, ?, 'customer', NULL, ?, ?)")
