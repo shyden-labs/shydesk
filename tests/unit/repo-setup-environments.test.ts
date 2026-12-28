@@ -23,8 +23,9 @@ function found(name: string, overrides: Partial<FoundEnvironment> = {}): FoundEn
   return {
     name,
     deployment_branch_policy: name === 'dev' ? null : tagOnly,
-    // GitHub's default is true; test and prod are set to false, so no admin skips their rules.
-    can_admins_bypass: name === 'dev',
+    // GitHub's default is true; every environment is set to false, so no admin skips its rules
+    // (shyden-labs/repo-template#494).
+    can_admins_bypass: false,
     protection_rules: name === 'prod' ? [{ type: 'required_reviewers', reviewers: [{ type: 'User', reviewer: { id: SHYDEN } }] }] : [],
     branch_policies: name === 'dev' ? [] : [{ name: 'v*', type: 'tag' }],
     ...overrides,
@@ -33,9 +34,9 @@ function found(name: string, overrides: Partial<FoundEnvironment> = {}): FoundEn
 const ALL_WEB = () => [found('dev'), found('test'), found('prod')];
 
 describe('desiredEnvironments', () => {
-  it('gives a web app dev on any branch, and test and prod on v* tags, with Shyden reviewing prod', () => {
+  it('gives a web app dev on any branch, and test and prod on v* tags, with Shyden reviewing prod and no admin bypass on any', () => {
     expect(desiredEnvironments('web', SHYDEN)).toEqual([
-      { name: 'dev', body: { deployment_branch_policy: null }, tagPolicies: [] },
+      { name: 'dev', body: { deployment_branch_policy: null, can_admins_bypass: false }, tagPolicies: [] },
       {
         name: 'test',
         body: { deployment_branch_policy: { protected_branches: false, custom_branch_policies: true }, can_admins_bypass: false },
@@ -128,6 +129,21 @@ describe('auditEnvironments', () => {
     const prod = found('prod', { can_admins_bypass: true });
     expect(auditEnvironments([found('dev'), found('test'), prod], SHYDEN, 'web')).toEqual([
       'prod: admins can bypass its rules, wants no bypass',
+    ]);
+  });
+
+  it('names a dev environment whose rules an admin can bypass (shyden-labs/repo-template#494)', () => {
+    const dev = found('dev', { can_admins_bypass: true });
+    expect(auditEnvironments([dev, found('test'), found('prod')], SHYDEN, 'web')).toEqual([
+      'dev: admins can bypass its rules, wants no bypass',
+    ]);
+  });
+
+  it('names an environment outside the design whose rules an admin can bypass', () => {
+    const extra = found('dev-ci', { can_admins_bypass: true });
+    expect(auditEnvironments([...ALL_WEB(), extra], SHYDEN, 'web')).toEqual([
+      'unexpected environment dev-ci',
+      'dev-ci: admins can bypass its rules, wants no bypass',
     ]);
   });
 
