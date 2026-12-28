@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { withoutCommentLines, withoutYamlComments, withoutYamlQuotes, yamlBlock } from './source-text.ts';
 
 /**
@@ -151,8 +151,9 @@ describe('tsconfig.json', () => {
   });
 });
 
-describe('.prettierrc.json', () => {
-  it('formats at the measured width, 140, with single quotes', () => {
-    expect(json('.prettierrc.json')).toEqual({ printWidth: 140, singleQuote: true });
+describe('the format settings', () => {
+  it('come from the shared package, with no settings file of their own (shyden-labs/shydesk#455)', () => {
+    expect((json('package.json') as { prettier?: unknown }).prettier).toBe('@shyden-labs/eslint-config/prettier');
+    expect(existsSync('.prettierrc.json')).toBe(false);
   });
 });

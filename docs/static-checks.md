@@ -35,19 +35,19 @@ either way. Every git hook ShyDesk adds copies the same lines from
   nothing is emitted and only erasable syntax is allowed
   (`erasableSyntaxOnly`). Relative imports name their `.ts` file, as Node
   needs (`nodenext`).
-- **`eslint.config.js`** applies `@eslint/js` recommended and
-  typescript-eslint's `strictTypeChecked`, with type information. An unused
-  disable comment is an error. Two options are named, and nothing else is
-  loosened:
-  - `restrict-template-expressions` allows numbers (`` `line ${n}` ``). Every
-    other option is spelled out `false`: options given here replace the
-    preset's, and the rule's own defaults would allow `null`.
-  - `no-unused-vars` ignores rest siblings, so `{ key: _key, ...rest }` can
-    leave a key out of a copy.
+- **`eslint.config.js`** takes every rule from `@shyden-labs/eslint-config`,
+  repo-template's shared package (shyden-labs/repo-template#391), so every
+  project lints the same way and a rule change arrives by Dependabot. The
+  package applies `@eslint/js` recommended and typescript-eslint's
+  `strictTypeChecked`, with type information; an unused disable comment is an
+  error, and two options are named (numbers in template strings, rest
+  siblings in unused variables). This repository adds no rule of its own: it
+  leaves out generated folders and tells ESLint that `public/**/*.js` runs in
+  a browser (`globals.browser`), so the undefined-name rule stays on there.
   The config is `.js` because ESLint needs the `jiti` package to load a `.ts`
   config.
-- **`.prettierrc.json`** formats at width 140 with single quotes. The width was
-  measured: over every code and config file, 140 changed the fewest lines
+- **`package.json` `prettier`** names `@shyden-labs/eslint-config/prettier`,
+  which formats at width 140 with single quotes. The width was measured: over every code and config file, 140 changed the fewest lines
   (1,623, against 1,625 at 160, 2,016 at 120 and 3,176 at 100).
   `.prettierignore` leaves out files that tools write (`package-lock.json`,
   `coverage/`) and Markdown, which is prose kept as written.
