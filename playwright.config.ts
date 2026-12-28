@@ -16,6 +16,9 @@ export default defineConfig({
   testMatch: '**/*.spec.ts',
   forbidOnly: true,
   retries: 0,
+  // Stops its own run 2 minutes inside browsers.yml's 17-minute step, so its reports are kept
+  // (shyden-labs/repo-template#500).
+  globalTimeout: 15 * 60 * 1000,
   workers: 1,
   fullyParallel: false,
   // Playwright's own default, named because repo-template's `browsers` check keeps this folder of a failed run.
