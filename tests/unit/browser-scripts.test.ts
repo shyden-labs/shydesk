@@ -68,3 +68,9 @@ describe("every pull request's browser checks", () => {
     });
   });
 });
+
+describe("the browser suite's own time limit", () => {
+  it('stops the run after 15 minutes, inside browsers.yml step limit, so its reports are kept (shyden-labs/repo-template#500)', () => {
+    expect(config.globalTimeout).toBe(15 * 60 * 1000);
+  });
+});

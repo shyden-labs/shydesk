@@ -255,7 +255,7 @@ describe('main', () => {
   const TAGS_ONLY = { protected_branches: false, custom_branch_policies: true };
   /** The web environments as GitHub's list answers them, before their tag policies are read. */
   const WEB_FOUND = [
-    { name: 'dev', deployment_branch_policy: null, can_admins_bypass: true, protection_rules: [] },
+    { name: 'dev', deployment_branch_policy: null, can_admins_bypass: false, protection_rules: [] },
     { name: 'test', deployment_branch_policy: TAGS_ONLY, can_admins_bypass: false, protection_rules: [] },
     {
       name: 'prod',
