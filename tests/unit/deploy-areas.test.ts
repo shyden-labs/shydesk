@@ -33,7 +33,6 @@ describe('undeployedPaths', () => {
         '.gitignore',
         '.npmrc',
         '.prettierignore',
-        '.prettierrc.json',
         'LICENSE',
         'NOTICE',
       ]),
@@ -44,6 +43,12 @@ describe('undeployedPaths', () => {
   // CI's after-deploy check reads it; nothing deploys it (shyden-labs/shydesk#340).
   it('passes the after-deploy checks file', () => {
     expect(undeployedPaths(['smoke-checks.json'])).toEqual([]);
+  });
+
+  // The changed-file list names deleted files too; the old Prettier config was removed when the
+  // shared config took over (shyden-labs/shydesk#455), and its deletion deploys nothing.
+  it('passes the removed Prettier config', () => {
+    expect(undeployedPaths(['.prettierrc.json'])).toEqual([]);
   });
 
   it("passes CI's Node pin, and names any other file under docker/", () => {
