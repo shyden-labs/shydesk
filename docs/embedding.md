@@ -53,6 +53,25 @@ In **Admin > Products**, add the product with:
   A page with a Content-Security-Policy already allows what this needs, the same ShyDesk
   host as the piece itself (`/embed-text/<language>.json`).
 
+### Reserve its space
+
+While it loads, and when it says it cannot load or that a link is no longer valid, the piece is
+one status line held at two lines high: its lines are 1.5 times its font size apart, a fixed
+height whatever font a language's letters fall back to, and the longest of those lines takes two at
+320 px in any of its languages. So swapping one for another moves nothing below it. Reserve the
+same, 3em (two lines of 1.5em), before
+its script runs, so the page does not move when it first paints (web.dev, "Optimize Cumulative
+Layout Shift": reserve space for embeds, https://web.dev/articles/optimize-cls):
+
+```css
+shydesk-support {
+  display: block;
+  min-height: 3em;
+}
+```
+
+The finished form is taller. Reserving its height too is shyden-labs/shydesk#465.
+
 The piece calls the ShyDesk it was loaded from, so a test page loads it from
 the Non-Prod ShyDesk (`https://shydesk.<non-prod-subdomain>.workers.dev/embed.js`)
 and gets Non-Prod data, with nothing else to change.
