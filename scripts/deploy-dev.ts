@@ -35,7 +35,6 @@ const NEVER_DEPLOYED_FILES = [
   '.gitignore',
   '.npmrc',
   '.prettierignore',
-  '.prettierrc.json',
 ];
 
 const inArea = (path: string, folders: string[], files: string[]): boolean =>

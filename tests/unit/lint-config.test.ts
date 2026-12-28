@@ -17,12 +17,15 @@ vi.mock('@shyden-labs/eslint-config', () => ({ default: shared }));
 shared.mockReturnValue([SHARED]);
 
 const { default: config } = await import('../../eslint.config.js');
+// Read at import, when the config is built: inside a test the mock's calls are already cleared
+// (measured 29 Dec: one call here, none in the test).
+const sharedCalls = [...shared.mock.calls];
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { devDependencies: Record<string, string> };
 
 describe('eslint.config.js', () => {
   it('takes its rules from the shared package once, with types read from the repository root', () => {
-    expect(shared.mock.calls).toEqual([[{ tsconfigRootDir: ROOT }]]);
+    expect(sharedCalls).toEqual([[{ tsconfigRootDir: ROOT }]]);
     expect(config.filter((c) => c === SHARED)).toHaveLength(1);
   });
 
