@@ -75,6 +75,7 @@ describe('eslint.config.js', () => {
       'node_modules/',
       '.assets/',
       '**/.cloudflare/',
+      'release/',
       '.superpowers/',
     ]);
   });

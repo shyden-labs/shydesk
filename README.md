@@ -31,6 +31,7 @@ and project tooling.
 | `scripts/npm-ci.ts` | Every workflow installs through it: `npm ci` that fails on any warning npm prints, naming each line (shyden-labs/repo-template#140). |
 | `.github/workflows/deploy-prod.yml` | Deploys production, only when started by hand from a release version tag `vX.Y.Z`, and only after Shyden approves it in the `prod` environment. A merge to `main` never deploys production (shyden-labs/shydesk#375). See [Deploying production](#deploying-production). |
 | `.github/workflows/deploy-dev.yml`, `scripts/deploy-dev.ts` | Every merge into `develop` deploys to dev and every pull request rehearses it. Until the app exists it deploys nothing, and fails naming any changed file that would need a deploy (shyden-labs/shydesk#7). |
+| `scripts/release.ts` | Builds a release once, saves, migrates and restores an environment's database, and deploys that build (the release workflows run it through npm). |
 | `scripts/repo-setup.ts` | Writes the repository's rulesets, settings, security and environments (Shyden runs it). |
 | `scripts/board-*.ts`, `scripts/file-story.ts`, `.github/ISSUE_TEMPLATE/story.yml`, `docs/project-board.md` | The project board: filing stories, Estimate and Priority fields, the next ticket, progress, and orphaned In Progress tickets. |
 | `tests/unit/licences.test.ts`, `tests/unit/licences.ts` | Every package in `package-lock.json` has a licence the global rule accepts: permissive, LGPL and MPL pass, GPL, AGPL, SSPL and unknown refused (shyden-labs/repo-template#169). |
