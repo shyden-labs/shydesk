@@ -88,3 +88,17 @@ jobs:
           node scripts/npm-ci.ts
           ./node_modules/.bin/wrangler d1 migrations apply shydesk --remote --env=""
           ./node_modules/.bin/wrangler deploy --env=""
+      # Every deploy ends with a smoke proving it healthy (global rule of 2026-11-30,
+      # shyden-labs/shydesk#460): the checks in smoke-checks.json against the live Worker just
+      # deployed. They are this job's last steps, as in repo-template's promote-prod.yml, so they
+      # need no second approval. No step from here reads a secret, and the browser is installed
+      # only after the deploy. A failed check fails the run and scripts/smoke.ts names it.
+      - name: Install the browser for the checks
+        timeout-minutes: 5
+        run: node_modules/.bin/playwright install --with-deps --only-shell chromium
+      - name: Check production is healthy
+        timeout-minutes: 5
+        env:
+          SMOKE_ADDRESS: https://shydesk.dpdns.org
+          SMOKE_CHECKS: smoke-checks.json
+        run: node scripts/smoke.ts
