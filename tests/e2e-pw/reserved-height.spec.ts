@@ -7,17 +7,22 @@
  */
 import type { Page } from '@playwright/test';
 import { expect, test } from './harness/test.ts';
-import { SEEDED_TICKET_TOKEN } from '../e2e/harness/local-shydesk.ts';
+import { SEEDED_TICKET_TOKEN, measuredAppealToken } from '../e2e/harness/local-shydesk.ts';
 
 /** The narrowest phone width, a common phone width, then a desktop width. */
 const WIDTHS = [320, 375, 1280] as const;
 
-/** Each view's host page, with the request whose answer turns its loading line into the form. */
-const VIEWS = [
-  { name: 'contact, light page', path: '/contact.html?product=demo', route: 'config' },
-  { name: 'contact, dark page', path: '/dark.html?product=demo', route: 'config' },
-  { name: 'ticket', path: `/support/ticket?seeded#t=${SEEDED_TICKET_TOKEN}`, route: 'ticket' },
-] as const;
+/**
+ * Each view's host page, with the request whose answer turns its loading line into the form. The appeal form opens
+ * on `browser`'s own seeded ban, which appeal.spec.ts never sends, so its form stays unsent.
+ */
+const views = (browser: string) =>
+  [
+    { name: 'contact, light page', path: '/contact.html?product=demo', route: 'config' },
+    { name: 'contact, dark page', path: '/dark.html?product=demo', route: 'config' },
+    { name: 'ticket', path: `/support/ticket?seeded#t=${SEEDED_TICKET_TOKEN}`, route: 'ticket' },
+    { name: 'appeal', path: `/support/appeal?measured#appeal=${measuredAppealToken(browser)}`, route: 'appeals' },
+  ] as const;
 
 /** The piece's height in CSS pixels, as the page lays it out. */
 async function pieceHeight(page: Page): Promise<number> {
@@ -62,10 +67,10 @@ async function heightsToReady(page: Page, path: string, route: string): Promise<
 }
 
 for (const language of ['en', 'id', 'th', 'vi', 'zh'] as const) {
-  test(`the support piece keeps the reserved height from first paint to its ready form in ${language}`, async ({ page }) => {
+  test(`the support piece keeps the reserved height from first paint to its ready form in ${language}`, async ({ page }, testInfo) => {
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: 800 });
-      for (const view of VIEWS) {
+      for (const view of views(testInfo.project.name)) {
         const at = view.path.includes('#') ? view.path.replace('#', `&lang=${language}#`) : `${view.path}&lang=${language}`;
         const heights = await heightsToReady(page, at, view.route);
         const where = `${view.name} at ${String(width)} px`;
