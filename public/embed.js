@@ -130,6 +130,12 @@
 
   const CSS = `
     :host { display: block; font-family: var(--shydesk-font, system-ui, sans-serif); color: var(--shydesk-text, #1b1b1f); }
+    /* A fixed line height: at "normal", Blink makes a line as tall as the font a language's letters fall back to
+       (Thai's is taller), so two lines would not be 2lh (shyden-labs/shydesk#463). */
+    [role="status"] { line-height: 1.5; }
+    /* Loading, failed and link-invalid hold two lines, the longest any of their lines takes at 320 px in any language,
+       so swapping one for another moves nothing below the piece (shyden-labs/shydesk#463). */
+    :host(:not([data-state="ready"])) [role="status"] { min-height: 2lh; }
     .panel { display: grid; gap: 12px; padding: 16px; border-radius: 12px; background: var(--shydesk-background, #ffffff); }
     .field { display: grid; gap: 4px; }
     .attachments { min-height: 1px; overflow-wrap: anywhere; white-space: pre-line; }
