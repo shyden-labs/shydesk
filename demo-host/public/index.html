@@ -19,6 +19,23 @@
       shydesk-support {
         --shydesk-accent: #4b3fd8;
       }
+      /* Hold the ready form's height from first paint, so nothing below the piece moves (docs/embedding.md,
+         "Reserve its space"; web.dev, https://web.dev/articles/optimize-cls). The tallest the demo's contact form
+         measured, rounded up, at each width band: the piece fills the page below 672 px, and 640 px above. */
+      shydesk-support[view='contact'] {
+        display: block;
+        min-height: 958px;
+      }
+      @media (min-width: 375px) {
+        shydesk-support[view='contact'] {
+          min-height: 933px;
+        }
+      }
+      @media (min-width: 672px) {
+        shydesk-support[view='contact'] {
+          min-height: 858px;
+        }
+      }
     </style>
     <!-- Loaded from the Non-Prod ShyDesk exactly as docs/embedding.md tells products. -->
     <script src="https://shydesk.shydesk-non-prod.workers.dev/embed.js" defer></script>
