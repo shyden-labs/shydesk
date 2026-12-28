@@ -44,6 +44,12 @@ describe('undeployedPaths', () => {
     expect(undeployedPaths(['smoke-checks.json'])).toEqual([]);
   });
 
+  // The changed-file list names deleted files too; the old Prettier config was removed when the
+  // shared config took over (shyden-labs/shydesk#455), and its deletion deploys nothing.
+  it('passes the removed Prettier config', () => {
+    expect(undeployedPaths(['.prettierrc.json'])).toEqual([]);
+  });
+
   it("passes CI's Node pin, and names any other file under docker/", () => {
     expect(undeployedPaths(['docker/node/Dockerfile', 'docker/app/Dockerfile'])).toEqual(['docker/app/Dockerfile']);
   });
