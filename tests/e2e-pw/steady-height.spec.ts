@@ -1,0 +1,61 @@
+/**
+ * The support piece keeps one height while it loads and once it says it cannot load or that a link is no
+ * longer valid, so nothing below it moves under a visitor's tap (shyden-labs/shydesk#463 AC2). Each test holds
+ * the piece's real request to the local ShyDesk until its loading line has been measured, then lets it go on.
+ * One test per language the piece speaks, with the widths and both page themes inside it.
+ */
+import type { Page } from '@playwright/test';
+import { expect, test } from './harness/test.ts';
+
+/** The narrowest phone width the piece is read at, then a common phone width. */
+const WIDTHS = [320, 375] as const;
+
+/** The light demo page and the dark one, each showing the contact form. */
+const PAGES = { light: '/contact.html', dark: '/dark.html' } as const;
+
+/** The piece's height in CSS pixels, as the page lays it out. */
+async function pieceHeight(page: Page): Promise<number> {
+  const box = await page.locator('shydesk-support').boundingBox();
+  if (box === null) throw new Error('the support piece is not laid out');
+  return box.height;
+}
+
+/**
+ * Opens `path`, holding the piece's first request whose path ends in `route` until its loading line is shown;
+ * then lets the request go on and waits for `settled`. Gives the heights in each state.
+ */
+async function heightsAround(page: Page, path: string, route: string, settled: string): Promise<{ loading: number; settled: number }> {
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(`**/support-api/${route}?*`, async (request) => {
+    await held;
+    await request.continue();
+  });
+  await page.goto(path);
+  const piece = page.locator('shydesk-support');
+  await expect(piece).toHaveAttribute('data-state', 'loading');
+  const loading = await pieceHeight(page);
+  release();
+  await expect(piece).toHaveAttribute('data-state', settled);
+  const after = await pieceHeight(page);
+  await page.unrouteAll({ behavior: 'wait' });
+  return { loading, settled: after };
+}
+
+for (const language of ['en', 'id', 'th', 'vi', 'zh'] as const) {
+  test(`the support piece keeps its height from loading to a failed or invalid link in ${language}`, async ({ page }) => {
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 800 });
+      for (const [theme, path] of Object.entries(PAGES)) {
+        // A product ShyDesk does not know: its form cannot load here.
+        const failed = await heightsAround(page, `${path}?product=nobody-has-this&lang=${language}`, 'config', 'failed');
+        expect.soft(failed.settled, `${theme} page at ${String(width)} px: loading, then failed`).toBe(failed.loading);
+      }
+      // A ticket link nobody holds: the link is no longer valid.
+      const invalid = await heightsAround(page, `/support/ticket?unknown&lang=${language}#t=nobody-holds-this`, 'ticket', 'link-invalid');
+      expect.soft(invalid.settled, `ticket page at ${String(width)} px: loading, then link-invalid`).toBe(invalid.loading);
+    }
+  });
+}
