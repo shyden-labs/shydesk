@@ -216,10 +216,14 @@ describe("ShyDesk's checks", () => {
 describe('nothing before a merge is named smoke', () => {
   const workflows = readdirSync(WORKFLOWS).filter((f) => /\.ya?ml$/.test(f) && f !== 'smoke.yml');
 
-  it.each(workflows)('%s uses the word only in the job that calls smoke.yml after a deploy', (file) => {
+  // The after-deploy jobs: deploy-dev's calls smoke.yml; deploy-prod's runs the same checks as
+  // its last steps, after the deploy (shyden-labs/shydesk#460).
+  const afterDeploy = new Set(['deploy-dev.yml smoke-dev', 'deploy-prod.yml deploy-prod']);
+
+  it.each(workflows)('%s uses the word only in a job that smokes after its deploy', (file) => {
     const jobs = jobsOf(read(file));
     const named = Object.entries(jobs)
-      .filter(([id, job]) => !(file === 'deploy-dev.yml' && id === 'smoke-dev') && /smoke/i.test(job))
+      .filter(([id, job]) => !afterDeploy.has(`${file} ${id}`) && /smoke/i.test(job))
       .map(([id]) => id);
     const outside = read(file).split(/^jobs:$/m)[0] ?? '';
     expect({ jobs: named, outside: /smoke/i.test(outside) }).toEqual({ jobs: [], outside: false });
@@ -254,7 +258,12 @@ describe('the docs', () => {
     ).toEqual([]);
   });
 
-  it('the release process says the smoke runs after the DEV deploy and fails it', () => {
-    expect(page).toContain('When the deploy finishes, the smoke checks DEV is healthy, and a failed smoke fails the deploy');
+  it('the release process says the smoke runs after the DEV and production deploys and fails them', () => {
+    expect(page).toContain(
+      'When a deploy finishes, the smoke checks the environment it deployed (DEV or production) is healthy, and a failed smoke fails the deploy run.',
+    );
+    expect(page).toContain(
+      '`deploy-prod.yml` runs the same checks (`scripts/smoke.ts`, `smoke-checks.json`) as its last steps, after the deploy',
+    );
   });
 });
