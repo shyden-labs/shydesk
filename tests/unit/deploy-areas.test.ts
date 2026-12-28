@@ -32,7 +32,6 @@ describe('undeployedPaths', () => {
         '.gitignore',
         '.npmrc',
         '.prettierignore',
-        '.prettierrc.json',
         'LICENSE',
         'NOTICE',
       ]),
