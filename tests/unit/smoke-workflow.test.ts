@@ -258,7 +258,12 @@ describe('the docs', () => {
     ).toEqual([]);
   });
 
-  it('the release process says the smoke runs after the DEV deploy and fails it', () => {
-    expect(page).toContain('When the deploy finishes, the smoke checks DEV is healthy, and a failed smoke fails the deploy');
+  it('the release process says the smoke runs after the DEV and production deploys and fails them', () => {
+    expect(page).toContain(
+      'When a deploy finishes, the smoke checks the environment it deployed (DEV or production) is healthy, and a failed smoke fails the deploy run.',
+    );
+    expect(page).toContain(
+      '`deploy-prod.yml` runs the same checks (`scripts/smoke.ts`, `smoke-checks.json`) as its last steps, after the deploy',
+    );
   });
 });
