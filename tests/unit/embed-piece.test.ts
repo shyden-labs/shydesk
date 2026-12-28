@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 import { TABLES, wordsIn } from '../fixtures/customer-words.ts';
+import { SETTLE } from './settle.ts';
 
 // The shared support piece (shyden-labs/shydesk#19, shyden-labs/shydesk#20, shyden-labs/shydesk#21, shyden-labs/shydesk#24,
 // shyden-labs/shydesk#25, shyden-labs/shydesk#61): the
@@ -144,7 +145,7 @@ async function mount(attributes: Record<string, string>, until: string) {
   const status = () => root.querySelector('p[role="status"]')?.textContent;
   await vi.waitFor(() => {
     expect(status()).toBe(until);
-  });
+  }, SETTLE);
   return { piece, root, status };
 }
 
@@ -199,7 +200,7 @@ describe('the contact form', () => {
     const view = await mount({ product, view: 'contact' }, 'Complete the check below to send.');
     await vi.waitFor(() => {
       expect(stand.turnstile.render).toHaveBeenCalledTimes(rendered + 1);
-    });
+    }, SETTLE);
     const form = view.root.querySelector('form');
     const send = view.root.querySelector<HTMLButtonElement>('button[type="submit"]');
     const options = stand.turnstile.render.mock.calls.at(-1)?.[1] as {
@@ -228,7 +229,7 @@ describe('the contact form', () => {
     picker?.dispatchEvent(new Event('change'));
     await vi.waitFor(() => {
       expect(root.querySelector('.attachments')?.textContent).toBe('a.jpg: attached, 3 KB');
-    });
+    }, SETTLE);
     expect(stand.media.uploadAttachment.mock.calls[0]?.[0]).toMatchObject({ product: '' });
   });
 
@@ -348,7 +349,7 @@ describe('the contact form', () => {
     expect(view.status()).toBe('Sending…');
     await vi.waitFor(() => {
       expect(view.status()).toBe('The same link is on its way by email.');
-    });
+    }, SETTLE);
     const call = asked.find((one) => one.path === 'tickets');
     expect(call?.product).toBe('demo app');
     expect(call?.init?.headers).toEqual({ 'Content-Type': 'application/json' });
@@ -379,7 +380,7 @@ describe('the contact form', () => {
     submit(view.form);
     await vi.waitFor(() => {
       expect(view.status()).toBe('The email could not be sent. Keep this link to follow the request.');
-    });
+    }, SETTLE);
   });
 
   it('marks each refused field, asks for a new check and keeps the form', async () => {
@@ -390,7 +391,7 @@ describe('the contact form', () => {
     submit(view.form);
     await vi.waitFor(() => {
       expect(view.status()).toBe('Check the fields marked below.');
-    });
+    }, SETTLE);
     const errorOf = (name: string) => view.root.getElementById(view.fields[name]?.getAttribute('aria-describedby') ?? '')?.textContent;
     expect(errorOf('Email')).toBe('Enter an email.');
     expect(errorOf('Order')).toBe('Needed.');
@@ -398,14 +399,14 @@ describe('the contact form', () => {
     expect([...view.root.querySelectorAll('.error')].map((one) => one.textContent)).toContain('Try again.');
     await vi.waitFor(() => {
       expect(stand.turnstile.reset).toHaveBeenCalledWith('widget-1');
-    });
+    }, SETTLE);
     expect(view.form?.hidden).toBe(false);
     routes['POST tickets'] = () => json({ error: 'Too many requests.' }, 429);
     view.options.callback('token-2');
     submit(view.form);
     await vi.waitFor(() => {
       expect(view.status()).toBe('Too many requests.');
-    });
+    }, SETTLE);
     expect(errorOf('Email')).toBe('');
     expect(sent('tickets')).toMatchObject({ turnstileToken: 'token-2' });
   });
@@ -418,7 +419,7 @@ describe('the contact form', () => {
     submit(view.form);
     await vi.waitFor(() => {
       expect(view.status()).toBe('Too many requests for now. Try again in an hour.');
-    });
+    }, SETTLE);
     view.options.callback('token-2');
     expect(view.status()).toBe('Too many requests for now. Try again in an hour.');
     expect(view.send?.disabled).toBe(false);
@@ -433,7 +434,7 @@ describe('the contact form', () => {
     submit(view.form);
     await vi.waitFor(() => {
       expect(view.status()).toBe('No.');
-    });
+    }, SETTLE);
     view.fields.Subject?.dispatchEvent(new Event('input', { bubbles: true }));
     expect(view.status()).toBe('Complete the check below to send.');
     view.fields.Subject?.dispatchEvent(new Event('input', { bubbles: true }));
@@ -447,7 +448,7 @@ describe('the contact form', () => {
     submit(view.form);
     await vi.waitFor(() => {
       expect(view.status()).toBe('Check the fields marked below.');
-    });
+    }, SETTLE);
     view.options.callback('token-2');
     expect(view.status()).toBe('Check the fields marked below.');
   });
@@ -459,7 +460,7 @@ describe('the contact form', () => {
     submit(view.form);
     await vi.waitFor(() => {
       expect(view.status()).toBe('The request could not be sent. Try again.');
-    });
+    }, SETTLE);
   });
 
   it('treats a created answer with no link as not sent', async () => {
@@ -469,7 +470,7 @@ describe('the contact form', () => {
     submit(view.form);
     await vi.waitFor(() => {
       expect(view.status()).toBe('The request could not be sent. Try again.');
-    });
+    }, SETTLE);
     expect(view.form?.hidden).toBe(false);
   });
 
@@ -481,7 +482,7 @@ describe('the contact form', () => {
     submit(view.form);
     await vi.waitFor(() => {
       expect(view.status()).toBe('No.');
-    });
+    }, SETTLE);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(stand.turnstile.reset).not.toHaveBeenCalled();
   });
@@ -492,7 +493,7 @@ describe('the contact form', () => {
     submit(view.form);
     await vi.waitFor(() => {
       expect(view.status()).toBe('The request could not be sent. Try again.');
-    });
+    }, SETTLE);
     expect(view.send?.disabled).toBe(false);
   });
 
@@ -524,7 +525,7 @@ describe('the contact form', () => {
       expect(view.send?.disabled).toBe(true);
       await vi.waitFor(() => {
         expect(stand.media.uploadAttachment).toHaveBeenCalledOnce();
-      });
+      }, SETTLE);
       expect(stand.media.uploadAttachment.mock.calls[0]?.[0]).toMatchObject({
         host: HOST,
         product: 'demo app',
@@ -539,13 +540,13 @@ describe('the contact form', () => {
       finish({ id: 'file-9', bytes: 2500 });
       await vi.waitFor(() => {
         expect(view.lines?.textContent).toBe('cat.webp: attached, 3 KB');
-      });
+      }, SETTLE);
       expect(view.send?.disabled).toBe(false);
       routes['POST tickets'] = () => json({ error: 'No.' }, 400);
       submit(view.form);
       await vi.waitFor(() => {
         expect(view.status()).toBe('No.');
-      });
+      }, SETTLE);
       expect(sent('tickets')).toMatchObject({ attachmentIds: ['file-9'] });
     });
 
@@ -556,7 +557,7 @@ describe('the contact form', () => {
       pick(view.picker, [photo]);
       await vi.waitFor(() => {
         expect(view.lines?.textContent).toBe('cat.jpg: attached, 3 KB');
-      });
+      }, SETTLE);
       expect(stand.media.uploadAttachment.mock.calls[0]?.[0]).toMatchObject({ file: photo, mime: 'image/jpeg' });
     });
 
@@ -567,7 +568,7 @@ describe('the contact form', () => {
       pick(view.picker, [new File(['png'], 'one.png', { type: 'image/png' }), new File(['heic'], 'two.heic', { type: 'image/heic' })]);
       await vi.waitFor(() => {
         expect(view.lines?.textContent).toBe('one.png: attached, 3 KB\ntwo.heic: Only photos and MP4 videos can be attached.');
-      });
+      }, SETTLE);
       expect(stand.media.uploadAttachment.mock.calls[0]?.[0]).toMatchObject({ file: converted, mime: 'image/jpeg' });
     });
 
@@ -576,7 +577,7 @@ describe('the contact form', () => {
       pick(view.picker, [new File(['p'], 'a.jpg', { type: 'image/jpeg' })]);
       await vi.waitFor(() => {
         expect(view.lines?.textContent).toBe('a.jpg: attached, 3 KB');
-      });
+      }, SETTLE);
       expect(view.send?.disabled).toBe(true);
     });
 
@@ -587,11 +588,11 @@ describe('the contact form', () => {
       submit(view.form);
       await vi.waitFor(() => {
         expect(view.status()).toBe('No.');
-      });
+      }, SETTLE);
       pick(view.picker, [new File(['p'], 'a.jpg', { type: 'image/jpeg' })]);
       await vi.waitFor(() => {
         expect(view.lines?.textContent).toBe('a.jpg: attached, 3 KB');
-      });
+      }, SETTLE);
       expect(view.send?.disabled).toBe(true);
       view.options.callback('token-2');
       expect(view.send?.disabled).toBe(false);
@@ -610,12 +611,12 @@ describe('the contact form', () => {
       pick(view.picker, [new File(['p'], 'a.jpg', { type: 'image/jpeg' }), new File(['p'], 'b.jpg', { type: 'image/jpeg' })]);
       await vi.waitFor(() => {
         expect(stand.media.uploadAttachment).toHaveBeenCalledOnce();
-      });
+      }, SETTLE);
       expect(cleared.mock.contexts).not.toContain(view.picker);
       finish({ id: 'file-1', bytes: 1 });
       await vi.waitFor(() => {
         expect(view.lines?.textContent).toBe('a.jpg: attached, 1 KB\nb.jpg: attached, 3 KB');
-      });
+      }, SETTLE);
       expect(cleared.mock.contexts.filter((one) => one === view.picker)).toHaveLength(1);
       expect(cleared.mock.calls.at(-1)).toEqual(['']);
       cleared.mockRestore();
@@ -626,7 +627,7 @@ describe('the contact form', () => {
       pick(view.picker, [new File(['x'], 'notes.txt', { type: 'text/plain' })]);
       await vi.waitFor(() => {
         expect(view.lines?.textContent).toBe('notes.txt: Only photos and MP4 videos can be attached.');
-      });
+      }, SETTLE);
       expect(stand.media.uploadAttachment).not.toHaveBeenCalled();
     });
 
@@ -640,7 +641,7 @@ describe('the contact form', () => {
       pick(view.picker, [first, second]);
       await vi.waitFor(() => {
         expect(view.lines?.textContent).toBe('one.mov: attached, 3 KB\ntwo.mp4: attached, 3 KB');
-      });
+      }, SETTLE);
       expect(stand.media.uploadAttachment.mock.calls.map(([upload]) => [upload.file, upload.kind, upload.mime])).toEqual([
         [shrunk, 'video', 'video/mp4'],
         [second, 'video', 'video/mp4'],
@@ -654,7 +655,7 @@ describe('the contact form', () => {
       pick(view.picker, [new File(['v'], 'long.mp4', { type: 'video/mp4' })]);
       await vi.waitFor(() => {
         expect(view.lines?.textContent).toBe('long.mp4: Videos can be up to 30 seconds long.');
-      });
+      }, SETTLE);
       expect(stand.media.shrinkVideo).not.toHaveBeenCalled();
     });
 
@@ -664,7 +665,7 @@ describe('the contact form', () => {
       pick(view.picker, [photo('1.jpg'), photo('2.jpg'), photo('3.jpg')]);
       await vi.waitFor(() => {
         expect(view.lines?.textContent).toBe('1.jpg: attached, 3 KB\n2.jpg: attached, 3 KB\n3.jpg: Attach up to 10 files.');
-      });
+      }, SETTLE);
       expect(stand.media.uploadAttachment).toHaveBeenCalledTimes(2);
     });
 
@@ -674,7 +675,7 @@ describe('the contact form', () => {
       pick(view.picker, [new File(['p'], 'a.jpg', { type: 'image/jpeg' }), new File(['p'], 'b.jpg', { type: 'image/jpeg' })]);
       await vi.waitFor(() => {
         expect(view.lines?.textContent).toBe('a.jpg: The storage is full.\nb.jpg: The file could not be uploaded. Try again.');
-      });
+      }, SETTLE);
     });
 
     it('does nothing when the picker reports no files', async () => {
@@ -729,13 +730,13 @@ describe('the private link', () => {
     const { log } = await ticket();
     await vi.waitFor(() => {
       expect(log?.querySelector('img[aria-label="Attachment preview 1"]')?.getAttribute('src')).toMatch(/^blob:/);
-    });
+    }, SETTLE);
     const image = log?.querySelector('img');
     expect(image?.getAttribute('alt')).toBe('Attachment preview 1');
     expect(image?.getAttribute('width')).toBe('160');
     await vi.waitFor(() => {
       expect(log?.querySelector('img[aria-label="Attachment preview 2"]')).toBeNull();
-    });
+    }, SETTLE);
     expect(asked.find((one) => one.path === 'files/p%201/thumb')?.init?.headers).toEqual({ Authorization: 'Ticket secret' });
   });
 
@@ -746,7 +747,7 @@ describe('the private link', () => {
     const { root } = await mount({ product: 'demo', view: 'ticket' }, '');
     await vi.waitFor(() => {
       expect(root.querySelectorAll('img')).toHaveLength(0);
-    });
+    }, SETTLE);
   });
 
   it('sends an empty token when the link has none', async () => {
@@ -810,11 +811,11 @@ describe('the private link', () => {
     expect(view.send?.disabled).toBe(true);
     await vi.waitFor(() => {
       expect(stand.media.uploadAttachment).toHaveBeenCalledOnce();
-    });
+    }, SETTLE);
     finish({ id: 'file-7', bytes: 900 });
     await vi.waitFor(() => {
       expect(view.send?.disabled).toBe(false);
-    });
+    }, SETTLE);
     if (view.box !== null) view.box.value = 'Still broken';
     routes['POST ticket/reply'] = () => json({}, 201);
     routes['GET ticket'] = () => json({ ...thread, ticket: { ...thread.ticket, subject: 'Updated' } });
@@ -823,7 +824,7 @@ describe('the private link', () => {
     expect(view.status()).toBe('Sending…');
     await vi.waitFor(() => {
       expect(view.status()).toBe('Reply sent.');
-    });
+    }, SETTLE);
     expect(sent('ticket/reply')).toEqual({ message: 'Still broken', attachmentIds: ['file-7'] });
     expect(asked.find((one) => one.path === 'ticket/reply')?.init?.headers).toEqual({
       Authorization: 'Ticket secret',
@@ -842,7 +843,7 @@ describe('the private link', () => {
     submit(view.form);
     await vi.waitFor(() => {
       expect(view.status()).toBe('This ticket is closed.');
-    });
+    }, SETTLE);
     expect(view.box?.value).toBe('Hello');
     expect(view.send?.disabled).toBe(false);
   });
@@ -853,7 +854,7 @@ describe('the private link', () => {
     submit(view.form);
     await vi.waitFor(() => {
       expect(view.status()).toBe('The reply could not be sent. Try again.');
-    });
+    }, SETTLE);
   });
 
   it('says the reply was not sent when it cannot be sent at all', async () => {
@@ -861,7 +862,7 @@ describe('the private link', () => {
     submit(view.form);
     await vi.waitFor(() => {
       expect(view.status()).toBe('The reply could not be sent. Try again.');
-    });
+    }, SETTLE);
   });
 
   describe('the viewer', () => {
@@ -870,7 +871,7 @@ describe('the private link', () => {
       log?.querySelectorAll<HTMLButtonElement>('button.preview')[1]?.click();
       await vi.waitFor(() => {
         expect(stand.openViewer).toHaveBeenCalledOnce();
-      });
+      }, SETTLE);
       const options = stand.openViewer.mock.calls[0]?.[0] as {
         doc: unknown;
         host: unknown;
@@ -890,7 +891,7 @@ describe('the private link', () => {
       log?.querySelector<HTMLButtonElement>('button.preview')?.click();
       await vi.waitFor(() => {
         expect(stand.openViewer).toHaveBeenCalledOnce();
-      });
+      }, SETTLE);
       const options = stand.openViewer.mock.calls[0]?.[0] as {
         items: { load: () => Promise<string> }[];
         onClose: () => void;
@@ -905,7 +906,7 @@ describe('the private link', () => {
       options.onClose();
       await vi.waitFor(() => {
         expect(revoke).toHaveBeenCalledWith(address);
-      });
+      }, SETTLE);
       expect(revoke).toHaveBeenCalledOnce();
     });
   });
@@ -971,7 +972,7 @@ describe('the appeal view', () => {
     expect(view.status()).toBe('Sending…');
     await vi.waitFor(() => {
       expect(view.status()).toBe('The same link is on its way by email.');
-    });
+    }, SETTLE);
     expect(sent('appeals')).toEqual({ email: 'a@example.com', message: 'It was not me' });
     expect(asked.at(-1)?.init?.headers).toEqual({ 'ShyDesk-Appeal': 'notice-token', 'Content-Type': 'application/json' });
     expect(view.form?.hidden).toBe(true);
@@ -987,7 +988,7 @@ describe('the appeal view', () => {
     submit(view.form);
     await vi.waitFor(() => {
       expect(view.status()).toBe('The email could not be sent. Keep this link to follow the request.');
-    });
+    }, SETTLE);
   });
 
   it('marks each refused field and lets the customer try again', async () => {
@@ -996,7 +997,7 @@ describe('the appeal view', () => {
     submit(view.form);
     await vi.waitFor(() => {
       expect(view.status()).toBe('Check the fields marked below.');
-    });
+    }, SETTLE);
     expect(view.root.getElementById('shydesk-appeal-email-error')?.textContent).toBe('Enter an email.');
     expect(view.root.getElementById('shydesk-appeal-message-error')?.textContent).toBe('');
     expect(view.button?.disabled).toBe(false);
@@ -1004,7 +1005,7 @@ describe('the appeal view', () => {
     submit(view.form);
     await vi.waitFor(() => {
       expect(view.status()).toBe('An appeal for this decision was already sent.');
-    });
+    }, SETTLE);
     expect(view.root.getElementById('shydesk-appeal-email-error')?.textContent).toBe('');
   });
 
@@ -1014,7 +1015,7 @@ describe('the appeal view', () => {
     submit(view.form);
     await vi.waitFor(() => {
       expect(view.status()).toBe('Slow down.');
-    });
+    }, SETTLE);
   });
 
   it('says the appeal failed when the answer says nothing it can read, or nothing comes back', async () => {
@@ -1023,13 +1024,13 @@ describe('the appeal view', () => {
     submit(view.form);
     await vi.waitFor(() => {
       expect(view.status()).toBe('The appeal could not be sent. Try again.');
-    });
+    }, SETTLE);
     delete routes['POST appeals'];
     view.root.querySelector<HTMLElement>('p[role="status"]')?.replaceChildren();
     submit(view.form);
     await vi.waitFor(() => {
       expect(view.status()).toBe('The appeal could not be sent. Try again.');
-    });
+    }, SETTLE);
     expect(view.button?.disabled).toBe(false);
   });
 
@@ -1039,7 +1040,7 @@ describe('the appeal view', () => {
     submit(view.form);
     await vi.waitFor(() => {
       expect(view.status()).toBe('The appeal could not be sent. Try again.');
-    });
+    }, SETTLE);
     expect(view.form?.hidden).toBe(false);
   });
 });
@@ -1209,14 +1210,14 @@ describe('the page language', () => {
     expect(root.querySelector('button[type="submit"]')?.textContent).toBe(t('Send'));
     await vi.waitFor(() => {
       expect(stand.turnstile.render).toHaveBeenCalled();
-    });
+    }, SETTLE);
     const turnstile = stand.turnstile.render.mock.calls.at(-1)?.[1] as { callback: (token: string) => void };
     turnstile.callback('token');
     expect(status()).toBe(t('Ready to send'));
     submit(root.querySelector('form'));
     await vi.waitFor(() => {
       expect(status()).toBe(t('Check the fields marked below.'));
-    });
+    }, SETTLE);
     const errors = [...root.querySelectorAll('.error')].map((one) => one.textContent).filter((line) => line !== '');
     expect(errors).toEqual([t('Enter a valid email address.'), 'A line with no entry.']);
   });
@@ -1246,7 +1247,7 @@ describe('the page language', () => {
     previews[0]?.click();
     await vi.waitFor(() => {
       expect(stand.openViewer).toHaveBeenCalledTimes(1);
-    });
+    }, SETTLE);
     const { translate } = stand.openViewer.mock.calls[0]?.[0] as { translate: (english: string) => string };
     expect(translate('Close viewer')).toBe(t('Close viewer'));
   });
@@ -1279,7 +1280,7 @@ describe('the page language', () => {
     submit(root.querySelector('form'));
     await vi.waitFor(() => {
       expect(sent('tickets')).toMatchObject({ language: 'en' });
-    });
+    }, SETTLE);
   });
 
   it("shows a product's own fields and choices in the page language, and sends them in English", async () => {
@@ -1311,7 +1312,7 @@ describe('the page language', () => {
     submit(root.querySelector('form'));
     await vi.waitFor(() => {
       expect(shown.Pesanan?.closest('.field')?.querySelector('.error')?.textContent).toBe(t('This field is required.'));
-    });
+    }, SETTLE);
     expect(sent('tickets')).toMatchObject({ fields: { Order: 'A-1', Platform: 'Other' }, language: 'id' });
 
     const thai = await mount({ product: 'demo', view: 'contact', lang: 'th' }, words('th')('Complete the check below to send.'));

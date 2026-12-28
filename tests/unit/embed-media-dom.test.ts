@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { shrinkImage, thumbnailOf, videoSeconds } from '../../public/embed-media.js';
+import { SETTLE } from './settle.ts';
 
 // The shared piece's drawing (shyden-labs/shydesk#21): photos and video frames drawn
 // on a canvas and saved as JPEG, and the video element that reports a video's length.
@@ -68,7 +69,7 @@ function standInVideo() {
   const fire = async (event: string, values: Record<string, number> = {}) => {
     await vi.waitFor(() => {
       expect(made).toHaveLength(1);
-    });
+    }, SETTLE);
     const video = made.first;
     for (const [name, value] of Object.entries(values)) Object.defineProperty(video, name, { value });
     video.dispatchEvent(new Event(event));
