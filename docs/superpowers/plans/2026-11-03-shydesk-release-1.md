@@ -6,7 +6,7 @@
 
 **Architecture (headless, revised 2026-11-04 for shyden-labs/shydesk#30 and shyden-labs/shydesk#33):** One Cloudflare Worker (Hono router) serves the staff desk, the product API, the shared piece (`/embed.js`) and the customer API under `/support-api/*`, live on the free domain `shydesk.dpdns.org`, Non-Prod on its `workers.dev` host. Product pages embed the piece, and it calls ShyDesk directly (CORS limited to each product's allowed origins); nothing passes through a product's server. D1 holds all records, R2 holds attachments (uploaded straight from the browser to ShyDesk in parts of at most 8 MB into an R2 multipart upload via the bucket binding), and one Durable Object per ticket holds that ticket's expiry alarms. Staff sign in through Cloudflare Access; the Worker verifies the Access JWT itself. No-reply mail goes out through Sparked Host over SMTP on port 587 (STARTTLS, via the Workers `connect()` socket API).
 
-**Tech Stack:** TypeScript (repo-template toolchain: Node 26.12.1, Vitest, ESLint, Prettier, tsc), Cloudflare Workers + D1 + R2 + Durable Objects + Turnstile + Access, `wrangler` (dev tool), `hono` (MIT), `jose` (MIT), browser side `mediabunny` (MPL-2.0) over WebCodecs, `swagger-ui-dist` (Apache-2.0), WebdriverIO (MIT) for end-to-end on every target: desktop Chromium, Firefox and WebKit in CI, real Android (Chrome) and real iPhone (Safari) over USB (shyden-labs/shydesk#42).
+**Tech Stack:** TypeScript (repo-template toolchain: Node 26.12.1, Vitest, ESLint, Prettier, tsc), Cloudflare Workers + D1 + R2 + Durable Objects + Turnstile + Access, `cf` (dev tool), `hono` (MIT), `jose` (MIT), browser side `mediabunny` (MPL-2.0) over WebCodecs, `swagger-ui-dist` (Apache-2.0), WebdriverIO (MIT) for end-to-end on every target: desktop Chromium, Firefox and WebKit in CI, real Android (Chrome) and real iPhone (Safari) over USB (shyden-labs/shydesk#42).
 
 **Spec:** `docs/superpowers/specs/2026-11-03-shydesk-v1-design.md` (approved 2026-11-03, headless revision 2026-11-04). Read it with this plan.
 
@@ -54,16 +54,16 @@ Nothing in later tasks can deploy until these exist. Each step is done by Shyden
 ### Task 1: Worker skeleton and real dev deploy
 
 **Files:**
-- Create: `src/index.ts`, `src/env.ts`, `wrangler.jsonc`, `tests/unit/health.test.ts`, `vitest.integration.config.ts`
-- Modify: `scripts/deploy-dev.ts` (map `src/`, `migrations/`, `public/`, `wrangler.jsonc` to the Worker deploy, and `demo-host/` to the demo page deploy from Task 5), `.github/workflows/deploy-dev.yml`, `tsconfig.json` (add `@cloudflare/workers-types`, `"lib": ["es2024", "dom"]` for the browser modules under `public/src`), `vitest.unit.config.ts` (coverage include `src/**/*.ts`), `package.json`
+- Create: `src/index.ts`, `src/env.ts`, `cloudflare.config.ts`, `tests/unit/health.test.ts`, `vitest.integration.config.ts`
+- Modify: `scripts/deploy-dev.ts` (map `src/`, `migrations/`, `public/`, `cloudflare.config.ts` to the Worker deploy, and `demo-host/` to the demo page deploy from Task 5), `.github/workflows/deploy-dev.yml`, `tsconfig.json` (add `@cloudflare/workers-types`, `"lib": ["es2024", "dom"]` for the browser modules under `public/src`), `vitest.unit.config.ts` (coverage include `src/**/*.ts`), `package.json`
 - Create: `.github/workflows/deploy-prod.yml` (runs on `main` only, environment `production`)
 
 **Interfaces:**
 - Produces: `export interface Env { DB: D1Database; FILES: R2Bucket; TICKET_TIMER: DurableObjectNamespace; ACCESS_TEAM_DOMAIN: string; ACCESS_AUD: string; FIRST_ADMIN_EMAIL: string; TURNSTILE_SECRET: string; SMTP_HOST: string; SMTP_PORT: string; SMTP_LOGINS: string; FREE_STORAGE_BYTES: string }` in `src/env.ts`; `export const app: Hono<{ Bindings: Env }>` in `src/index.ts`.
 
 - [ ] **Step 1:** Test `GET /health` returns 200 `{"ok":true}` via `app.request('/health', {}, env)` with a mocked `Env`. Run `npm run test:unit -- health`; expect FAIL (module missing).
-- [ ] **Step 2:** Add `hono`, `wrangler`, `@cloudflare/workers-types` (exact, ≥ 2 weeks old), implement `app` with `/health`. Run; expect PASS.
-- [ ] **Step 3:** `deploy-dev.ts`: test that a change under `src/` returns the deploy area `worker` and that `docs/` still deploys nothing; then the workflow runs `npx wrangler deploy --env dev` and `npx wrangler d1 migrations apply shydesk --env dev --remote` only when `worker` changed and `DEPLOY_REHEARSAL` is not `true`. Update `tests/unit/deploy-dev.test.ts` for the new step text.
+- [ ] **Step 2:** Add `hono`, `cf`, `@cloudflare/workers-types` (exact, ≥ 2 weeks old), implement `app` with `/health`. Run; expect PASS.
+- [ ] **Step 3:** `deploy-dev.ts`: test that a change under `src/` returns the deploy area `worker` and that `docs/` still deploys nothing; then the workflow runs `cf deploy --mode dev` and `cf d1 migrations apply <dev database id> --mode dev` only when `worker` changed and `DEPLOY_REHEARSAL` is not `true`. Update `tests/unit/deploy-dev.test.ts` for the new step text.
 - [ ] **Step 4:** `deploy-prod.yml`: test (plain text test like `deploy-dev.test.ts`) that it triggers on `push: branches: [main]` only and uses `environment: production`.
 - [ ] **Step 5:** Run `npm run test:coverage`, `npm run typecheck`, `npm run lint`. Commit `feat: worker skeleton with dev and prod deploys`. After merge, read `https://shydesk.<nonprod-subdomain>.workers.dev/health`; after the first production deploy, `https://shydesk.dpdns.org/health`.
 
@@ -85,7 +85,7 @@ Nothing in later tasks can deploy until these exist. Each step is done by Shyden
   - `counters(key TEXT PK, value INTEGER, window_start)` (rate limits, monthly email use, stored bytes)
   - `reads(email, ticket_id, read_seq, PK(email, ticket_id))` (unread badge)
   - `feed_seq` via `tickets.seq` assigned from `counters['feed_seq']` on every change.
-- [ ] **Step 1:** Integration test (CI, real dev D1 via `wrangler d1 execute --remote` in a disposable database created per run and deleted after): every table exists, the CHECK constraints refuse a bad `status` and `role`. Expect FAIL.
+- [ ] **Step 1:** Integration test (CI, real dev D1 via `cf d1 raw` in a disposable database created per run and deleted after): every table exists, the CHECK constraints refuse a bad `status` and `role`. Expect FAIL.
 - [ ] **Step 2:** Write the migration. Expect PASS in CI. Commit `feat: release 1 schema`.
 
 ### Task 3: Staff sign-in, roles and product scope
@@ -113,7 +113,7 @@ Nothing in later tasks can deploy until these exist. Each step is done by Shyden
 ### Task 5: Origin check, contact API, shared piece and demo page
 
 **Files:**
-- Create: `src/customer/origin.ts`, `src/customer/contact.ts`, `src/tickets.ts`, `src/limits.ts`, `src/turnstile.ts`, `public/src/embed/element.ts`, `public/src/embed/contact-view.ts`, `public/src/embed/api.ts`, `demo-host/worker.ts`, `demo-host/index.html`, `demo-host/wrangler.jsonc`, `docs/embedding.md`, tests for each under `tests/unit/`, `tests/e2e/contact.spec.ts`
+- Create: `src/customer/origin.ts`, `src/customer/contact.ts`, `src/tickets.ts`, `src/limits.ts`, `src/turnstile.ts`, `public/src/embed/element.ts`, `public/src/embed/contact-view.ts`, `public/src/embed/api.ts`, `demo-host/worker.ts`, `demo-host/index.html`, `demo-host/cloudflare.config.ts`, `docs/embedding.md`, tests for each under `tests/unit/`, `tests/e2e/contact.spec.ts`
 
 **Interfaces:**
 - Produces: middleware `requireProductOrigin` on `/support-api/*`: reads the `product` parameter, loads it with `productForOrigin(db, product, Origin)`, answers the CORS preflight and sets `Access-Control-Allow-Origin` to that exact origin only, sets `c.var.product` and `c.var.clientIp` (`CF-Connecting-IP`); 404 for an unknown product or an origin not on its list, with no CORS header.

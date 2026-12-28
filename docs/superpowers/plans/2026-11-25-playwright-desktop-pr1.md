@@ -7,7 +7,7 @@
 `tests/e2e/harness.e2e.ts`, on all five desktop browsers from `@shyden-labs/playwright-devices`, in
 a CI job beside the WebdriverIO one.
 
-**Architecture:** the WebdriverIO start-up (local ShyDesk under `wrangler dev`, demo pages server,
+**Architecture:** the WebdriverIO start-up (local ShyDesk under `cf dev`, demo pages server,
 Access stand-in token) moves out of `wdio.conf.ts` into one module that both runners import.
 `playwright.config.ts` uses it as `globalSetup`. Playwright tests live in `tests/e2e-pw/`, with a
 small harness of real-input helpers taking a `Page`.
@@ -36,7 +36,7 @@ TypeScript run by Node 26 type stripping as today, GitHub Actions `ubuntu-latest
    by name. Never weaken it. Name the browser and the measurement, and take it to Shyden (shyden-labs/shydesk#176 AC4).
 2. `chrome` or `msedge` channels not installable on `ubuntu-latest`. The install step fails naming
    the channel. Fall back to `macos-26` per the spec and record why in the job comment.
-3. `wrangler dev` on Linux not answering `/health` within `SHYDESK_START_MS` (90 s). The global
+3. `cf dev` on Linux not answering `/health` within `SHYDESK_START_MS` (90 s). The global
    setup fails naming the log path, as WebdriverIO's start-up does today.
 4. Port 8765 or 8787 already held on the runner. Start-up fails naming the port; it never waits
    forever.

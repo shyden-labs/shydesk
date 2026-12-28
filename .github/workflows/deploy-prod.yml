@@ -73,12 +73,13 @@ jobs:
         timeout-minutes: 5
         with:
           node-version: ${{ steps.node.outputs.version }}
-      # Fails naming the missing secret rather than skipping when it is not there.
+      # Fails naming the missing secret rather than skipping when it is not there. cf takes a database by its
+      # id alone: live's, as cloudflare.config.ts gives it (shyden-labs/shydesk#386).
       - name: Deploy the Worker to production
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          WRANGLER_SEND_METRICS: false
+          CF_SEND_TELEMETRY: false
         run: |
           for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
             if [ -z "${!name}" ]; then
@@ -87,5 +88,6 @@ jobs:
             fi
           done
           node scripts/npm-ci.ts
-          ./node_modules/.bin/wrangler d1 migrations apply shydesk --remote --env=""
-          ./node_modules/.bin/wrangler deploy --env=""
+          node scripts/build-api-docs.ts
+          ./node_modules/.bin/cf d1 migrations apply ac3be099-947d-4afc-9859-46fd3e4f52a8 --mode prod
+          ./node_modules/.bin/cf deploy --mode prod

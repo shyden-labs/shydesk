@@ -1,7 +1,7 @@
 import type { Fetcher } from '@cloudflare/workers-types';
 import { Hono, type Context } from 'hono';
 
-/** What /embed.js needs: the static assets (wrangler.jsonc `assets`). */
+/** What /embed.js needs: the static assets (cloudflare.config.ts `assets`). */
 export interface EmbedEnv {
   ASSETS: Fetcher;
 }

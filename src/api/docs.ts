@@ -3,10 +3,10 @@ import type { JWTVerifyGetKey } from 'jose';
 import type { Fetcher } from '@cloudflare/workers-types';
 import { requireStaff, type Staff, type StaffEnv } from '../auth/staff.ts';
 
-/** The docs need the staff settings and the static assets (wrangler.jsonc `assets`). */
+/** The docs need the staff settings and the static assets (cloudflare.config.ts `assets`). */
 export interface DocsEnv extends StaffEnv {
   ASSETS: Fetcher;
-  /** "true" on the Non-Prod deploy only (wrangler.jsonc `env.dev.vars`): staff may try requests that write there. */
+  /** "true" on the Non-Prod deploy only (cloudflare.config.ts, mode `dev`): staff may try requests that write there. */
   TRY_WRITES?: string;
 }
 
@@ -23,7 +23,7 @@ const PRIVATE = { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options'
 /**
  * The API docs (shyden-labs/shydesk#26): a self-hosted Swagger UI showing
  * openapi/shydesk.v1.yaml at /api/docs/, for staff only. `npm run build:docs`
- * (wrangler's build step) puts the page, the Swagger UI files and the spec in
+ * (run before every build) puts the page, the Swagger UI files and the spec in
  * the static assets; every request reaches this Worker first
  * (`run_worker_first`), so nothing is served before Access and the staff check.
  */

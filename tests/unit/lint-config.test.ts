@@ -74,6 +74,7 @@ describe('eslint.config.js', () => {
       'coverage/',
       'node_modules/',
       '.assets/',
+      '**/.cloudflare/',
       '.superpowers/',
     ]);
   });

@@ -26,5 +26,16 @@
     "skipLibCheck": false
   },
   "include": ["**/*.ts", "**/*.js"],
-  "exclude": ["node_modules", "coverage", ".assets"]
+  "exclude": [
+    "node_modules",
+    "coverage",
+    ".assets",
+    ".cloudflare",
+    "**/cloudflare.config.ts",
+    "tests/unit/cloudflare-config.test.ts",
+    "tests/unit/demo-host.test.ts",
+    "tests/unit/e2e-shydesk-config.test.ts",
+    "tests/unit/pse-registration-doc.test.ts"
+  ],
+  "references": [{ "path": "./tsconfig.cloudflare.json" }]
 }

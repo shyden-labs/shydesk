@@ -6,4 +6,10 @@ dist/
 .e2e-runs/
 test-results/
 .assets/
+
+.dev.vars*
+!.dev.vars.example
+.env*
+!.env.example
+.cloudflare/
 .superpowers/
