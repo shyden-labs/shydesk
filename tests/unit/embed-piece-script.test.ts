@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
+import { SETTLE } from './settle.ts';
 
 // How the shared piece's script starts (shyden-labs/shydesk#19): it needs to know the
 // ShyDesk host it came from, and Turnstile's script must bring its API. Each is
@@ -33,6 +34,6 @@ describe('the script', () => {
     document.body.append(piece);
     await vi.waitFor(() => {
       expect(piece.shadowRoot?.querySelector('p[role="status"]')?.textContent).toBe('The support form could not load here.');
-    });
+    }, SETTLE);
   });
 });

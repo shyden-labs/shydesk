@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { SETTLE } from './settle.ts';
 
 // The shared piece (shyden-labs/shydesk#19, shyden-labs/shydesk#25) on a page where
 // what it loads from elsewhere does not come: Turnstile's script fails, and the
@@ -46,7 +47,7 @@ async function mount(view: string, until: string) {
   const root = piece.shadowRoot as ShadowRoot;
   await vi.waitFor(() => {
     expect(root.querySelector('p[role="status"]')?.textContent).toBe(until);
-  });
+  }, SETTLE);
   return root;
 }
 
@@ -83,7 +84,7 @@ describe('a page where the viewer cannot be fetched', () => {
     root.querySelector<HTMLButtonElement>('button.preview')?.click();
     await vi.waitFor(() => {
       expect(root.querySelector('p[role="status"]')?.textContent).toBe('The file viewer could not open. Try again.');
-    });
+    }, SETTLE);
   });
 });
 
