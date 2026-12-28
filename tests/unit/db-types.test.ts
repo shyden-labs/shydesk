@@ -25,6 +25,7 @@ describe('row types', () => {
       text_deleted_at: null,
       test_origin: null,
       first_notice_unsent: null,
+      language: null,
     };
     expect(row.token_sealed).toBeNull();
   });

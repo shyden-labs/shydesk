@@ -27,9 +27,9 @@ import {
   saveReportReasons,
   type ProductInput,
 } from '../../src/products.ts';
-import { query, restD1 } from './d1.ts';
+import { localD1, query } from './d1.ts';
 
-const db = restD1(inject('databaseId'));
+const db = await localD1(inject('databaseId'));
 
 const product = (id: string): ProductInput => ({
   id,
@@ -40,6 +40,8 @@ const product = (id: string): ProductInput => ({
   monthlyEmailShare: 100,
   attachmentsKeepDays: 30,
   textKeepDays: 365,
+  privacyPolicyUrlEn: 'https://example.com/privacy',
+  privacyPolicyUrlId: 'https://example.com/id/privacy',
 });
 
 describe('products', () => {

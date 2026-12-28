@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import js from '@eslint/js';
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -68,11 +69,23 @@ describe('eslint.config.js', () => {
     expect(config.findIndex((c) => c.rules !== undefined && c !== js.configs.recommended)).toBeGreaterThan(strictAt);
   });
 
-  it('leaves out only generated folders', () => {
+  it('leaves out generated folders and the local session notes, nothing else', () => {
     expect(config.flatMap((c) => (Object.keys(c).length === 1 ? (c.ignores ?? []) : []))).toEqual([
       'coverage/',
       'node_modules/',
       '.assets/',
+      '.superpowers/',
     ]);
+  });
+});
+
+describe('.gitignore', () => {
+  // Prettier reads .gitignore but not a clone's .git/info/exclude, so the local
+  // session notes must be named here or format:check reads them
+  // (issue shyden-labs/shydesk#443).
+  const ignored = readFileSync(join(ROOT, '.gitignore'), 'utf8').split('\n');
+
+  it('keeps the local session notes out of git and out of format:check', () => {
+    expect(ignored).toContain('.superpowers/');
   });
 });

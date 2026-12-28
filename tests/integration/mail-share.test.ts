@@ -4,9 +4,9 @@
 import { afterEach, describe, expect, inject, it, vi } from 'vitest';
 import { sendNoReply, type Deliver, type MailEnv } from '../../src/mail/notify.ts';
 import type { Product } from '../../src/products.ts';
-import { restD1 } from './d1.ts';
+import { localD1 } from './d1.ts';
 
-const db = restD1(inject('databaseId'));
+const db = await localD1(inject('databaseId'));
 const NOW = new Date('2026-11-19T01:00:00Z');
 const LINK = 'https://example.com/support#ticket=abc';
 // No BOUNCE_DOMAIN here, so no notice row is written and no ticket is needed.
@@ -23,6 +23,8 @@ const product = (id: string, share: number): Product => ({
   monthlyEmailShare: share,
   attachmentsKeepDays: 30,
   textKeepDays: 365,
+  privacyPolicyUrlEn: 'https://example.com/privacy',
+  privacyPolicyUrlId: 'https://example.com/id/privacy',
   testOrigins: [],
   createdAt: 0,
 });

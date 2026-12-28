@@ -322,6 +322,48 @@ describe('shrinkVideo', () => {
     expect(new Uint8Array((await shrunk?.arrayBuffer()) ?? [])).toEqual(new Uint8Array([1, 2, 3]));
   });
 
+  // shyden-labs/shydesk#420: an original sent in place of a shrunk video says why, so a fault can be found.
+  describe('says in the console why the original goes', () => {
+    const hanging = () => new Promise<void>(() => undefined);
+    const undecodable = [{ reason: 'undecodable_source_codec' }];
+    /** The one line written to the console while the file is shrunk. */
+    async function reasonFor(load: Parameters<typeof shrinkVideo>[1]): Promise<unknown> {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      vi.useFakeTimers();
+      const shrinking = shrinkVideo(file, load);
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(await shrinking).toBeNull();
+      const lines = warn.mock.calls;
+      warn.mockRestore();
+      expect(lines).toHaveLength(1);
+      return lines[0]?.[0];
+    }
+
+    it.each([
+      ['the library will not load', () => Promise.reject(new TypeError('offline')), 'loading the video tools: TypeError: offline'],
+      ['the file has no video track', videoTools({ track: null }).load, 'reading the video: it has no video track'],
+      ['a track would be lost', videoTools({ discardedTracks: undecodable }).load, 'planning the video: undecodable_source_codec'],
+      ['the plan is not valid', videoTools({ isValid: false }).load, 'planning the video: this browser cannot make it'],
+      [
+        'encoding fails',
+        videoTools({ execute: () => Promise.reject(new Error('encoder died')) }).load,
+        'encoding the video: Error: encoder died',
+      ],
+      ['encoding never ends', videoTools({ execute: hanging }).load, 'encoding the video: Error: the video took too long to shrink'],
+      ['the encoder gives no bytes', videoTools({ buffer: null }).load, 'encoding the video: it gave no bytes'],
+    ])('when %s', async (_when, load, reason) => {
+      expect(await reasonFor(load)).toBe(`ShyDesk sends this video as it is, not shrunk. ${reason}`);
+    });
+
+    it('says nothing when the video is shrunk', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      await shrinkVideo(file, videoTools().load);
+      const { calls } = warn.mock;
+      warn.mockRestore();
+      expect(calls).toEqual([]);
+    });
+  });
+
   it('gives nothing when the encoder finishes without any bytes', async () => {
     expect(await shrinkVideo(file, videoTools({ buffer: null }).load)).toBeNull();
   });
@@ -504,7 +546,7 @@ describe('softwareResizer', () => {
   it('leaves a crop to the library', () => {
     const { calls, makeCanvas, resize } = resizer();
     const crop = { left: 10, top: 0, width: 3830, height: 2160 };
-    expect(resize(sampleOf(3840, 2160, calls) as never, box(1920, 1080, { crop }) as never)).toBeNull();
+    expect(resize(sampleOf(3840, 2160, calls), box(1920, 1080, { crop }) as never)).toBeNull();
     expect(makeCanvas).not.toHaveBeenCalled();
   });
 
@@ -514,7 +556,7 @@ describe('softwareResizer', () => {
     ['narrower', { left: 0, top: 0, width: 3000, height: 2160 }],
   ])('leaves a crop %s than the whole frame to the library', (_name, crop) => {
     const { calls, resize } = resizer();
-    expect(resize(sampleOf(3840, 2160, calls) as never, box(1920, 1080, { crop }) as never)).toBeNull();
+    expect(resize(sampleOf(3840, 2160, calls), box(1920, 1080, { crop }) as never)).toBeNull();
   });
 
   it.each([
@@ -551,34 +593,34 @@ describe('softwareResizer', () => {
 
     it('leaves the frame to the library when the browser gives no 2D drawing', () => {
       vi.stubGlobal('document', { createElement: () => ({ getContext: () => null }) });
-      expect(softwareResizer(Made as never)(sampleOf(3840, 2160, []) as never, box(1920, 1080) as never)).toBeNull();
+      expect(softwareResizer(Made)(sampleOf(3840, 2160, []), box(1920, 1080) as never)).toBeNull();
     });
   });
 
   it('leaves a crop smaller than the frame to the library', () => {
     const { calls, resize } = resizer();
     const crop = { left: 0, top: 0, width: 3840, height: 2000 };
-    expect(resize(sampleOf(3840, 2160, calls) as never, box(1920, 1080, { crop }) as never)).toBeNull();
+    expect(resize(sampleOf(3840, 2160, calls), box(1920, 1080, { crop }) as never)).toBeNull();
   });
 
   it('leaves a cover fit to the library', () => {
     const { calls, resize } = resizer();
-    expect(resize(sampleOf(3840, 2160, calls) as never, box(1920, 1080, { fit: 'cover' }) as never)).toBeNull();
+    expect(resize(sampleOf(3840, 2160, calls), box(1920, 1080, { fit: 'cover' }) as never)).toBeNull();
   });
 
   it("leaves a turn other than the frame's own to the library", () => {
     const { calls, resize } = resizer();
-    expect(resize(sampleOf(3840, 2160, calls) as never, box(1920, 1080, { rotation: 90 }) as never)).toBeNull();
+    expect(resize(sampleOf(3840, 2160, calls), box(1920, 1080, { rotation: 90 }) as never)).toBeNull();
   });
 
   it("leaves a flip other than the frame's own to the library", () => {
     const { calls, resize } = resizer();
-    expect(resize(sampleOf(3840, 2160, calls) as never, box(1920, 1080, { flip: true }) as never)).toBeNull();
+    expect(resize(sampleOf(3840, 2160, calls), box(1920, 1080, { flip: true }) as never)).toBeNull();
   });
 
   it('leaves the frame to the library when no canvas can be drawn on', () => {
     const resize = softwareResizer(Made, () => null);
-    expect(resize(sampleOf(3840, 2160, []) as never, box(1920, 1080) as never)).toBeNull();
+    expect(resize(sampleOf(3840, 2160, []), box(1920, 1080) as never)).toBeNull();
   });
 });
 

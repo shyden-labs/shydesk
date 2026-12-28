@@ -74,14 +74,21 @@ export async function clickMiddleOf(page: Page, label: string): Promise<void> {
 
 /**
  * A real mouse press on the browser's own `control` over the video named `label` (shyden-labs/shydesk#108
- * AC2). The pointer rests there first, so a browser that hides its controls while playing shows them.
+ * AC2). The pointer is there first, so a browser that hides its controls while playing shows them.
  */
 export async function pressVideoControl(page: Page, label: string, control: VideoControl): Promise<void> {
   const box = await boxOf(named(page, label), label);
   const at = videoControlPoint(box, control, targetForProject(test.info().project.name));
+  // On Safari the viewer's drag layer lies over the point pressed, so the page, not the video, says the pointer came.
+  const reached = await page.evaluateHandle(() => {
+    const seen = { pointer: false };
+    window.addEventListener('pointermove', () => (seen.pointer = true), { capture: true, once: true });
+    return seen;
+  });
   await page.mouse.move(at.x, at.y);
-  // The rest a person's pointer makes before pressing, as the WebdriverIO helper's pause(500).
-  await page.waitForTimeout(500);
+  await expect
+    .poll(() => reached.evaluate((seen) => seen.pointer), { message: `the pointer never came over "${label}"`, timeout: JOURNEY_WAIT })
+    .toBe(true);
   await page.mouse.down();
   await page.mouse.up();
 }

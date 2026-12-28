@@ -57,12 +57,13 @@ const CACHING_JOBS = [
   ['ci.yml', 'e2e-linux'],
   ['ci.yml', 'e2e-playwright'],
   ['ci.yml', 'e2e-webkit-macos'],
+  // Holds no Cloudflare key since its database runs on the runner (shyden-labs/shydesk#394).
+  ['ci.yml', 'integration'],
 ] as const;
 
 /** The jobs that hold a secret or a write permission, and so restore nothing. */
 const TRUSTED_JOBS = [
   ['check-release-cut.yml', 'judge-release-cut'],
-  ['ci.yml', 'integration'],
   ['ci.yml', 'sonarcloud'],
   ['deploy-dev.yml', 'deploy-dev'],
   // Only calls smoke.yml, whose job holds the DEV pass token (shyden-labs/shydesk#340).
@@ -73,9 +74,8 @@ const TRUSTED_JOBS = [
 ] as const;
 
 /** The trusted jobs that set Node up themselves (ci.yml's sonarcloud and deploy-dev.yml's smoke-dev only call another workflow). */
-const TRUSTED_SETUPS = TRUSTED_JOBS.filter(
-  ([file, id]) => !(file === 'ci.yml' && id === 'sonarcloud') && !(file === 'deploy-dev.yml' && id === 'smoke-dev'),
-);
+const CALLERS_ONLY: readonly string[] = ['ci.yml sonarcloud', 'deploy-dev.yml smoke-dev'];
+const TRUSTED_SETUPS = TRUSTED_JOBS.filter(([file, id]) => !CALLERS_ONLY.includes(`${file} ${id}`));
 
 const NODE_CACHE = [
   '      - uses: actions/cache@<sha>',

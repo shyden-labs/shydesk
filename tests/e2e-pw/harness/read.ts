@@ -52,3 +52,21 @@ export async function touchSized(page: Page, labels: readonly string[]): Promise
   }
   expect(small, `under the 44 × 44 px touch size: ${small.join(', ')}`).toEqual([]);
 }
+
+/**
+ * Fails unless the file input named `label` is a button in the page's words (shyden-labs/shydesk#417):
+ * those words show, and the input lies unseen over the whole button, so the browser's own
+ * "Choose Files", in the browser's language, shows nowhere and a press anywhere on it opens the picker.
+ */
+export async function fileButton(page: Page, label: string): Promise<void> {
+  const words = page.getByText(label, { exact: true });
+  await expect(words).toBeVisible();
+  const input = named(page, label);
+  await expect(input).toHaveCSS('opacity', '0');
+  const [inner, outer] = [await words.boundingBox(), await input.boundingBox()];
+  if (inner === null || outer === null) throw new Error(`the "${label}" button or its input has no box`);
+  expect(outer.x, 'the input starts at or before the words').toBeLessThanOrEqual(inner.x);
+  expect(outer.y, 'the input starts at or above the words').toBeLessThanOrEqual(inner.y);
+  expect(outer.x + outer.width, 'the input reaches the end of the words').toBeGreaterThanOrEqual(inner.x + inner.width);
+  expect(outer.y + outer.height, 'the input reaches the bottom of the words').toBeGreaterThanOrEqual(inner.y + inner.height);
+}

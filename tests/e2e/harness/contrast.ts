@@ -114,14 +114,14 @@ export const LIST_PARTS = `
   for (const label of root.querySelectorAll('label')) {
     if (shown(label)) parts.push({ what: 'label "' + words(label) + '"', kind: 'text', color: getComputedStyle(label).color, background: behind(label) });
   }
-  for (const element of root.querySelectorAll('[role=status], .error, a[href], button:not(.preview):not(:disabled)')) {
+  for (const element of root.querySelectorAll('[role=status], .error, a[href], button:not(.preview):not(:disabled), .pick')) {
     if (!shown(element)) continue;
-    const kind = element.matches('.error') ? 'error' : element.matches('a') ? 'link' : element.matches('button') ? 'button' : 'status';
+    const kind = element.matches('.error') ? 'error' : element.matches('a') ? 'link' : element.matches('button, .pick') ? 'button' : 'status';
     parts.push({ what: kind + ' "' + words(element) + '"', kind: 'text', color: getComputedStyle(element).color, background: behind(element) });
   }
-  for (const field of root.querySelectorAll('input:not([type=file]):not([type=hidden]), select, textarea')) {
+  for (const field of root.querySelectorAll('input:not([type=file]):not([type=hidden]), select, textarea, .pick')) {
     if (field.getClientRects().length === 0) continue;
-    const name = field.labels?.[0] ? words(field.labels[0]) : field.name;
+    const name = field.labels?.[0] ? words(field.labels[0]) : (field.name ?? words(field));
     parts.push({ what: 'border of "' + name + '"', kind: 'border', color: getComputedStyle(field).borderTopColor, background: behind(field.parentElement) });
   }
   return parts;

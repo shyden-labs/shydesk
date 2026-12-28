@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { withoutYamlComments, withoutYamlQuotes, yamlBlock as topLevel } from './source-text.ts';
+import { withoutYamlComments, withoutYamlQuotes, yamlBlock as topLevel, withoutPinnedShas } from './source-text.ts';
 
 /**
  * A merge into `develop` deploys to dev by a workflow trigger (shyden-labs/repo-template#12; operator
@@ -134,7 +134,7 @@ describe('deploy-dev', () => {
 
   it('sets up the exact Node before running the script', () => {
     const jobs = topLevel(workflow(), 'jobs');
-    expect(jobs).toContain('      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1');
+    expect(withoutPinnedShas(jobs)).toContain('      - uses: actions/setup-node@<sha>');
     expect(jobs.indexOf('actions/setup-node')).toBeLessThan(jobs.indexOf('node scripts/deploy-dev.ts'));
   });
 });

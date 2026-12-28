@@ -178,10 +178,10 @@ function unpinnedChecks(branch: Branch, checks: ChecksParameters[]): string[] {
   return checks
     .flatMap((c) => c.required_status_checks ?? [])
     .filter((check) => check.integration_id !== GITHUB_ACTIONS)
-    .map(
-      (check) =>
-        `${branch}: ${check.context} counts when ${check.integration_id === undefined ? 'any app' : `app ${check.integration_id}`} posts it, not GitHub Actions (${GITHUB_ACTIONS}) alone`,
-    );
+    .map((check) => {
+      const poster = check.integration_id === undefined ? 'any app' : `app ${check.integration_id}`;
+      return `${branch}: ${check.context} counts when ${poster} posts it, not GitHub Actions (${GITHUB_ACTIONS}) alone`;
+    });
 }
 
 /** How develop's required-checks rules fall short: strict, never needing the release cut, enforced on creation. */

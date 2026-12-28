@@ -3,6 +3,7 @@ import { contactRoutes, type ContactDeps } from '../../src/customer/contact.ts';
 import { MESSAGES } from '../../src/customer/messages.ts';
 import type { SmtpLogin, SmtpMail } from '../../src/mail/smtp.ts';
 import { standInDb, type Statement } from './d1-stand-in.ts';
+import { EMAIL_LANGUAGES, emailIn } from '../fixtures/email-words.ts';
 
 // The contact form's API (shyden-labs/shydesk#19; plan Task 5): the form's
 // settings, and a new ticket checked field by field, by Turnstile (solved on
@@ -22,6 +23,8 @@ const PRODUCT = {
   monthly_email_share: 100,
   attachments_keep_days: 30,
   text_keep_days: 365,
+  privacy_url_en: 'https://shytalk.app/privacy',
+  privacy_url_id: 'https://shytalk.app/id/privacy',
   created_at: 1,
 };
 const TYPE = {
@@ -34,6 +37,7 @@ const TYPE = {
 };
 
 interface World {
+  product?: Record<string, unknown>;
   type?: typeof TYPE | null;
   counts?: { email?: number; ip?: number };
   attachments?: string[];
@@ -53,7 +57,7 @@ interface World {
 function appWith(world: World = {}) {
   const { db, statements } = standInDb((sql, values) => {
     if (world.ticketWriteFails && sql.includes('INSERT INTO tickets')) throw new Error('D1 is down');
-    if (sql.includes('FROM products')) return values[0] === 'shytalk' ? [PRODUCT] : [];
+    if (sql.includes('FROM products')) return values[0] === 'shytalk' ? [world.product ?? PRODUCT] : [];
     if (sql.includes('FROM ticket_types')) return world.type === null ? [] : [world.type ?? TYPE];
     if (sql.includes('INSERT INTO counters') && String(values[0]).startsWith('contact:email:'))
       return [{ value: world.counts?.email ?? 1 }];
@@ -130,6 +134,20 @@ describe('GET /support-api/config', () => {
       turnstileSiteKey: 'site-key',
       maxAttachments: 10,
       maxVideoSeconds: 30,
+      // shyden-labs/shydesk#78: what the notice above Send says, and where it links.
+      privacy: { en: 'https://shytalk.app/privacy', id: 'https://shytalk.app/id/privacy' },
+      keepDays: { attachments: 30, text: 365 },
+    });
+  });
+
+  // shyden-labs/shydesk#78 AC1: the notice above Send needs both policies, so without either the form does not show,
+  // and the owner is told which product to fix.
+  it.each(['privacy_url_en', 'privacy_url_id'])('does not show the form, and names the product, without %s', async (column) => {
+    const { config } = appWith({ product: { ...PRODUCT, [column]: null } });
+    const response = await config();
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({
+      error: 'The support form for ShyTalk is not set up yet: its English and Indonesian privacy policy links are missing.',
     });
   });
 
@@ -211,7 +229,56 @@ describe('POST /support-api/tickets from a TEST site', () => {
   });
 });
 
+// shyden-labs/shydesk#363: the ticket keeps the language its form was shown in, and its emails speak it.
+describe('POST /support-api/tickets from a form in another language', () => {
+  it.each(EMAIL_LANGUAGES)('keeps %s with the ticket and sends the notice in it', async (language) => {
+    const { post, statements, sent } = appWith();
+    expect((await post(good({ language }))).status).toBe(201);
+    expect(boundTo(ticketInserts(statements)[0], 'language')).toBe(language);
+    expect(sent[0]?.subject).toBe(emailIn(language, 'ShyTalk').subject);
+  });
+
+  it.each(EMAIL_LANGUAGES)('opens the notice with the test-version reply in %s for a TEST ticket', async (language) => {
+    const { post, sent } = appWith({ origin: TEST_ORIGIN, turnstile: { success: true, hostname: 'test.shytalk.app' } });
+    await post(good({ language }));
+    expect(sent[0]?.text).toContain(emailIn(language, 'ShyTalk').testSite);
+  });
+
+  it.each([
+    ['none was sent', {}],
+    ['it was English', { language: 'en' }],
+    ['ShyDesk has no words for it', { language: 'fr' }],
+    ['it names something every object has', { language: 'toString' }],
+    ['it is not text', { language: ['id'] }],
+  ])('keeps no language and writes in English when %s', async (_why, over) => {
+    const { post, statements, sent } = appWith();
+    expect((await post(good(over))).status).toBe(201);
+    expect(boundTo(ticketInserts(statements)[0], 'language')).toBeNull();
+    expect(sent[0]?.subject).toBe('Your ShyTalk support request');
+  });
+});
+
 describe('POST /support-api/tickets', () => {
+  // shyden-labs/shydesk#452: a request is taken only where the privacy notice could be shown, as the form is.
+  const NOT_SET_UP = 'The support form for ShyTalk is not set up yet: its English and Indonesian privacy policy links are missing.';
+
+  it.each(['privacy_url_en', 'privacy_url_id'])('refuses a request, storing nothing, for a product without %s', async (column) => {
+    const { post, statements, siteverify, sent } = appWith({ product: { ...PRODUCT, [column]: null } });
+    const response = await post(good());
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: NOT_SET_UP });
+    expect(ticketInserts(statements)).toHaveLength(0);
+    expect(siteverify).toHaveLength(0);
+    expect(sent).toHaveLength(0);
+  });
+
+  it('refuses before reading the body, for a product without its privacy links', async () => {
+    const { post } = appWith({ product: { ...PRODUCT, privacy_url_id: null } });
+    const response = await post('not json at all');
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: NOT_SET_UP });
+  });
+
   it('writes the new-ticket notice down against the new ticket, with no message (shyden-labs/shydesk#232)', async () => {
     const { post, statements, sent } = appWith({ bounceDomain: 'bounce.example' });
     expect((await post(good())).status).toBe(201);

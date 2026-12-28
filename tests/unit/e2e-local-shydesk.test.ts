@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { hashKey } from '../../src/products.ts';
 import { createHash } from 'node:crypto';
 import {
+  cspFailure,
+  cspViolation,
   demoPage,
   pageStylePolicy,
   seedSql,
   shydeskOrigin,
   wranglerDevArgs,
+  DEVICE_WORDS,
   NON_PROD_SHYDESK,
   SEEDED_TICKET_TOKEN,
   seededAppealToken,
@@ -73,6 +76,12 @@ describe('seedSql', () => {
     expect(sql).toContain(`('demo', 'Demo', 'no-reply@example.com', 'http://localhost:8765/support/ticket', '["http://localhost:8765"]'`);
   });
 
+  // shyden-labs/shydesk#78: the contact form only shows once both privacy policy links are set.
+  it('gives each product its English and Indonesian privacy policy links', () => {
+    expect(sql).toContain("100, 'http://localhost:8765/privacy-en.html', 'http://localhost:8765/privacy-id.html', 0);");
+    expect(sql).toContain("100, 'https://elsewhere.example/privacy-en.html', 'https://elsewhere.example/privacy-id.html', 0);");
+  });
+
   it('also allows the demo product on the other origins a target reads the suite from', () => {
     expect(seedSql('http://192.168.1.7:8765', ['http://localhost:8765', 'http://192.168.1.7:8765'])).toContain(
       `'http://192.168.1.7:8765/support/ticket', '["http://192.168.1.7:8765","http://localhost:8765"]'`,
@@ -97,8 +106,10 @@ describe('seedSql', () => {
     expect(sql).toContain(`('demo-test:support', 'demo-test', 'support', 'Support', '[]', '[]', 1)`);
   });
 
-  it('gives the demo product a support type with a required Device field', () => {
-    expect(sql).toContain(`('demo:support', 'demo', 'support', 'Support', '[{"label":"Device","kind":"text","required":true}]', '[]', 1)`);
+  it('gives the demo product a support type with a required Device field, named in each language', () => {
+    const fields = [{ label: 'Device', kind: 'text', required: true, words: DEVICE_WORDS }];
+    expect(sql).toContain(`('demo:support', 'demo', 'support', 'Support', '${JSON.stringify(fields)}', '[]', 1)`);
+    expect(Object.keys(DEVICE_WORDS)).toEqual(['id', 'th', 'vi', 'zh']);
   });
 
   it('refuses an origin that would break out of the SQL', () => {
@@ -113,6 +124,13 @@ describe('demoPage', () => {
     expect(demoPage(html, 'http://localhost:8787', 'demo-elsewhere')).toBe(
       `<script src="http://localhost:8787/embed.js" defer></script>\n<shydesk-support product="demo-elsewhere" view="contact" lang="en"></shydesk-support>`,
     );
+  });
+
+  it('sets the page and its piece to the language asked for, and refuses anything that is not one', () => {
+    const page = demoPage('<html lang="en">' + html, 'http://localhost:8787', 'demo', 'zh-Hans');
+    expect(page).toContain('<html lang="zh-Hans">');
+    expect(page).not.toContain('lang="en"');
+    expect(() => demoPage(html, 'http://localhost:8787', 'demo', '"><script>')).toThrow('not a language tag');
   });
 
   it('refuses a product id that is not plain', () => {
@@ -162,10 +180,91 @@ describe('pageStylePolicy', () => {
 
   it("admits each of the page's own style blocks by hash, and no other inline style", () => {
     const html = '<style>body { margin: 0 }</style><p>x</p><style>\n  p { color: red }\n</style>';
-    expect(pageStylePolicy(html)).toBe(`style-src 'self' ${hash('body { margin: 0 }')} ${hash('\n  p { color: red }\n')}`);
+    expect(pageStylePolicy(html)).toBe(
+      `style-src 'self' ${hash('body { margin: 0 }')} ${hash('\n  p { color: red }\n')}; report-uri /csp-report`,
+    );
   });
 
   it("admits only 'self' on a page with no style block", () => {
-    expect(pageStylePolicy('<p>x</p>')).toBe("style-src 'self'");
+    expect(pageStylePolicy('<p>x</p>')).toBe("style-src 'self'; report-uri /csp-report");
+  });
+});
+
+// shyden-labs/shydesk#447: every violation the browser reports fails the journey, named, so a
+// change the size checks cannot see (a banner, a preview, Turnstile) still cannot need 'unsafe-inline'.
+describe('cspViolation', () => {
+  it('reads the page, directive, blocked source and sample from a report-uri report', () => {
+    const body = JSON.stringify({
+      'csp-report': {
+        'document-uri': 'http://localhost:8765/contact.html?product=demo',
+        'violated-directive': "style-src 'self'",
+        'effective-directive': 'style-src-attr',
+        'blocked-uri': 'inline',
+        'script-sample': 'color: red',
+      },
+    });
+    expect(cspViolation(body)).toEqual({
+      page: 'http://localhost:8765/contact.html?product=demo',
+      directive: 'style-src-attr',
+      blocked: 'inline',
+      sample: 'color: red',
+    });
+  });
+
+  it('falls back to the violated directive and leaves out an empty sample', () => {
+    const body = JSON.stringify({
+      'csp-report': {
+        'document-uri': 'http://localhost:8765/dark.html',
+        'violated-directive': 'style-src-elem',
+        'blocked-uri': 'https://challenges.cloudflare.com/x.css',
+        'script-sample': '',
+      },
+    });
+    expect(cspViolation(body)).toEqual({
+      page: 'http://localhost:8765/dark.html',
+      directive: 'style-src-elem',
+      blocked: 'https://challenges.cloudflare.com/x.css',
+    });
+  });
+
+  it('keeps a report it cannot read, its start as the blocked source, so nothing is dropped', () => {
+    expect(cspViolation(`not json ${'x'.repeat(300)}`)).toEqual({
+      page: 'unreadable report',
+      directive: 'unknown',
+      blocked: `not json ${'x'.repeat(191)}`,
+    });
+  });
+
+  it('keeps a report with none of the expected fields, naming them unknown', () => {
+    expect(cspViolation('{"something":"else"}')).toEqual({
+      page: 'unknown',
+      directive: 'unknown',
+      blocked: 'unknown',
+    });
+  });
+});
+
+describe('cspFailure', () => {
+  it('passes when no violation was reported', () => {
+    expect(cspFailure([])).toBeUndefined();
+  });
+
+  it('names every violation, its page, directive, source and sample', () => {
+    expect(
+      cspFailure([
+        { page: 'http://h/contact.html', directive: 'style-src-attr', blocked: 'inline', sample: 'color: red' },
+        { page: 'http://h/dark.html', directive: 'style-src-elem', blocked: 'https://c.example/x.css' },
+      ]),
+    ).toBe(
+      'a page with the support piece broke its style policy 2 times (shyden-labs/shydesk#447):\n' +
+        '- http://h/contact.html: style-src-attr blocked inline ("color: red")\n' +
+        '- http://h/dark.html: style-src-elem blocked https://c.example/x.css',
+    );
+  });
+
+  it('says "1 time" for a single violation', () => {
+    expect(cspFailure([{ page: 'p', directive: 'd', blocked: 'b' }])).toBe(
+      'a page with the support piece broke its style policy 1 time (shyden-labs/shydesk#447):\n- p: d blocked b',
+    );
   });
 });

@@ -216,6 +216,27 @@ describe('sendSmtp', () => {
     expect(lines.every((line) => !/[\r\n]/.test(line))).toBe(true);
   });
 
+  // RFC 2047 section 2: an encoded word is at most 75 characters, its line at most 76 (shyden-labs/shydesk#363).
+  it('splits a long non-ASCII subject and sender name into encoded words on folded lines, no character cut', async () => {
+    const server = new StandIn(HAPPY);
+    const subject = 'คำขอความช่วยเหลือ Yawelo Idle ของคุณ 🎉'.repeat(3);
+    const fromName = 'ความช่วยเหลือ Yawelo Idle '.repeat(2);
+    await sendSmtp(server, login, { ...mail, subject, fromName }, now);
+    const [head = ''] = (server.sent.find((line) => line.includes('\r\n')) ?? '').split('\r\n\r\n');
+    const encoded = head.split('\r\n').filter((line) => line.includes('=?'));
+    expect(encoded.length).toBeGreaterThan(5);
+    expect(encoded.filter((line) => line.length > 76)).toEqual([]);
+    const headers = head.replaceAll(/\r\n (?==\?)/g, '');
+    const read = (name: string) =>
+      [...(new RegExp(`^${name}: (.*)$`, 'm').exec(headers)?.[1] ?? '').matchAll(/=\?UTF-8\?B\?([^?]*)\?=/g)]
+        // Decoded one word at a time, as a mail app does: a character cut in two would read as a replacement mark.
+        .map(([, word = '']) => new TextDecoder().decode(Uint8Array.from(atob(word), (c) => c.codePointAt(0) ?? 0)))
+        .join('');
+    expect(read('Subject')).toBe(subject);
+    expect(read('From')).toBe(fromName);
+    expect(head).toMatch(/\?=\s+<no-reply@shyden\.co\.uk>\r\n/);
+  });
+
   it('encodes a subject with non-ASCII characters as RFC 2047 UTF-8 base64', async () => {
     const server = new StandIn(HAPPY);
     await sendSmtp(server, login, { ...mail, subject: 'Yawelo Idle: ¡novedad!' }, now);

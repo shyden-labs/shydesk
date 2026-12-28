@@ -10,7 +10,7 @@ import type { BrowserContext } from '@playwright/test';
 import { expect, test } from './harness/test.ts';
 import { SEEDED_TICKET_TOKEN, SHYDESK_PORT } from '../e2e/harness/local-shydesk.ts';
 import { playing, sizeKnown } from '../e2e/harness/video.ts';
-import { pickFile, tap, type } from './harness/input.ts';
+import { named, pickFile, tap, type } from './harness/input.ts';
 import {
   attachedTwo,
   clickMiddleOf,
@@ -48,9 +48,22 @@ test.describe('the contact form', () => {
     test.setTimeout(300_000);
     // Each browser's ticket is its own: they share one local database, and the desk opens a ticket by its subject.
     const subject = `The app will not open ${String(Date.now())}`;
+    // Why a video went unshrunk, if one did (shyden-labs/shydesk#420): the size check below repeats it.
+    const unshrunk: string[] = [];
+    page.on('console', (line) => {
+      if (line.text().includes('not shrunk')) unshrunk.push(line.text());
+    });
     await page.goto('/contact.html?product=demo');
     // Every control on the form takes a fingertip (shyden-labs/shydesk#256).
     await touchSized(page, ['Email', 'Subject', 'Category', 'Message', 'Device', 'Photos and videos', 'Send']);
+    // Above Send, what is kept and for how long, with the product's English policy (shyden-labs/shydesk#78 AC2, AC4),
+    // and that the law can keep it longer, then only a record without the text (shyden-labs/shydesk#62 AC4, shyden-labs/shydesk#191 AC3).
+    await textHolding(
+      page,
+      'Privacy notice',
+      'Messages are kept for 365 days, and photos and videos for 30 days, after the request is closed. They may be kept longer when the law requires it. After that, only a record without the text stays.',
+    );
+    await expect.soft(named(page, 'Privacy policy')).toHaveAttribute('href', /\/privacy-en\.html$/);
     await type(page, 'Email', 'e2e');
     await type(page, 'Subject', subject);
     await type(page, 'Message', 'It closes as soon as it starts.');
@@ -78,7 +91,9 @@ test.describe('the contact form', () => {
     const attached = await attachedTwo(page);
     // shyden-labs/shydesk#21: each is stored smaller than its fixture, the 11,079 KB 2560×1440 video and the 3,011 KB photo.
     const [video = Infinity, photo = Infinity] = attached;
-    expect(video < 11079 && photo < 3011, `not stored smaller than the originals: ${attached.join(', ')} KB`).toBe(true);
+    expect(video < 11079 && photo < 3011, `not stored smaller than the originals: ${attached.join(', ')} KB. ${unshrunk.join(' ')}`).toBe(
+      true,
+    );
     // The test site key passes by itself; the button is enabled once it has.
     await textHolding(page, 'Support status', 'Ready to send');
     await tap(page, 'Send');

@@ -6,9 +6,9 @@ import { beforeAll, describe, expect, inject, it } from 'vitest';
 import { apiRoutes } from '../../src/api/routes.ts';
 import { createApiKey, saveProduct, saveReportReasons } from '../../src/products.ts';
 import { createGrant, grantLive, useGrant } from '../../src/reports/grants.ts';
-import { restD1 } from './d1.ts';
+import { localD1 } from './d1.ts';
 
-const db = restD1(inject('databaseId'));
+const db = await localD1(inject('databaseId'));
 const app = apiRoutes();
 
 async function product(id: string): Promise<string> {
@@ -23,6 +23,8 @@ async function product(id: string): Promise<string> {
       monthlyEmailShare: 100,
       attachmentsKeepDays: 30,
       textKeepDays: 365,
+      privacyPolicyUrlEn: 'https://example.com/privacy',
+      privacyPolicyUrlId: 'https://example.com/id/privacy',
     },
     1000,
   );

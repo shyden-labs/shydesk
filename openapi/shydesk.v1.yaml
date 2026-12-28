@@ -334,6 +334,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SupportConfig'
+        '503':
+          description: The product has no English or no Indonesian privacy policy link yet; the error names the product.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '404':
           description: An unknown product, or an origin not on its list. No CORS header.
           content:
@@ -768,7 +774,7 @@ components:
     SupportConfig:
       type: object
       additionalProperties: false
-      required: [product, types, categories, turnstileSiteKey, maxAttachments, maxVideoSeconds]
+      required: [product, types, categories, turnstileSiteKey, maxAttachments, maxVideoSeconds, privacy, keepDays]
       properties:
         product:
           type: object
@@ -809,6 +815,30 @@ components:
         maxVideoSeconds:
           type: integer
           const: 30
+        privacy:
+          type: object
+          description: The product's privacy policy, linked above Send; Indonesian for `id` visitors, English for every other locale.
+          additionalProperties: false
+          required: [en, id]
+          properties:
+            en:
+              type: string
+              pattern: '^https://'
+            id:
+              type: string
+              pattern: '^https://'
+        keepDays:
+          type: object
+          description: How long a closed request's photos and videos, and its text, are kept, as the notice above Send says.
+          additionalProperties: false
+          required: [attachments, text]
+          properties:
+            attachments:
+              type: integer
+              minimum: 1
+            text:
+              type: integer
+              minimum: 1
     SupportField:
       type: object
       additionalProperties: false
@@ -823,6 +853,33 @@ components:
           type: boolean
         options:
           type: array
+          items:
+            type: string
+        words:
+          type: object
+          description: >-
+            The field as a customer reads it in another language. A language
+            left out shows the field in English; what is sent stays English.
+          additionalProperties: false
+          properties:
+            id:
+              $ref: '#/components/schemas/FieldWords'
+            th:
+              $ref: '#/components/schemas/FieldWords'
+            vi:
+              $ref: '#/components/schemas/FieldWords'
+            zh:
+              $ref: '#/components/schemas/FieldWords'
+    FieldWords:
+      type: object
+      additionalProperties: false
+      required: [label]
+      properties:
+        label:
+          type: string
+        options:
+          type: array
+          description: The field's options, in the same order.
           items:
             type: string
     NewTicket:
@@ -854,6 +911,10 @@ components:
             type: string
         turnstileToken:
           type: string
+        language:
+          type: string
+          enum: [en, id, th, vi, zh]
+          description: The language the form was shown in. The customer's emails are written in it; any other value, or none, gives English.
     TicketCreated:
       type: object
       additionalProperties: false
