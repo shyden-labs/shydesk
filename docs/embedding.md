@@ -55,13 +55,16 @@ In **Admin > Products**, add the product with:
 
 ### Reserve its space
 
-While it loads, and when it says it cannot load or that a link is no longer valid, the piece is
-one status line held at two lines high: its lines are 1.5 times its font size apart, a fixed
-height whatever font a language's letters fall back to, and the longest of those lines takes two at
-320 px in any of its languages. So swapping one for another moves nothing below it. Reserve the
-same, 3em (two lines of 1.5em), before
-its script runs, so the page does not move when it first paints (web.dev, "Optimize Cumulative
-Layout Shift": reserve space for embeds, https://web.dev/articles/optimize-cls):
+Reserve the piece's space in the host page's own CSS, so the page does not move when the piece
+first paints, nor when its form appears (web.dev, "Optimize Cumulative Layout Shift": reserve
+space for embeds, https://web.dev/articles/optimize-cls). Only the host can do this: nothing of
+ShyDesk runs before its script loads.
+
+**The status line.** While it loads, and when it says it cannot load or that a link is no longer
+valid, the piece is one status line held at two lines high: its lines are 1.5 times its font size
+apart, a fixed height whatever font a language's letters fall back to, and the longest of those
+lines takes two at 320 px in any of its languages. That is 3em, 48 px at a 16 px font. It is the
+least to reserve:
 
 ```css
 shydesk-support {
@@ -70,7 +73,56 @@ shydesk-support {
 }
 ```
 
-The finished form is taller. Reserving its height too is shyden-labs/shydesk#465.
+**The ready form.** The form that replaces the line is much taller, so reserve its height instead,
+for the view the page shows. A `min-height` at least as tall as the form holds one height from first
+paint to the ready form, and the status line fits inside it. The form's height depends on:
+
+- **the product's fields:** each extra field adds its label and input, so each product measures
+  its own form;
+- **the language:** longer words wrap onto more lines (Thai ran tallest here);
+- **the piece's width:** a narrower piece wraps more, so reserve per width band, the tallest form
+  measured at the narrowest width of each band;
+- **the browser:** Firefox measured tallest, 12 to 17 px over Chrome, Chromium and Edge, and WebKit
+  shortest.
+
+ShyDesk's demo product (a contact form with one extra text field, 16 px font) measured these
+heights, the tallest of en, id, th, vi and zh in Chromium, Chrome, Edge, Firefox and WebKit, light
+and dark, rounded up to whole pixels:
+
+| View      | Piece 320 px wide | 375 px | 640 px |
+| --------- | ----------------- | ------ | ------ |
+| `contact` | 958               | 933    | 858    |
+| `ticket`  | 551               | 551    | 551    |
+| `appeal`  | 530               | 530    | 530    |
+
+The demo pages (`demo-host/public`) reserve them like this, as their piece fills the page below 672
+px and is 640 px wide above:
+
+```css
+shydesk-support[view='contact'] {
+  display: block;
+  min-height: 958px;
+}
+@media (min-width: 375px) {
+  shydesk-support[view='contact'] {
+    min-height: 933px;
+  }
+}
+@media (min-width: 672px) {
+  shydesk-support[view='contact'] {
+    min-height: 858px;
+  }
+}
+```
+
+**Measuring your own form.** For each view your site shows, open its page in each language, at the
+narrowest width of each of your width bands (320 px, the narrowest phone, is the first), in
+Firefox, Chromium and WebKit. Once the form is ready, read the piece's height in the browser's
+developer tools, or run `document.querySelector('shydesk-support').getBoundingClientRect().height`
+in the console. Reserve the tallest, rounded up, for each band. Your band edges are the widths at
+which your layout changes the piece's width. Measure again when you add a field or a language.
+ShyDesk's own check is `tests/e2e-pw/reserved-height.spec.ts`, which holds the piece's script and
+first request and finds one height from first paint to the ready form.
 
 The piece calls the ShyDesk it was loaded from, so a test page loads it from
 the Non-Prod ShyDesk (`https://shydesk.<non-prod-subdomain>.workers.dev/embed.js`)

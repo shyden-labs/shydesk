@@ -12,6 +12,7 @@ import {
   DEVICE_WORDS,
   NON_PROD_SHYDESK,
   SEEDED_TICKET_TOKEN,
+  measuredAppealToken,
   seededAppealToken,
 } from '../../tests/e2e/harness/local-shydesk.ts';
 import { desktopProjects } from '@shyden-labs/playwright-devices/desktop';
@@ -69,6 +70,19 @@ describe('seedSql', () => {
       expect(sql).toMatch(
         new RegExp(`INSERT INTO punishments[^;]*'seeded-ban-${browser}', 'demo', 'seeded-report'[^;]*'${await hashKey(token)}'`),
       );
+    }
+  });
+
+  // shyden-labs/shydesk#465: the reserved-height test opens an appeal form per browser that appeal.spec.ts never sends.
+  it('seeds one more unappealed punishment per Playwright desktop browser, for measuring its appeal form', async () => {
+    for (const browser of desktopProjects().map((project) => project.name ?? '')) {
+      const token = measuredAppealToken(browser);
+      expect(token).toBe(`e2e-measured-appeal-${browser}`);
+      expect(sql.match(new RegExp(`'measured-ban-${browser}'`, 'g'))).toHaveLength(1);
+      expect(sql).toMatch(
+        new RegExp(`INSERT INTO punishments[^;]*'measured-ban-${browser}', 'demo', 'seeded-report'[^;]*'${await hashKey(token)}'`),
+      );
+      expect(sql).not.toContain(token);
     }
   });
 

@@ -38,10 +38,13 @@ export function shydeskOrigin(suiteOrigin: string): string {
   return url.origin;
 }
 
-/** The ban notice token of the seeded punishment `target` appeals (shyden-labs/shydesk#61): one each, as all share one ShyDesk. */
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
 
+/** The ban notice token of the seeded punishment `target` appeals (shyden-labs/shydesk#61): one each, as all share one ShyDesk. */
 export const seededAppealToken = (target: string): string => `e2e-appeal-${target}`;
+
+/** The ban notice token whose appeal form the reserved-height test opens and never sends (shyden-labs/shydesk#465). */
+export const measuredAppealToken = (browser: string): string => `e2e-measured-appeal-${browser}`;
 
 /** Every target that appeals: the WebdriverIO targets and the Playwright browsers (shyden-labs/shydesk#176), once each. */
 const APPEALING = [...new Set<string>([...TARGETS, ...desktopProjects().map((project) => project.name ?? '')])];
@@ -79,6 +82,10 @@ export function seedSql(suiteOrigin: string, otherOrigins: readonly string[] = [
     ...APPEALING.map(
       (target) =>
         `INSERT INTO punishments (id, product_id, report_ticket_id, subject_user_id, punishment_key, label, duration_seconds, applied_by, created_at, send_state, appeal_token_hash) VALUES ('seeded-ban-${target}', 'demo', 'seeded-report', 'p-2', 'ban-7d', 'Ban 7 days', 604800, '${E2E_REP}', 0, 'applied', '${sha256(seededAppealToken(target))}');`,
+    ),
+    ...desktopProjects().map(
+      ({ name = '' }) =>
+        `INSERT INTO punishments (id, product_id, report_ticket_id, subject_user_id, punishment_key, label, duration_seconds, applied_by, created_at, send_state, appeal_token_hash) VALUES ('measured-ban-${name}', 'demo', 'seeded-report', 'p-2', 'ban-7d', 'Ban 7 days', 604800, '${E2E_REP}', 0, 'applied', '${sha256(measuredAppealToken(name))}');`,
     ),
     `INSERT INTO staff (email, role, created_at) VALUES ('${E2E_REP}', 'rep', 0);`,
     `INSERT INTO staff_products (email, product_id) VALUES ('${E2E_REP}', 'demo'), ('${E2E_REP}', 'demo-elsewhere'), ('${E2E_REP}', 'demo-test');`,
