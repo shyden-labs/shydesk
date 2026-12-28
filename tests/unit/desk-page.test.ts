@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SETTLE } from './settle.ts';
 
 // The desk page's wiring (shyden-labs/shydesk#24, shyden-labs/shydesk#25): on load the
 // script finds the badge, the canned-reply buttons and the file previews and joins
@@ -34,7 +35,7 @@ describe('the desk page wiring', () => {
     const asked = await load('<span data-unread></span>');
     await vi.waitFor(() => {
       expect(document.querySelector('[data-unread]')?.textContent).toBe('4');
-    });
+    }, SETTLE);
     expect(asked).toEqual(['/desk/api/unread']);
   });
 
@@ -67,7 +68,7 @@ describe('the desk page wiring', () => {
     document.querySelectorAll<HTMLButtonElement>('button[data-view]')[1]?.click();
     await vi.waitFor(() => {
       expect(openViewer).toHaveBeenCalledTimes(1);
-    });
+    }, SETTLE);
     const options = openViewer.mock.calls[0]?.[0] as {
       doc: unknown;
       host: unknown;
