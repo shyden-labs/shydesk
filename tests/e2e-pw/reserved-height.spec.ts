@@ -40,8 +40,24 @@ function holder(): { held: Promise<void>; release: () => void } {
   return { held, release };
 }
 
-/** Opens `path` and gives the piece's height before its script runs, while it loads, and once its form is ready. */
-async function heightsToReady(page: Page, path: string, route: string): Promise<{ firstPaint: number; loading: number; ready: number }> {
+/**
+ * Opens `path` in a fresh page at `test`'s viewport and gives the piece's height before its script runs, while it
+ * loads, and once its form is ready. The page is closed when measured, so its routes go with it: `unrouteAll` raced
+ * Firefox's request interception (shyden-labs/shydesk#478).
+ */
+async function heightsToReady(test: Page, path: string, route: string): Promise<{ firstPaint: number; loading: number; ready: number }> {
+  const page = await test.context().newPage();
+  try {
+    const size = test.viewportSize();
+    if (size === null) throw new Error('the test page has no viewport size');
+    await page.setViewportSize(size);
+    return await measureToReady(page, path, route);
+  } finally {
+    await page.close();
+  }
+}
+
+async function measureToReady(page: Page, path: string, route: string): Promise<{ firstPaint: number; loading: number; ready: number }> {
   const script = holder();
   const answer = holder();
   await page.route('**/embed.js', async (request) => {
@@ -62,7 +78,6 @@ async function heightsToReady(page: Page, path: string, route: string): Promise<
   answer.release();
   await expect(piece).toHaveAttribute('data-state', 'ready');
   const ready = await pieceHeight(page);
-  await page.unrouteAll({ behavior: 'wait' });
   return { firstPaint, loading, ready };
 }
 
