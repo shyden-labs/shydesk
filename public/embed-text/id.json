@@ -85,6 +85,7 @@
   "The check did not pass. Try again.": "Pemeriksaan tidak berhasil. Coba lagi.",
   "Too many requests for now. Try again in an hour.": "Terlalu banyak permintaan saat ini. Coba lagi dalam satu jam.",
   "Support requests cannot be taken right now. Try again later.": "Permintaan dukungan tidak dapat diterima saat ini. Coba lagi nanti.",
+  "This is an example request for testing, so replies are turned off.": "Ini adalah permintaan contoh untuk pengujian, jadi balasan dinonaktifkan.",
   "Photo {n} full size": "Foto {n} ukuran penuh",
   "Video {n} full size": "Video {n} ukuran penuh",
   "Messages are kept for {text} days, and photos and videos for {attachments} days, after the request is closed.": "Pesan disimpan selama {text} hari, serta foto dan video selama {attachments} hari, setelah permintaan ditutup.",

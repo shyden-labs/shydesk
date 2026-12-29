@@ -9,6 +9,7 @@ import { streamFile, type StoredFile } from '../uploads/serve.ts';
 import type { PieceLanguage, Product } from '../products.ts';
 import { testSiteReply } from '../tickets/test-site.ts';
 import { MESSAGES } from './messages.ts';
+import { isViewFixture } from './view-fixture.ts';
 import { requireProductOrigin } from './origin.ts';
 import { NOT_WITHHELD } from '../holds/rules.ts';
 
@@ -20,7 +21,8 @@ import { NOT_WITHHELD } from '../holds/rules.ts';
  *
  * - `GET /support-api/ticket?product=<id>`: the thread, naming no staff member.
  * - `POST /support-api/ticket/reply?product=<id>`: a reply, at most 20 per client
- *   IP per hour. It always leaves the ticket open with its timers cancelled.
+ *   IP per hour. It always leaves the ticket open with its timers cancelled. A view
+ *   fixture's is refused with 403 (shyden-labs/shydesk#493).
  * - `GET /support-api/files/:id?product=<id>` and `.../thumb`: a stored attachment
  *   of this ticket, or its preview.
  */
@@ -173,6 +175,7 @@ export function ticketRoutes(): Hono<TicketEnv> {
   routes.post('/support-api/ticket/reply', async (c) => {
     const ticket = await openTicket(c);
     if (ticket === null) return c.json({ error: MESSAGES.linkInvalid }, 404);
+    if (isViewFixture(ticket.id)) return c.json({ error: MESSAGES.readOnly }, 403);
     let body: unknown;
     try {
       body = await c.req.json();
