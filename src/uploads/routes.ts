@@ -35,7 +35,7 @@ const HOUR_SECONDS = 3600;
 const STARTS_PER_IP = 30;
 /** Builder call: ten times one IP's limit, so one product's page cannot take the storage from the rest. */
 const STARTS_PER_PRODUCT = 300;
-/** Few enough that one start stays well inside the free plan's 50 outside calls per request. */
+/** Few enough that one start (or one sweeper alarm) stays well inside the free plan's 50 outside calls per request. */
 const STALE_PER_START = 5;
 
 const MIMES: Record<string, string[]> = { image: ['image/jpeg', 'image/webp'], video: ['video/mp4'] };
@@ -100,13 +100,15 @@ function declaredLength(c: Context<UploadEnv>): number | null {
 }
 
 /**
- * Clears what customers left behind, with no clock: each new start, for any
- * product, since all share one free storage. An upload pending over an hour is
+ * Clears what customers left behind: on each new start, for any product, since
+ * all share one free storage, and when the upload sweeper's alarm fires at the
+ * next due time, so a quiet desk clears too (src/uploads/sweeper.ts,
+ * shyden-labs/shydesk#492). An upload pending over an hour is
  * aborted, and a finished one never put on a ticket after a day is deleted. One
  * that cannot be cleared stays for the admin desk's overdue panel to list, and
  * never stops a new upload.
  */
-async function clearAbandoned(env: UploadBindings): Promise<void> {
+export async function clearAbandoned(env: Pick<UploadBindings, 'DB' | 'FILES'>): Promise<void> {
   const now = Date.now();
   const { results: stale } = await env.DB.prepare(
     `SELECT ${COLUMNS} FROM attachments WHERE state = 'pending' AND created_at < ? ORDER BY created_at LIMIT ${String(STALE_PER_START)}`,
