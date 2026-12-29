@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Hono } from 'hono';
 import { requireProductOrigin, type CustomerEnv } from '../../src/customer/origin.ts';
 import { standInDb } from './d1-stand-in.ts';
@@ -149,5 +149,58 @@ describe('requireProductOrigin', () => {
       }),
     );
     expect(await response.json()).toEqual({ product: 'shytalk', ip: '203.0.113.9' });
+  });
+});
+
+// A refused call says why in the server's log, so a red e2e run can name which
+// test's call was refused and for what (shyden-labs/shydesk#473). Product ids
+// and origins are not personal data; both are written JSON-quoted, so nothing
+// from the request can forge a log line.
+describe('requireProductOrigin logs every refusal', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const refusal = async (path: string, init: RequestInit): Promise<unknown> => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const response = await appWith().call(path, init);
+    expect(response.status).toBe(404);
+    expect(warn).toHaveBeenCalledTimes(1);
+    return warn.mock.calls[0]?.[0] as unknown;
+  };
+
+  it('names an unknown product with its origin', async () => {
+    expect(await refusal('/support-api/whoami?product=nobody-has-this', from('https://shytalk.app'))).toBe(
+      'support-api refused GET /support-api/whoami: unknown product, product="nobody-has-this" origin="https://shytalk.app"',
+    );
+  });
+
+  it("names an origin missing from the product's lists", async () => {
+    expect(await refusal('/support-api/whoami?product=shytalk', from('https://evil.example'))).toBe(
+      'support-api refused GET /support-api/whoami: origin not listed, product="shytalk" origin="https://evil.example"',
+    );
+  });
+
+  it('names a call with no Origin header', async () => {
+    expect(await refusal('/support-api/whoami?product=shytalk', {})).toBe(
+      'support-api refused GET /support-api/whoami: no Origin header, product="shytalk" origin=""',
+    );
+  });
+
+  it('names a call with no product', async () => {
+    expect(await refusal('/support-api/whoami', { method: 'POST', ...from('https://shytalk.app') })).toBe(
+      'support-api refused POST /support-api/whoami: no product named, product="" origin="https://shytalk.app"',
+    );
+  });
+
+  it('quotes a value carrying a line break, so it cannot start a new log line', async () => {
+    const line = await refusal('/support-api/whoami?product=a%0Ab', from('https://shytalk.app'));
+    expect(line).toContain('product="a\\nb"');
+    expect(line).not.toContain('\n');
+  });
+
+  it('logs nothing for an admitted call', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const response = await appWith().call('/support-api/whoami?product=shytalk', from('https://shytalk.app'));
+    expect(response.status).toBe(200);
+    expect(warn).not.toHaveBeenCalled();
   });
 });
