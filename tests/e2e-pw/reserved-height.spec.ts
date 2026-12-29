@@ -32,14 +32,16 @@ async function pieceHeight(page: Page): Promise<number> {
 }
 
 /**
- * Every laid-out element in the piece's ready form, as `tag.class height 'text'`, so a run whose form is taller than
- * reserved names the element that grew (shyden-labs/shydesk#482).
+ * The piece's width, the page's client width and window width, then every laid-out element in the piece's ready form,
+ * as `tag.class height 'text'`, so a run whose form is taller than reserved names the element that grew and the width
+ * it was laid out at (shyden-labs/shydesk#482).
  */
 async function readyLayout(page: Page): Promise<string> {
   return await page.locator('shydesk-support').evaluate((piece) => {
     const root = piece.shadowRoot;
     if (root === null) return 'no shadow root';
-    return [...root.querySelectorAll('*')]
+    const widths = `piece width ${String(piece.getBoundingClientRect().width)}, page client width ${String(document.documentElement.clientWidth)}, window inner width ${String(window.innerWidth)}`;
+    return `${widths}; ${[...root.querySelectorAll('*')]
       .filter((element) => element.getBoundingClientRect().height > 0)
       .map((element) => {
         const height = element.getBoundingClientRect().height;
@@ -49,7 +51,7 @@ async function readyLayout(page: Page): Promise<string> {
           .map((node) => node.textContent?.trim() ?? '');
         return `${name} ${String(height)} '${own.join(' ').slice(0, 40)}'`;
       })
-      .join('; ');
+      .join('; ')}`;
   });
 }
 
@@ -120,7 +122,7 @@ for (const language of ['en', 'id', 'th', 'vi', 'zh'] as const) {
         const heights = await heightsToReady(page, at, view.route);
         const where = `${view.name} at ${String(width)} px`;
         expect.soft(heights.loading, `${where}: first paint, then loading`).toBe(heights.firstPaint);
-        if (language === 'th') testInfo.annotations.push({ type: `layout ${where}`, description: heights.layout });
+        testInfo.annotations.push({ type: `layout ${where}`, description: heights.layout });
         expect.soft(heights.ready, `${where}: first paint, then the ready form; ready layout: ${heights.layout}`).toBe(heights.firstPaint);
       }
     }
