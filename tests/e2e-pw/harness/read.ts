@@ -36,6 +36,13 @@ export async function textHolding(page: Page, label: string, expected: string, t
 }
 
 /**
+ * A side as the browser laid it out: Firefox lays out in steps of 1/60 px and reads back a 44 px control as
+ * 43.99994 when the piece sits at a fractional position (shyden-labs/shydesk#475), so each side is rounded to
+ * that step before it is compared. A control truly under 44 px, by 1/60 px or more, still fails.
+ */
+const layoutPx = (side: number): number => Math.round(side * 60) / 60;
+
+/**
  * Fails unless each control named in `labels` is drawn at least 44 × 44 px, the touch size
  * (shyden-labs/shydesk#256), naming every one that is not with the size it has on this browser.
  */
@@ -48,7 +55,7 @@ export async function touchSized(page: Page, labels: readonly string[]): Promise
         throw new Error(`"${label}" never appeared`, { cause: error });
       });
     if (box === null) small.push(`"${label}" not drawn`);
-    else if (box.width < 44 || box.height < 44) small.push(`"${label}" ${String(box.width)}×${String(box.height)}`);
+    else if (layoutPx(box.width) < 44 || layoutPx(box.height) < 44) small.push(`"${label}" ${String(box.width)}×${String(box.height)}`);
   }
   expect(small, `under the 44 × 44 px touch size: ${small.join(', ')}`).toEqual([]);
 }
