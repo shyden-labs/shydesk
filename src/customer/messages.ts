@@ -26,4 +26,5 @@ export const MESSAGES = {
   turnstile: 'The check did not pass. Try again.',
   tooMany: 'Too many requests for now. Try again in an hour.',
   unavailable: 'Support requests cannot be taken right now. Try again later.',
+  readOnly: 'This is an example ticket for testing, so replies are turned off.',
 } as const;

@@ -38,11 +38,13 @@ async function world(
     /** The TEST site the ticket came from (shyden-labs/shydesk#263). */
     testOrigin?: string;
     language?: string;
+    /** The ticket's id: a `view-` fixture's is read-only (shyden-labs/shydesk#493). */
+    id?: string;
   } = {},
 ) {
   const hash = await hashKey(TOKEN);
   const ticket = {
-    id: 't1',
+    id: options.id ?? 't1',
     subject: 'It broke',
     status: options.status ?? 'waiting',
     created_at: 5,
@@ -299,6 +301,30 @@ describe('replying', () => {
     const w = await world();
     expect((await w.reply({ message: 'x' }, 'other')).status).toBe(404);
     expect(w.inserted).toEqual([]);
+  });
+});
+
+describe('a view fixture ticket (shyden-labs/shydesk#493)', () => {
+  it('refuses a reply through its link with 403 and a stated reason, saving nothing', async () => {
+    const w = await world({ id: 'view-yawelo-idle-ticket' });
+    const response = await w.reply({ message: 'Still broken', attachmentIds: [] });
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: MESSAGES.readOnly });
+    expect(MESSAGES.readOnly).toBe('This is an example ticket for testing, so replies are turned off.');
+    expect(w.inserted).toEqual([]);
+    expect(w.plans).toEqual([]);
+    expect(w.statements.some((s) => s.sql.includes('UPDATE tickets'))).toBe(false);
+  });
+
+  it('still opens, with both messages of its conversation', async () => {
+    const w = await world({ id: 'view-yawelo-idle-ticket' });
+    const response = await w.call('/support-api/ticket');
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { messages: { author: string; body: string }[] };
+    expect(body.messages.map((m) => [m.author, m.body])).toEqual([
+      ['customer', 'Help'],
+      ['staff', 'On it'],
+    ]);
   });
 });
 

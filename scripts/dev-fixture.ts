@@ -31,6 +31,10 @@ export const FIXTURE = {
   punishmentId: 'smoke-shytalk-punishment',
 };
 
+// Stubs for shyden-labs/shydesk#493's red tests: replaced when the code is written.
+export const VIEW_PRODUCTS: readonly string[] = [];
+export const viewTicketId = (product: string): string => product.slice(0, 0);
+
 // RFC 2606 reserves example.com, so a reply sent by hand from the desk reaches nobody.
 const EMAIL = 'smoke-fixture@example.com';
 
@@ -59,7 +63,12 @@ const PUNISHMENT = `INSERT INTO punishments (id, product_id, report_ticket_id, s
     send_state = 'applied', appeal_token_hash = excluded.appeal_token_hash`;
 
 /** The statements that seed, or re-key and reopen, the fixture. Every value is a parameter. */
-export function fixtureBatch(h: { ticketTokenHash: string; appealTokenHash: string; now: number }): Statement[] {
+export function fixtureBatch(h: {
+  ticketTokenHash: string;
+  appealTokenHash: string;
+  viewTokenHashes?: Record<string, string>;
+  now: number;
+}): Statement[] {
   const now = String(h.now);
   const ticket = (id: string, type: string, subject: string, hash: string): Statement[] => [
     { sql: SEQ, params: [] },
