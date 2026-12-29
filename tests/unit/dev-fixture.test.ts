@@ -114,8 +114,39 @@ describe('main', () => {
   });
 
   it('refuses without the file to write the tokens to', async () => {
-    await expect(main([])).rejects.toThrow('usage: node scripts/dev-fixture.ts <tokens-file>');
+    await expect(main([])).rejects.toThrow('usage: node scripts/dev-fixture.ts <tokens-file> [--views]');
     expect(cf).not.toHaveBeenCalled();
+  });
+
+  it('refuses an option it does not know, seeding nothing', async () => {
+    await expect(main(['/keys/fixture.env', '--view'])).rejects.toThrow('usage: node scripts/dev-fixture.ts <tokens-file> [--views]');
+    expect(cf).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  // ShyTalk's DEV secrets hold the smoke tokens: adding a product's view ticket must not re-key them
+  // (shyden-labs/shydesk#493).
+  it('with --views seeds only the view tickets and writes only their tokens, leaving the smoke rows alone', async () => {
+    cf.mockReturnValue(JSON.stringify([{ success: true }]));
+    expect(await main(['/keys/views.env', '--views'], NOW)).toBe(0);
+
+    const [, args] = cf.mock.calls[0] ?? [];
+    const batch = JSON.parse(String(args?.[args.indexOf('--batch') + 1])) as { sql: string; params: string[] }[];
+    const params = batch.flatMap((s) => s.params);
+    for (const id of Object.values(FIXTURE)) expect(params).not.toContain(id);
+    expect(sqlOf(batch)).not.toMatch(/punishments|reports|appeals/);
+    for (const product of VIEW_PRODUCTS) expect(params).toContain(viewTicketId(product));
+
+    const [path, written, mode] = write.mock.calls[0] ?? [];
+    const text = typeof written === 'string' ? written : '';
+    expect(path).toBe('/keys/views.env');
+    expect(mode).toEqual({ mode: 0o600 });
+    expect(text).not.toMatch(/SHYDESK_SMOKE_/);
+    const views = ['SHYTALK', 'YAWELO_IDLE', 'SHYDEN_CO_UK'].map(
+      (name) => new RegExp(`^SHYDESK_VIEW_TICKET_TOKEN_${name}=(\\S+)$`, 'm').exec(text)?.[1] ?? '',
+    );
+    for (const view of views) expect(view).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    for (const view of views) expect(params).toContain(await hashKey(view));
   });
 
   it('seeds the ShyDesk Non-Prod database only, then writes every token owner-only', async () => {
