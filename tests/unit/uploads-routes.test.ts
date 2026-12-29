@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import type { R2Bucket } from '@cloudflare/workers-types';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { MESSAGES } from '../../src/customer/messages.ts';
+import { UPLOAD_ABANDONED_MS } from '../../src/desk/overdue.ts';
 import { FREE_STORAGE_BYTES } from '../../src/storage.ts';
 import { PART_SIZE, uploadRoutes } from '../../src/uploads/routes.ts';
 import { standInDb } from './d1-stand-in.ts';
@@ -121,11 +122,14 @@ interface Options {
   /** What the rate-limit counter reads for a key: the request is admitted while it is within the limit. */
   counted?: Record<string, number>;
   rows?: Row[];
+  /** The upload sweeper's arm rejects (shyden-labs/shydesk#492). */
+  sweeperFails?: boolean;
 }
 
 function world(options: Options = {}) {
   const rows = new Map<string, Row>((options.rows ?? []).map((r) => [r.id, r]));
   const counters = { stored: options.stored ?? 0 };
+  const sweeperFails = options.sweeperFails ?? false;
   const statementsAnswering = { claimLost: false, lateBytes: 0, sweptDuringFinish: false };
   const { db, statements } = standInDb((sql, v) => {
     if (sql.includes('FROM products')) return ['shytalk', 'other'].includes(String(v[0])) ? [product(String(v[0]))] : [];
@@ -232,12 +236,24 @@ function world(options: Options = {}) {
     return [];
   });
   const r2 = standInBucket();
+  // The upload sweeper's binding (shyden-labs/shydesk#492): records each arm, or fails when `sweeperFails`.
+  const armed: { name: string; at: number }[] = [];
+  const sweeper = {
+    idFromName: (name: string) => name,
+    get: (name: string) => ({
+      arm: (at: number) => {
+        if (sweeperFails) return Promise.reject(new Error('sweeper unreachable'));
+        armed.push({ name, at });
+        return Promise.resolve();
+      },
+    }),
+  };
   const app = uploadRoutes();
   const call = (path: string, init: RequestInit = {}, productId = 'shytalk') =>
     app.request(
       `${path}?product=${productId}`,
       { ...init, headers: { Origin: ORIGIN, 'CF-Connecting-IP': '203.0.113.9', ...(init.headers as Record<string, string> | undefined) } },
-      { DB: db, FILES: r2.bucket },
+      { DB: db, FILES: r2.bucket, UPLOAD_SWEEPER: sweeper },
     );
   const start = (body: unknown, productId = 'shytalk') =>
     call(
@@ -255,7 +271,7 @@ function world(options: Options = {}) {
     await put(`/support-api/uploads/${started.id}/parts/1`, bytes);
     return { ...started, response: await complete(started.id, [{ n: 1, etag: 'etag-1' }]) };
   };
-  return { call, start, put, complete, uploadWhole, rows, counters, r2, statements, statementsAnswering };
+  return { call, start, put, complete, uploadWhole, rows, counters, r2, statements, statementsAnswering, armed };
 }
 
 const fixture = (path: string): Uint8Array => new Uint8Array(readFileSync(new URL(`../fixtures/${path}`, import.meta.url)));
@@ -263,6 +279,20 @@ const VIDEO = { kind: 'video', mime: 'video/mp4' };
 const MB300 = 300 * 1024 * 1024;
 
 describe('starting an upload', () => {
+  it('arms the upload sweeper for the hour after which it counts as abandoned (shyden-labs/shydesk#492)', async () => {
+    const w = world();
+    const body = (await (await w.start({ ...VIDEO, bytes: 10 })).json()) as { id: string };
+    expect(w.armed).toEqual([{ name: 'uploads', at: Number(w.rows.get(body.id)?.created_at) + UPLOAD_ABANDONED_MS }]);
+  });
+
+  it('still starts when the upload sweeper cannot be armed, logging why (shyden-labs/shydesk#492)', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const w = world({ sweeperFails: true });
+    const response = await w.start({ ...VIDEO, bytes: 10 });
+    expect(response.status).toBe(201);
+    expect(error).toHaveBeenCalledWith('the upload sweeper could not be armed', expect.any(Error));
+  });
+
   it('answers the upload id, part size, part count and thumbnail id', async () => {
     const w = world();
     const response = await w.start({ ...VIDEO, bytes: PART_SIZE + 1 });
