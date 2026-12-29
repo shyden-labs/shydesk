@@ -9,8 +9,8 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './harness/test.ts';
 import { SEEDED_TICKET_TOKEN, measuredAppealToken } from '../e2e/harness/local-shydesk.ts';
 
-/** The narrowest phone width, a common phone width, then a desktop width. */
-const WIDTHS = [320, 375, 1280] as const;
+/** The narrowest phone width, a common phone width, a tablet width, then a desktop width. */
+const WIDTHS = [320, 375, 768, 1280] as const;
 
 /**
  * Each view's host page, with the request whose answer turns its loading line into the form. The appeal form opens
@@ -45,19 +45,41 @@ function holder(): { held: Promise<void>; release: () => void } {
  * loads, and once its form is ready. The page is closed when measured, so its routes go with it: `unrouteAll` raced
  * Firefox's request interception (shyden-labs/shydesk#478).
  */
-async function heightsToReady(test: Page, path: string, route: string): Promise<{ firstPaint: number; loading: number; ready: number }> {
+async function heightsToReady(
+  test: Page,
+  path: string,
+  route: string,
+  colorScheme: 'light' | 'dark',
+): Promise<{ firstPaint: number; loading: number; ready: number; tallest: number }> {
   const page = await test.context().newPage();
   try {
     const size = test.viewportSize();
     if (size === null) throw new Error('the test page has no viewport size');
     await page.setViewportSize(size);
+    await page.emulateMedia({ colorScheme });
     return await measureToReady(page, path, route);
   } finally {
     await page.close();
   }
 }
 
-async function measureToReady(page: Page, path: string, route: string): Promise<{ firstPaint: number; loading: number; ready: number }> {
+async function measureToReady(
+  page: Page,
+  path: string,
+  route: string,
+): Promise<{ firstPaint: number; loading: number; ready: number; tallest: number }> {
+  // Every frame until ready, the piece's height as laid out: a frame taller than ready moves the page below it
+  // down and back up, whatever the host reserves (shyden-labs/shydesk#474).
+  await page.addInitScript(() => {
+    const frames = window as unknown as { tallest: number };
+    frames.tallest = 0;
+    const sample = (): void => {
+      const piece = document.querySelector('shydesk-support');
+      if (piece !== null) frames.tallest = Math.max(frames.tallest, piece.getBoundingClientRect().height);
+      if (piece?.getAttribute('data-state') !== 'ready') requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
   const script = holder();
   const answer = holder();
   await page.route('**/embed.js', async (request) => {
@@ -78,19 +100,23 @@ async function measureToReady(page: Page, path: string, route: string): Promise<
   answer.release();
   await expect(piece).toHaveAttribute('data-state', 'ready');
   const ready = await pieceHeight(page);
-  return { firstPaint, loading, ready };
+  const tallest = await page.evaluate(() => (window as unknown as { tallest: number }).tallest);
+  return { firstPaint, loading, ready, tallest };
 }
 
 for (const language of ['en', 'id', 'th', 'vi', 'zh'] as const) {
   test(`the support piece keeps the reserved height from first paint to its ready form in ${language}`, async ({ page }, testInfo) => {
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: 800 });
-      for (const view of views(testInfo.project.name)) {
-        const at = view.path.includes('#') ? view.path.replace('#', `&lang=${language}#`) : `${view.path}&lang=${language}`;
-        const heights = await heightsToReady(page, at, view.route);
-        const where = `${view.name} at ${String(width)} px`;
-        expect.soft(heights.loading, `${where}: first paint, then loading`).toBe(heights.firstPaint);
-        expect.soft(heights.ready, `${where}: first paint, then the ready form`).toBe(heights.firstPaint);
+      for (const colorScheme of ['light', 'dark'] as const) {
+        for (const view of views(testInfo.project.name)) {
+          const at = view.path.includes('#') ? view.path.replace('#', `&lang=${language}#`) : `${view.path}&lang=${language}`;
+          const heights = await heightsToReady(page, at, view.route, colorScheme);
+          const where = `${view.name}, ${colorScheme} mode, at ${String(width)} px`;
+          expect.soft(heights.loading, `${where}: first paint, then loading`).toBe(heights.firstPaint);
+          expect.soft(heights.ready, `${where}: first paint, then the ready form`).toBe(heights.firstPaint);
+          expect.soft(heights.tallest, `${where}: no frame before ready taller than ready`).toBeLessThanOrEqual(heights.ready);
+        }
       }
     }
   });
