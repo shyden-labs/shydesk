@@ -33,11 +33,23 @@ test('the ticket view says ready only at its finished height, never taller befor
   // Every frame until ready, the piece's height as laid out: a frame taller than ready moves the page below it down
   // and back up, whatever the host reserves (shyden-labs/shydesk#474, measured on dev with this one-photo ticket).
   await page.addInitScript(() => {
-    const frames = window as unknown as { tallest: number };
+    const frames = window as unknown as { tallest: number; tallestLayout: string };
     frames.tallest = 0;
+    frames.tallestLayout = '';
     const sample = (): void => {
       const piece = document.querySelector('shydesk-support');
-      if (piece !== null) frames.tallest = Math.max(frames.tallest, piece.getBoundingClientRect().height);
+      const height = piece?.getBoundingClientRect().height ?? 0;
+      if (piece !== null && height > frames.tallest) {
+        frames.tallest = height;
+        // What the tallest frame holds, so a failure names the part that is taller (shyden-labs/shydesk#474 AC1).
+        frames.tallestLayout = [...(piece.shadowRoot?.children ?? [])]
+          .filter((part) => part.tagName !== 'STYLE')
+          .map((part) => {
+            const role = part.getAttribute('role') ?? part.className;
+            return `${part.tagName.toLowerCase()}.${role} ${String(part.getBoundingClientRect().height)} '${part.textContent.slice(0, 40)}'`;
+          })
+          .join('; ');
+      }
       if (piece?.getAttribute('data-state') !== 'ready') requestAnimationFrame(sample);
     };
     requestAnimationFrame(sample);
@@ -56,8 +68,13 @@ test('the ticket view says ready only at its finished height, never taller befor
       await expect(piece, where).toHaveAttribute('data-state', 'ready');
       const ready = await pieceHeight(page);
       const readyAt = Date.now();
-      const tallest = await page.evaluate(() => (window as unknown as { tallest: number }).tallest);
-      expect.soft(tallest, `${where}: no frame before ready taller than ready`).toBeLessThanOrEqual(ready);
+      const frames = await page.evaluate(() => {
+        const { tallest, tallestLayout } = window as unknown as { tallest: number; tallestLayout: string };
+        return { tallest, tallestLayout };
+      });
+      expect
+        .soft(frames.tallest, `${where}: no frame before ready taller than ready (tallest frame: ${frames.tallestLayout})`)
+        .toBeLessThanOrEqual(ready);
       const preview = piece.locator('img[alt="Attachment preview 1"]');
       await expect
         .poll(() => preview.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0), {
