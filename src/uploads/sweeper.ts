@@ -20,12 +20,16 @@ export interface UploadSweeperEnv {
 /** The one instance's name: every product shares one free storage, so one sweeper clears it all. */
 export const SWEEPER_NAME = 'uploads';
 
-/** The earliest time any upload is due to be cleared, or null when none is waiting. */
+/**
+ * The earliest time after ?1 (now) that an upload is due to be cleared, or null when none is waiting.
+ * An upload already late was in this alarm's clearing and failed: it is left for the admin desk's
+ * overdue panel, never retried in a loop (shyden-labs/shydesk#185).
+ */
 const NEXT_DUE = `SELECT MIN(due) AS due FROM (
   SELECT created_at + ${String(UPLOAD_ABANDONED_MS)} AS due FROM attachments WHERE state = 'pending'
   UNION ALL
   SELECT created_at + ${String(UNATTACHED_EXPIRES_MS)} FROM attachments WHERE state = 'stored' AND ticket_id IS NULL
-)`;
+) WHERE due > ?1`;
 
 export class UploadSweeper extends DurableObject<UploadSweeperEnv> {
   /** Sets the alarm to `at` unless one is already set earlier. */
@@ -35,10 +39,16 @@ export class UploadSweeper extends DurableObject<UploadSweeperEnv> {
   }
 
   override async alarm(): Promise<void> {
-    await clearAbandoned(this.env);
-    const next = await this.env.DB.prepare(NEXT_DUE).first<{ due: number | null }>();
+    const { cleared, full } = await clearAbandoned(this.env);
+    const now = Date.now();
+    // A full batch that cleared something may have left more due: go again at once. One that
+    // cleared nothing goes on to the next due time, so a failing upload never loops.
+    if (full && cleared > 0) {
+      await this.ctx.storage.setAlarm(now);
+      return;
+    }
+    const next = await this.env.DB.prepare(NEXT_DUE).bind(now).first<{ due: number | null }>();
     if (next?.due == null) return;
-    // A due time already passed means more than one batch was due: go again at once.
-    await this.ctx.storage.setAlarm(Math.max(next.due, Date.now()));
+    await this.ctx.storage.setAlarm(next.due);
   }
 }

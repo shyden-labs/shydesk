@@ -126,7 +126,13 @@ function declaredLength(c: Context<UploadEnv>): number | null {
  * that cannot be cleared stays for the admin desk's overdue panel to list, and
  * never stops a new upload.
  */
-export async function clearAbandoned(env: Pick<UploadBindings, 'DB' | 'FILES'>): Promise<void> {
+/** How one clearing went: how many uploads it cleared, and whether either read filled its batch (so more may be due). */
+export interface Cleared {
+  cleared: number;
+  full: boolean;
+}
+
+export async function clearAbandoned(env: Pick<UploadBindings, 'DB' | 'FILES'>): Promise<Cleared> {
   const now = Date.now();
   const { results: stale } = await env.DB.prepare(
     `SELECT ${COLUMNS} FROM attachments WHERE state = 'pending' AND created_at < ? ORDER BY created_at LIMIT ${String(STALE_PER_START)}`,
@@ -140,25 +146,33 @@ export async function clearAbandoned(env: Pick<UploadBindings, 'DB' | 'FILES'>):
     .all<Attachment>();
   // The uploads are independent, so they clear together (shyden-labs/shydesk#291). Each is closed out after
   // its object goes, and one failing does not stop the rest (shyden-labs/shydesk#185).
-  const abort = async (row: Attachment): Promise<void> => {
+  const abort = async (row: Attachment): Promise<boolean> => {
     try {
       // With no upload id a `complete` stopped part way, and the object may exist.
       if (row.r2_upload_id !== null) await env.FILES.resumeMultipartUpload(row.r2_key, row.r2_upload_id).abort();
       else await env.FILES.delete(row.r2_key);
       await closeOut(env, row.id, 'pending');
+      return true;
     } catch (error) {
       console.error(`upload ${row.id} could not be aborted`, error);
+      return false;
     }
   };
-  const expire = async (row: Attachment): Promise<void> => {
+  const expire = async (row: Attachment): Promise<boolean> => {
     try {
       await env.FILES.delete([row.r2_key, row.thumb_key]);
       await closeOut(env, row.id, 'stored');
+      return true;
     } catch (error) {
       console.error(`upload ${row.id} could not be expired`, error);
+      return false;
     }
   };
-  await Promise.all([...stale.map(abort), ...unattached.map(expire)]);
+  const results = await Promise.all([...stale.map(abort), ...unattached.map(expire)]);
+  return {
+    cleared: results.filter(Boolean).length,
+    full: stale.length === STALE_PER_START || unattached.length === STALE_PER_START,
+  };
 }
 
 const pending = (env: UploadBindings, id: string, productId: string): Promise<Pending | null> =>
