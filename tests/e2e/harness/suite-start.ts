@@ -24,6 +24,7 @@ import {
   demoPage,
   pageStylePolicy,
   seedSql,
+  seededFiles,
   shydeskOrigin,
   wranglerDevArgs,
 } from './local-shydesk.ts';
@@ -86,6 +87,12 @@ async function startShydesk({ runsDir, base, suiteOrigins }: SuiteOptions): Prom
   const local = ['--local', '--persist-to', state];
   execFileSync(process.execPath, [NPX_CLI, 'wrangler', 'd1', 'migrations', 'apply', 'DB', ...local], { stdio: 'inherit' });
   execFileSync(process.execPath, [NPX_CLI, 'wrangler', 'd1', 'execute', 'DB', ...local, '--file', seed], { stdio: 'inherit' });
+  // The seeded stored photo's file and preview (shyden-labs/shydesk#471), in the bucket the Worker reads.
+  for (const { key, path } of seededFiles()) {
+    execFileSync(process.execPath, [NPX_CLI, 'wrangler', 'r2', 'object', 'put', `shydesk-attachments/${key}`, '--file', path, ...local], {
+      stdio: 'inherit',
+    });
+  }
   const log = join(runsDir, 'shydesk.log');
   writeFileSync(log, '');
   const server = spawn(process.execPath, [NPX_CLI, ...wranglerDevArgs(state, await accessStandIn())], {

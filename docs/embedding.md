@@ -170,7 +170,7 @@ unlike the words on screen (shyden-labs/shydesk#339).
 | `data-state`   | Means                                                                                                        |
 | -------------- | ------------------------------------------------------------------------------------------------------------ |
 | `loading`      | The piece is waiting for ShyDesk's first answer.                                                             |
-| `ready`        | ShyDesk answered and the view is drawn: the contact form, the conversation with its reply box, or the decision (with its appeal form, or the reason it cannot be appealed). |
+| `ready`        | ShyDesk answered and the view is fully drawn, at its finished height: the contact form, the conversation with its reply box and every attachment preview loaded or dropped, or the decision (with its appeal form, or the reason it cannot be appealed). |
 | `link-invalid` | ShyDesk answered, but it does not know the ticket or appeal link. This still proves ShyDesk was reached.     |
 | `failed`       | The view cannot be used: ShyDesk refused or could not be reached (an origin not allowed, a refused DEV pass, a network failure), the product has no support type, or Turnstile's script did not load. |
 
