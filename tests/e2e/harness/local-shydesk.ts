@@ -7,6 +7,7 @@
  * served with its piece pointed at this ShyDesk.
  */
 import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { desktopProjects } from '@shyden-labs/playwright-devices/desktop';
 import { TARGETS } from './targets.ts';
 
@@ -22,6 +23,23 @@ export const E2E_ACCESS_AUD = 'shydesk-e2e';
 
 /** The private link's token of the seeded ticket, whose one attachment has been removed. */
 export const SEEDED_TICKET_TOKEN = 'e2e-seeded-ticket-token';
+
+/** The private link's token of the seeded ticket holding one stored photo (shyden-labs/shydesk#471). */
+export const SEEDED_PHOTO_TICKET_TOKEN = 'e2e-seeded-photo-ticket-token';
+
+/** The stored photo's id, and the keys its file and preview are put at in the local bucket. */
+const STORED_PHOTO = 'seeded-stored-photo';
+const STORED_PHOTO_FILE = `demo/files/${STORED_PHOTO}`;
+const STORED_PHOTO_THUMB = `demo/thumbs/${STORED_PHOTO}`;
+const STORED_PHOTO_PATH = fileURLToPath(new URL('../../fixtures/media/photo.jpg', import.meta.url));
+
+/** Each object the suite puts in the local bucket before ShyDesk starts: its key and the file it holds. */
+export function seededFiles(): { key: string; path: string }[] {
+  return [
+    { key: STORED_PHOTO_FILE, path: STORED_PHOTO_PATH },
+    { key: STORED_PHOTO_THUMB, path: STORED_PHOTO_PATH },
+  ];
+}
 
 /** Encrypts only the local throwaway tickets of a test run. */
 const TEST_TOKEN_KEY = btoa(String.fromCharCode(...new Uint8Array(32).fill(7)));
@@ -77,6 +95,9 @@ export function seedSql(suiteOrigin: string, otherOrigins: readonly string[] = [
     `INSERT INTO tickets (id, product_id, type_id, status, customer_email, subject, category, fields_json, token_hash, created_at, updated_at, seq) VALUES ('seeded', 'demo', 'demo:support', 'closed', 'e2e@example.com', 'Seeded', 'bug', '{}', '${sha256(SEEDED_TICKET_TOKEN)}', 0, 0, 0);`,
     `INSERT INTO messages (id, ticket_id, author, staff_email, body, created_at) VALUES ('seeded-message', 'seeded', 'customer', NULL, 'See the attached photo.', 0);`,
     `INSERT INTO attachments (id, product_id, ticket_id, message_id, r2_key, thumb_key, mime, bytes, state, created_at) VALUES ('seeded-photo', 'demo', 'seeded', 'seeded-message', 'gone', 'gone-thumb', 'image/jpeg', 1, 'deleted', 0);`,
+    `INSERT INTO tickets (id, product_id, type_id, status, customer_email, subject, category, fields_json, token_hash, created_at, updated_at, seq) VALUES ('seeded-photo', 'demo', 'demo:support', 'open', 'e2e@example.com', 'Seeded photo', 'bug', '{}', '${sha256(SEEDED_PHOTO_TICKET_TOKEN)}', 0, 0, 2);`,
+    `INSERT INTO messages (id, ticket_id, author, staff_email, body, created_at) VALUES ('seeded-photo-message', 'seeded-photo', 'customer', NULL, 'The photo is attached.', 0);`,
+    `INSERT INTO attachments (id, product_id, ticket_id, message_id, r2_key, thumb_key, mime, bytes, state, created_at) VALUES ('${STORED_PHOTO}', 'demo', 'seeded-photo', 'seeded-photo-message', '${STORED_PHOTO_FILE}', '${STORED_PHOTO_THUMB}', 'image/jpeg', 3010902, 'stored', 0);`,
     `INSERT INTO ticket_types (id, product_id, kind, name, fields_json, reasons_json, enabled) VALUES ('demo:report', 'demo', 'report', 'Report', '[]', '["Cheating"]', 1);`,
     `INSERT INTO tickets (id, product_id, type_id, status, customer_email, subject, category, fields_json, token_hash, created_at, updated_at, seq) VALUES ('seeded-report', 'demo', 'demo:report', 'closed', '', 'Cheating: player p-2', 'Cheating', '{}', '${sha256('e2e-unused-report-token')}', 0, 0, 0);`,
     ...APPEALING.map(

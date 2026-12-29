@@ -37,6 +37,17 @@ describe("the browser check's commands", () => {
   it("a failed test's pictures and traces go where the check keeps them", () => {
     expect(config.outputDir).toBe('test-results');
   });
+
+  // The local ShyDesk's own log says what it answered, so a red suite names its cause (shyden-labs/shydesk#473).
+  // The check keeps test-results/ when a run fails, so the script copies the log there on every exit.
+  it("the local ShyDesk's log goes where the check keeps it, after a red suite too", () => {
+    const script = readFileSync('scripts/browsers.sh', 'utf8');
+    const trap = /^trap '([^']+)' EXIT$/m.exec(script);
+    expect({
+      trapBeforeRun: trap !== null && script.indexOf(trap[0]) < script.indexOf('./node_modules/.bin/playwright test'),
+      copiesLog: /\bcp\b.*\.e2e-runs\/shydesk\.log test-results\//.test(trap?.[1] ?? ''),
+    }).toEqual({ trapBeforeRun: true, copiesLog: true });
+  });
 });
 
 describe("every pull request's browser checks", () => {

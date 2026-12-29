@@ -85,6 +85,7 @@
   "The check did not pass. Try again.": "Bước kiểm tra không thành công. Hãy thử lại.",
   "Too many requests for now. Try again in an hour.": "Hiện có quá nhiều yêu cầu. Hãy thử lại sau một giờ.",
   "Support requests cannot be taken right now. Try again later.": "Hiện không thể nhận yêu cầu hỗ trợ. Hãy thử lại sau.",
+  "This is an example request for testing, so replies are turned off.": "Đây là yêu cầu mẫu dùng để kiểm thử nên tính năng trả lời đã bị tắt.",
   "Photo {n} full size": "Ảnh {n} ở kích thước đầy đủ",
   "Video {n} full size": "Video {n} ở kích thước đầy đủ",
   "Messages are kept for {text} days, and photos and videos for {attachments} days, after the request is closed.": "Sau khi yêu cầu được đóng, tin nhắn được lưu {text} ngày, ảnh và video được lưu {attachments} ngày.",

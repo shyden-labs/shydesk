@@ -83,15 +83,17 @@ paint to the ready form, and the status line fits inside it. The form's height d
 - **the piece's width:** a narrower piece wraps more, so reserve per width band, the tallest form
   measured at the narrowest width of each band;
 - **the browser:** Firefox measured tallest, 12 to 17 px over Chrome, Chromium and Edge, and WebKit
-  shortest.
+  shortest;
+- **the check:** Cloudflare's Turnstile check is drawn after the form is ready; the piece keeps
+  its 65 px from the start, so reserve the form with the check drawn.
 
 ShyDesk's demo product (a contact form with one extra text field, 16 px font) measured these
 heights, the tallest of en, id, th, vi and zh in Chromium, Chrome, Edge, Firefox and WebKit, light
-and dark, rounded up to whole pixels:
+and dark, rounded up to whole pixels, with the check drawn:
 
 | View      | Piece 320 px wide | 375 px | 640 px |
 | --------- | ----------------- | ------ | ------ |
-| `contact` | 958               | 933    | 858    |
+| `contact` | 1022              | 997    | 922    |
 | `ticket`  | 551               | 551    | 551    |
 | `appeal`  | 530               | 530    | 530    |
 
@@ -101,16 +103,16 @@ px and is 640 px wide above:
 ```css
 shydesk-support[view='contact'] {
   display: block;
-  min-height: 958px;
+  min-height: 1022px;
 }
 @media (min-width: 375px) {
   shydesk-support[view='contact'] {
-    min-height: 933px;
+    min-height: 997px;
   }
 }
 @media (min-width: 672px) {
   shydesk-support[view='contact'] {
-    min-height: 858px;
+    min-height: 922px;
   }
 }
 ```
@@ -170,7 +172,7 @@ unlike the words on screen (shyden-labs/shydesk#339).
 | `data-state`   | Means                                                                                                        |
 | -------------- | ------------------------------------------------------------------------------------------------------------ |
 | `loading`      | The piece is waiting for ShyDesk's first answer.                                                             |
-| `ready`        | ShyDesk answered and the view is drawn: the contact form, the conversation with its reply box, or the decision (with its appeal form, or the reason it cannot be appealed). |
+| `ready`        | ShyDesk answered and the view is fully drawn, at its finished height: the contact form, the conversation with its reply box and every attachment preview loaded or dropped, or the decision (with its appeal form, or the reason it cannot be appealed). |
 | `link-invalid` | ShyDesk answered, but it does not know the ticket or appeal link. This still proves ShyDesk was reached.     |
 | `failed`       | The view cannot be used: ShyDesk refused or could not be reached (an origin not allowed, a refused DEV pass, a network failure), the product has no support type, or Turnstile's script did not load. |
 

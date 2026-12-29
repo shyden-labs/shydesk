@@ -11,7 +11,9 @@ import {
   wranglerDevArgs,
   DEVICE_WORDS,
   NON_PROD_SHYDESK,
+  SEEDED_PHOTO_TICKET_TOKEN,
   SEEDED_TICKET_TOKEN,
+  seededFiles,
   measuredAppealToken,
   seededAppealToken,
 } from '../../tests/e2e/harness/local-shydesk.ts';
@@ -43,6 +45,19 @@ describe('seedSql', () => {
     expect(sql).toContain(`'${await hashKey(SEEDED_TICKET_TOKEN)}'`);
     expect(sql).toMatch(/INSERT INTO attachments[^;]*'deleted'/);
     expect(sql).not.toContain(SEEDED_TICKET_TOKEN);
+  });
+
+  // shyden-labs/shydesk#471: a stored photo, so a test can see its preview drawn.
+  it('seeds a second ticket found by its own token, holding one stored photo whose files are put in the local bucket', async () => {
+    expect(SEEDED_PHOTO_TICKET_TOKEN).not.toBe(SEEDED_TICKET_TOKEN);
+    expect(sql).toContain(`'${await hashKey(SEEDED_PHOTO_TICKET_TOKEN)}'`);
+    expect(sql).not.toContain(SEEDED_PHOTO_TICKET_TOKEN);
+    const files = seededFiles();
+    expect(files.map((one) => one.key)).toEqual(['demo/files/seeded-stored-photo', 'demo/thumbs/seeded-stored-photo']);
+    expect(files.every((one) => one.path.endsWith('tests/fixtures/media/photo.jpg'))).toBe(true);
+    expect(sql).toMatch(
+      /INSERT INTO attachments[^;]*'seeded-stored-photo', 'demo', 'seeded-photo', 'seeded-photo-message', 'demo\/files\/seeded-stored-photo', 'demo\/thumbs\/seeded-stored-photo', 'image\/jpeg', \d+, 'stored'/,
+    );
   });
 
   // shyden-labs/shydesk#61: each target appeals its own punishment, as every target runs against one seeded ShyDesk.

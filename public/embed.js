@@ -133,9 +133,14 @@
     /* A fixed line height: at "normal", Blink makes a line as tall as the font a language's letters fall back to
        (Thai's is taller), so two lines would not be 2lh (shyden-labs/shydesk#463). */
     [role="status"] { line-height: 1.5; }
-    /* Loading, failed and link-invalid hold two lines, the longest any of their lines takes at 320 px in any language,
+    /* Loading, failed and link-invalid hold two lines on the status line only (the attachments list is a status too, but
+       must not take that room: shyden-labs/shydesk#485), the longest any of their lines takes at 320 px in any language,
        so swapping one for another moves nothing below the piece (shyden-labs/shydesk#463). */
-    :host(:not([data-state="ready"])) [role="status"] { min-height: 2lh; }
+    :host(:not([data-state="ready"])) .status-line { min-height: 2lh; }
+    /* Turnstile draws its check (65 px, Cloudflare's normal widget) after the form is ready, so its holder keeps that
+       room from the start, and a line height of 0 drops the gap below the widget's inline frame, which grew with the
+       font (69 to 72 px measured), so the ready form is one height in every browser (shyden-labs/shydesk#482). */
+    ::slotted([slot="turnstile"]) { display: block; min-height: 65px; line-height: 0; }
     .panel { display: grid; gap: 12px; padding: 16px; border-radius: 12px; background: var(--shydesk-background, #ffffff); }
     .field { display: grid; gap: 4px; }
     .attachments { min-height: 1px; overflow-wrap: anywhere; white-space: pre-line; }
@@ -153,7 +158,8 @@
     :focus-visible { outline: 3px solid var(--shydesk-accent, #4b3fd8); outline-offset: 2px; }
     button { font: inherit; font-weight: 600; padding: 12px 16px; border: 0; border-radius: 8px; cursor: pointer; background: var(--shydesk-accent, #4b3fd8); color: var(--shydesk-accent-text, #ffffff); }
     button:disabled { opacity: 0.5; cursor: not-allowed; }
-    button.preview { padding: 0; background: none; border-radius: 4px; }
+    button.preview { padding: 0; background: none; border-radius: 4px; width: 160px; height: 160px; }
+    button.preview img { width: 100%; height: 100%; object-fit: contain; }
     .error { color: var(--shydesk-error, #b3261e); font-size: 0.9em; }
     .error:empty { display: none; }
     a { color: var(--shydesk-accent, #4b3fd8); overflow-wrap: anywhere; }
@@ -215,7 +221,7 @@
     constructor() {
       super();
       this.shadow = this.attachShadow({ mode: 'open' });
-      this.statusLine = make('p', { role: 'status', 'aria-live': 'polite', 'aria-label': TEXT.status });
+      this.statusLine = make('p', { class: 'status-line', role: 'status', 'aria-live': 'polite', 'aria-label': TEXT.status });
       this.token = '';
       this.begun = false;
       this.text = TEXT;
@@ -740,7 +746,8 @@
     /** The private link's conversation, with the box to answer in. */
     async loadTicket() {
       const thread = make('div', { class: 'panel', role: 'log', 'aria-label': this.text.conversation });
-      if (!(await this.showThread(thread))) return;
+      const shown = await this.showThread(thread);
+      if (shown === null) return;
       /** @type {FormConfig} */
       let config;
       try {
@@ -772,12 +779,17 @@
           }
           message.value = '';
           uploads.clear();
-          await this.showThread(thread);
+          const redrawn = await this.showThread(thread);
+          await redrawn?.drawn;
           this.tell(this.text.replySent);
         })();
       });
       // In the light DOM, as on the contact form: WebDriver file input does not reach inside a shadow root on Safari.
       this.append(uploads.picker);
+      // Ready means fully drawn: a preview landing later would grow the view under the host (shyden-labs/shydesk#471).
+      await shown.drawn;
+      // The thread and form appear in the same step as ready: beside the loading line they made the view taller than
+      // ready before it (shyden-labs/shydesk#474).
       this.shadow.insertBefore(thread, this.statusLine);
       this.shadow.insertBefore(form, this.statusLine);
       this.settle('ready', '');
@@ -805,9 +817,10 @@
     }
 
     /**
-     * Draws the thread into `into`; false, having said why, if it cannot be read.
+     * Draws the thread into `into`; null, having said why, if it cannot be read.
+     * `drawn` settles once every preview has loaded or failed.
      * @param {HTMLElement} into
-     * @returns {Promise<boolean>}
+     * @returns {Promise<{ drawn: Promise<unknown> } | null>}
      */
     async showThread(into) {
       /** @type {Response} */
@@ -816,19 +829,21 @@
         answer = await fetch(this.endpoint('ticket'), { headers: this.ticketHeaders() });
       } catch {
         this.settle('failed', this.text.cannotLoad);
-        return false;
+        return null;
       }
       if (answer.status === 404) {
         this.settle('link-invalid', this.text.linkInvalid);
-        return false;
+        return null;
       }
       if (!answer.ok) {
         this.settle('failed', this.text.cannotLoad);
-        return false;
+        return null;
       }
       const raw = /** @type {unknown} */ (await answer.json());
       const { ticket, messages } = /** @type {Thread} */ (raw);
       let previews = 0;
+      /** @type {Promise<void>[]} */
+      const loads = [];
       // Every stored file of the thread, in the order the previews show them: the viewer moves through these.
       const stored = messages.flatMap((one) => one.attachments.filter((file) => !file.removed));
       into.replaceChildren(
@@ -837,11 +852,11 @@
           make('article', {}, [
             make('strong', {}, [one.author === 'staff' ? this.text.staff : this.text.customer]),
             make('p', { class: 'text' }, [one.body]),
-            ...one.attachments.map((file) => this.attachmentLine(file, file.removed ? previews : ++previews, stored)),
+            ...one.attachments.map((file) => this.attachmentLine(file, file.removed ? previews : ++previews, stored, loads)),
           ]),
         ),
       );
-      return true;
+      return { drawn: Promise.allSettled(loads) };
     }
 
     /**
@@ -849,8 +864,9 @@
      * @param {ThreadAttachment} file
      * @param {number} number its place among the previews, so each has its own name
      * @param {ThreadAttachment[]} stored every stored file of the thread, which the viewer moves through
+     * @param {Promise<void>[]} loads gets this preview's load, settled once it is drawn or dropped
      */
-    attachmentLine(file, number, stored) {
+    attachmentLine(file, number, stored, loads) {
       if (file.removed) return make('p', {}, [this.text.removed]);
       const name = file.mime.startsWith('video/') ? this.text.video : this.text.attachment;
       const opens = file.mime.startsWith('video/') ? this.text.openVideo : this.text.openPhoto;
@@ -860,7 +876,7 @@
         'aria-label': `${this.text.preview} ${String(number)}`,
       });
       // A plain image request cannot carry the token, so the preview comes through fetch.
-      void fetch(this.endpoint(`files/${encodeURIComponent(file.id)}/thumb`), { headers: this.ticketHeaders() })
+      const load = fetch(this.endpoint(`files/${encodeURIComponent(file.id)}/thumb`), { headers: this.ticketHeaders() })
         .then((answer) => (answer.ok ? answer.blob() : null))
         .then((blob) => {
           if (blob === null) picture.remove();
@@ -869,6 +885,7 @@
         .catch(() => {
           picture.remove();
         });
+      loads.push(load);
       // The preview opens the read-only viewer on this file (shyden-labs/shydesk#25).
       const open = make('button', { type: 'button', class: 'preview', 'aria-label': opens.replace('{n}', String(number)) }, [picture]);
       open.addEventListener('click', () => {
