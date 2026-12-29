@@ -1134,14 +1134,20 @@ describe('the state a partner page reads', () => {
     piece.setAttribute('view', 'ticket');
     document.body.append(piece);
     await vi.waitFor(() => {
-      expect(piece.shadowRoot?.querySelector('textarea')).not.toBeNull();
       expect(asked.some((one) => one.path === 'files/p%201/thumb')).toBe(true);
+      expect(asked.some((one) => one.path === 'config')).toBe(true);
     }, SETTLE);
     expect(state(piece)).toBe('loading');
+    // Nothing but the loading line until ready: the thread and form beside it made the view taller than ready
+    // (shyden-labs/shydesk#474).
+    expect(piece.shadowRoot?.querySelector('[role="log"]')).toBeNull();
+    expect(piece.shadowRoot?.querySelector('textarea')).toBeNull();
     land(new Response(new Blob(['thumb'])));
     await vi.waitFor(() => {
       expect(state(piece)).toBe('ready');
     }, SETTLE);
+    expect(piece.shadowRoot?.querySelector('[role="log"]')).not.toBeNull();
+    expect(piece.shadowRoot?.querySelector('textarea')).not.toBeNull();
     expect(piece.shadowRoot?.querySelector('img[aria-label="Attachment preview 1"]')?.getAttribute('src')).toMatch(/^blob:/);
   });
 

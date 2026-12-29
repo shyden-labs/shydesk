@@ -781,10 +781,12 @@
       });
       // In the light DOM, as on the contact form: WebDriver file input does not reach inside a shadow root on Safari.
       this.append(uploads.picker);
-      this.shadow.insertBefore(thread, this.statusLine);
-      this.shadow.insertBefore(form, this.statusLine);
       // Ready means fully drawn: a preview landing later would grow the view under the host (shyden-labs/shydesk#471).
       await shown.drawn;
+      // The thread and form appear in the same step as ready: beside the loading line they made the view taller than
+      // ready before it (shyden-labs/shydesk#474).
+      this.shadow.insertBefore(thread, this.statusLine);
+      this.shadow.insertBefore(form, this.statusLine);
       this.settle('ready', '');
     }
 
