@@ -576,6 +576,42 @@ describe('storage and missed timers on /admin (shyden-labs/shydesk#22 AC3)', () 
     expect(page).toContain('<li>Attachment a1 (shytalk) was due for deletion at 2026-10-01 08:05 UTC and is still stored.</li>');
   });
 
+  // shyden-labs/shydesk#492 AC3: an upload overdue from before the sweeper existed has no alarm, so
+  // the panel that lists it arms the sweeper for now, and the next alarm clears it.
+  const sweeperSpy = () => {
+    const armed: { name: string; at: number }[] = [];
+    const ns = {
+      idFromName: (name: string) => name,
+      get: (name: string) => ({
+        arm: (at: number) => {
+          armed.push({ name, at });
+          return Promise.resolve();
+        },
+      }),
+    };
+    return { armed, ns };
+  };
+
+  for (const kind of ['upload', 'unattached']) {
+    it(`arms the upload sweeper for now when it lists an overdue ${kind} (shyden-labs/shydesk#492 AC3)`, async () => {
+      const w = { ...world(), overdue: [{ kind, id: 'u1', product_id: 'shytalk', due_at: Date.UTC(2026, 11, 1, 1, 33) }] };
+      const sweeper = sweeperSpy();
+      const before = Date.now();
+      await get('/admin', ADMIN, { ...setup(w).env, UPLOAD_SWEEPER: sweeper.ns } as StaffEnv);
+      expect(sweeper.armed).toHaveLength(1);
+      expect(sweeper.armed[0]?.name).toBe('uploads');
+      expect(sweeper.armed[0]?.at).toBeGreaterThanOrEqual(before);
+      expect(sweeper.armed[0]?.at).toBeLessThanOrEqual(Date.now());
+    });
+  }
+
+  it('leaves the upload sweeper alone when no upload is overdue', async () => {
+    const w = { ...world(), overdue: [{ kind: 'attachment', id: 'a1', product_id: 'shytalk', due_at: Date.UTC(2026, 9, 1, 8, 5) }] };
+    const sweeper = sweeperSpy();
+    await get('/admin', ADMIN, { ...setup(w).env, UPLOAD_SWEEPER: sweeper.ns } as StaffEnv);
+    expect(sweeper.armed).toEqual([]);
+  });
+
   it('says so when nothing is past its due date', async () => {
     const page = await (await get('/admin', ADMIN, setup().env)).text();
     expect(page).toContain('<p>Nothing is past its due date.</p>');

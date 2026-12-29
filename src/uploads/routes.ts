@@ -1,4 +1,4 @@
-import type { R2Bucket } from '@cloudflare/workers-types';
+import type { DurableObjectNamespace, R2Bucket } from '@cloudflare/workers-types';
 import { Hono, type Context } from 'hono';
 import { MESSAGES } from '../customer/messages.ts';
 import { UNATTACHED_EXPIRES_MS, UPLOAD_ABANDONED_MS } from '../desk/overdue.ts';
@@ -9,6 +9,7 @@ import { addStoredWithin, FREE_STORAGE_BYTES, STORED_BYTES, storedBytes } from '
 import { mp4DurationMs } from './mp4.ts';
 import { sniff } from './sniff.ts';
 import { requireOriginOrGrant } from './access.ts';
+import type { UploadSweeper } from './sweeper.ts';
 
 /**
  * Attachment uploads, straight from the browser to ShyDesk (shyden-labs/shydesk#20;
@@ -35,7 +36,7 @@ const HOUR_SECONDS = 3600;
 const STARTS_PER_IP = 30;
 /** Builder call: ten times one IP's limit, so one product's page cannot take the storage from the rest. */
 const STARTS_PER_PRODUCT = 300;
-/** Few enough that one start stays well inside the free plan's 50 outside calls per request. */
+/** Few enough that one start (or one sweeper alarm) stays well inside the free plan's 50 outside calls per request. */
 const STALE_PER_START = 5;
 
 const MIMES: Record<string, string[]> = { image: ['image/jpeg', 'image/webp'], video: ['video/mp4'] };
@@ -43,6 +44,24 @@ const MIME_OF = { jpeg: 'image/jpeg', webp: 'image/webp', mp4: 'video/mp4' } as 
 
 export interface UploadBindings extends Env {
   FILES: R2Bucket;
+  /** Clears abandoned uploads at their due time on a quiet desk (shyden-labs/shydesk#492). */
+  UPLOAD_SWEEPER: DurableObjectNamespace<UploadSweeper>;
+}
+
+/** The upload sweeper's one instance: every product shares one free storage, so one sweeper clears it all. */
+const SWEEPER_NAME = 'uploads';
+
+/**
+ * Arms the upload sweeper for `at`. A failure is logged and never stops the upload: the
+ * upload is still cleared by the next start, and the admin desk's overdue panel lists it.
+ */
+/** Arms the upload sweeper for `at`; a failure is logged and never stops the caller. */
+export async function armSweeper(env: Pick<UploadBindings, 'UPLOAD_SWEEPER'>, at: number): Promise<void> {
+  try {
+    await env.UPLOAD_SWEEPER.get(env.UPLOAD_SWEEPER.idFromName(SWEEPER_NAME)).arm(at);
+  } catch (error) {
+    console.error('the upload sweeper could not be armed', error);
+  }
 }
 
 interface UploadEnv {
@@ -100,14 +119,21 @@ function declaredLength(c: Context<UploadEnv>): number | null {
 }
 
 /**
- * Clears what customers left behind, with no clock: each new start, for any
- * product, since all share one free storage. An upload pending over an hour is
+ * Clears what customers left behind: on each new start, for any product, since
+ * all share one free storage, and when the upload sweeper's alarm fires at the
+ * next due time, so a quiet desk clears too (src/uploads/sweeper.ts,
+ * shyden-labs/shydesk#492). An upload pending over an hour is
  * aborted, and a finished one never put on a ticket after a day is deleted. One
  * that cannot be cleared stays for the admin desk's overdue panel to list, and
  * never stops a new upload.
  */
-async function clearAbandoned(env: UploadBindings): Promise<void> {
-  const now = Date.now();
+/** How one clearing went: how many uploads it cleared, and whether either read filled its batch (so more may be due). */
+export interface Cleared {
+  cleared: number;
+  full: boolean;
+}
+
+export async function clearAbandoned(env: Pick<UploadBindings, 'DB' | 'FILES'>, now = Date.now()): Promise<Cleared> {
   const { results: stale } = await env.DB.prepare(
     `SELECT ${COLUMNS} FROM attachments WHERE state = 'pending' AND created_at < ? ORDER BY created_at LIMIT ${String(STALE_PER_START)}`,
   )
@@ -120,25 +146,33 @@ async function clearAbandoned(env: UploadBindings): Promise<void> {
     .all<Attachment>();
   // The uploads are independent, so they clear together (shyden-labs/shydesk#291). Each is closed out after
   // its object goes, and one failing does not stop the rest (shyden-labs/shydesk#185).
-  const abort = async (row: Attachment): Promise<void> => {
+  const abort = async (row: Attachment): Promise<boolean> => {
     try {
       // With no upload id a `complete` stopped part way, and the object may exist.
       if (row.r2_upload_id !== null) await env.FILES.resumeMultipartUpload(row.r2_key, row.r2_upload_id).abort();
       else await env.FILES.delete(row.r2_key);
       await closeOut(env, row.id, 'pending');
+      return true;
     } catch (error) {
       console.error(`upload ${row.id} could not be aborted`, error);
+      return false;
     }
   };
-  const expire = async (row: Attachment): Promise<void> => {
+  const expire = async (row: Attachment): Promise<boolean> => {
     try {
       await env.FILES.delete([row.r2_key, row.thumb_key]);
       await closeOut(env, row.id, 'stored');
+      return true;
     } catch (error) {
       console.error(`upload ${row.id} could not be expired`, error);
+      return false;
     }
   };
-  await Promise.all([...stale.map(abort), ...unattached.map(expire)]);
+  const results = await Promise.all([...stale.map(abort), ...unattached.map(expire)]);
+  return {
+    cleared: results.filter(Boolean).length,
+    full: stale.length === STALE_PER_START || unattached.length === STALE_PER_START,
+  };
 }
 
 const pending = (env: UploadBindings, id: string, productId: string): Promise<Pending | null> =>
@@ -194,13 +228,15 @@ export function uploadRoutes(): Hono<UploadEnv> {
     const thumbId = crypto.randomUUID();
     const key = `${product.id}/${id}`;
     const upload = await c.env.FILES.createMultipartUpload(key, { httpMetadata: { contentType: mime } });
+    const createdAt = Date.now();
     await db
       .prepare(
         `INSERT INTO attachments (id, product_id, r2_key, r2_upload_id, thumb_key, mime, bytes, state, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
       )
-      .bind(id, product.id, key, upload.uploadId, thumbKey(product.id, thumbId), mime, bytes, Date.now())
+      .bind(id, product.id, key, upload.uploadId, thumbKey(product.id, thumbId), mime, bytes, createdAt)
       .run();
+    await armSweeper(c.env, createdAt + UPLOAD_ABANDONED_MS);
     return c.json({ id, partSize: PART_SIZE, parts: partCount(bytes), thumbId }, 201);
   });
 
