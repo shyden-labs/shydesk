@@ -33,24 +33,28 @@ test('the ticket view says ready only at its finished height, never taller befor
   // Every frame until ready, the piece's height as laid out: a frame taller than ready moves the page below it down
   // and back up, whatever the host reserves (shyden-labs/shydesk#474, measured on dev with this one-photo ticket).
   await page.addInitScript(() => {
-    const frames = window as unknown as { tallest: number; tallestLayout: string };
+    const frames = window as unknown as { tallest: number; tallestLayout: string; readyLayout: string };
     frames.tallest = 0;
     frames.tallestLayout = '';
+    frames.readyLayout = '';
+    // What a frame holds, so a failure names the part that is taller (shyden-labs/shydesk#474 AC1).
+    const layout = (piece: Element): string =>
+      [...(piece.shadowRoot?.children ?? [])]
+        .filter((part) => part.tagName !== 'STYLE')
+        .map((part) => {
+          const role = part.getAttribute('role') ?? part.className;
+          return `${part.tagName.toLowerCase()}.${role} ${String(part.getBoundingClientRect().height)} '${part.textContent.slice(0, 40)}'`;
+        })
+        .join('; ');
     const sample = (): void => {
       const piece = document.querySelector('shydesk-support');
       const height = piece?.getBoundingClientRect().height ?? 0;
       if (piece !== null && height > frames.tallest) {
         frames.tallest = height;
-        // What the tallest frame holds, so a failure names the part that is taller (shyden-labs/shydesk#474 AC1).
-        frames.tallestLayout = [...(piece.shadowRoot?.children ?? [])]
-          .filter((part) => part.tagName !== 'STYLE')
-          .map((part) => {
-            const role = part.getAttribute('role') ?? part.className;
-            return `${part.tagName.toLowerCase()}.${role} ${String(part.getBoundingClientRect().height)} '${part.textContent.slice(0, 40)}'`;
-          })
-          .join('; ');
+        frames.tallestLayout = layout(piece);
       }
-      if (piece?.getAttribute('data-state') !== 'ready') requestAnimationFrame(sample);
+      if (piece?.getAttribute('data-state') === 'ready') frames.readyLayout = layout(piece);
+      else requestAnimationFrame(sample);
     };
     requestAnimationFrame(sample);
   });
@@ -69,11 +73,18 @@ test('the ticket view says ready only at its finished height, never taller befor
       const ready = await pieceHeight(page);
       const readyAt = Date.now();
       const frames = await page.evaluate(() => {
-        const { tallest, tallestLayout } = window as unknown as { tallest: number; tallestLayout: string };
-        return { tallest, tallestLayout };
+        const { tallest, tallestLayout, readyLayout } = window as unknown as {
+          tallest: number;
+          tallestLayout: string;
+          readyLayout: string;
+        };
+        return { tallest, tallestLayout, readyLayout };
       });
       expect
-        .soft(frames.tallest, `${where}: no frame before ready taller than ready (tallest frame: ${frames.tallestLayout})`)
+        .soft(
+          frames.tallest,
+          `${where}: no frame before ready taller than ready (tallest frame: ${frames.tallestLayout}; ready frame: ${frames.readyLayout})`,
+        )
         .toBeLessThanOrEqual(ready);
       const preview = piece.locator('img[alt="Attachment preview 1"]');
       await expect
