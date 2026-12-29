@@ -6,7 +6,9 @@ import type { R2Bucket } from '@cloudflare/workers-types';
 import { describe, expect, inject, it } from 'vitest';
 import { saveProduct } from '../../src/products.ts';
 import { addStoredWithin, FREE_STORAGE_BYTES, storedBytes } from '../../src/storage.ts';
-import { closeOut, PART_SIZE, uploadRoutes } from '../../src/uploads/routes.ts';
+import { UNATTACHED_EXPIRES_MS } from '../../src/desk/overdue.ts';
+import { clearAbandoned, closeOut, PART_SIZE, uploadRoutes } from '../../src/uploads/routes.ts';
+import { nextDue } from '../../src/uploads/sweeper.ts';
 import { localD1 } from './d1.ts';
 
 const db = await localD1(inject('databaseId'));
@@ -66,6 +68,21 @@ function memoryBucket(): R2Bucket {
   } as unknown as R2Bucket;
 }
 
+/** The upload sweeper's namespace, recording each time it is armed (a Durable Object needs workerd, so this stands in). */
+function sweeperRecorder() {
+  const armed: number[] = [];
+  const ns = {
+    idFromName: (name: string) => name,
+    get: () => ({
+      arm: (at: number) => {
+        armed.push(at);
+        return Promise.resolve();
+      },
+    }),
+  };
+  return { armed, UPLOAD_SWEEPER: ns as never };
+}
+
 describe('uploads on D1', () => {
   it(
     'completes a 3-part upload of the right size, and another product can touch none of it',
@@ -85,7 +102,7 @@ describe('uploads on D1', () => {
               ...(init.headers as Record<string, string> | undefined),
             },
           },
-          { DB: db, FILES },
+          { DB: db, FILES, UPLOAD_SWEEPER: sweeperRecorder().UPLOAD_SWEEPER },
         );
       const part = (productId: string, id: string, n: number, bytes: Uint8Array) =>
         call(productId, `/${id}/parts/${String(n)}`, {
@@ -145,6 +162,7 @@ describe('uploads on D1', () => {
     await addStoredWithin(db, 7);
     const before = await storedBytes(db);
     const FILES = memoryBucket();
+    const sweeper = sweeperRecorder();
     const started = await uploadRoutes().request(
       '/support-api/uploads?product=it-up-old',
       {
@@ -152,12 +170,31 @@ describe('uploads on D1', () => {
         body: JSON.stringify({ kind: 'image', mime: 'image/jpeg', bytes: 5 }),
         headers: { Origin: 'https://it-up-old.example', 'CF-Connecting-IP': '203.0.113.21' },
       },
-      { DB: db, FILES },
+      { DB: db, FILES, UPLOAD_SWEEPER: sweeper.UPLOAD_SWEEPER },
     );
     expect.soft(started.status).toBe(201);
+    expect.soft(sweeper.armed).toHaveLength(1);
     const row = await db.prepare('SELECT state FROM attachments WHERE id = ?').bind('it-up-orphan').first();
     expect.soft(row).toEqual({ state: 'deleted' });
     expect.soft(await storedBytes(db)).toBeLessThanOrEqual(before - 7);
+  });
+
+  it('looks for an upload falling due at the very moment it clears, so none is left without an alarm (shyden-labs/shydesk#492)', async () => {
+    await product('it-up-edge');
+    const now = Date.UTC(2031, 0, 1);
+    await db
+      .prepare(
+        `INSERT INTO attachments (id, product_id, r2_key, mime, bytes, state, created_at)
+         VALUES ('it-up-edge-a', 'it-up-edge', 'key-edge', 'image/jpeg', 7, 'stored', ?)`,
+      )
+      .bind(now - UNATTACHED_EXPIRES_MS)
+      .run();
+    // Due exactly now: the clearing takes what is past due, so this one waits for the next alarm.
+    await clearAbandoned({ DB: db, FILES: memoryBucket() }, now);
+    const row = await db.prepare('SELECT state FROM attachments WHERE id = ?').bind('it-up-edge-a').first();
+    expect.soft(row).toEqual({ state: 'stored' });
+    expect.soft(await nextDue(db, now)).toBe(now);
+    await db.prepare("DELETE FROM attachments WHERE id = 'it-up-edge-a'").run();
   });
 
   it('takes an attachment off the running total once, however many clear-outs reach it', async () => {
