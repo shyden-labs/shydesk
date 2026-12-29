@@ -133,9 +133,10 @@
     /* A fixed line height: at "normal", Blink makes a line as tall as the font a language's letters fall back to
        (Thai's is taller), so two lines would not be 2lh (shyden-labs/shydesk#463). */
     [role="status"] { line-height: 1.5; }
-    /* Loading, failed and link-invalid hold two lines, the longest any of their lines takes at 320 px in any language,
+    /* Loading, failed and link-invalid hold two lines on the status line only (the attachments list is a status too, but
+       must not take that room: shyden-labs/shydesk#485), the longest any of their lines takes at 320 px in any language,
        so swapping one for another moves nothing below the piece (shyden-labs/shydesk#463). */
-    :host(:not([data-state="ready"])) [role="status"] { min-height: 2lh; }
+    :host(:not([data-state="ready"])) .status-line { min-height: 2lh; }
     /* Turnstile draws its check (65 px, Cloudflare's normal widget) after the form is ready, so its holder keeps that
        room from the start, and a line height of 0 drops the gap below the widget's inline frame, which grew with the
        font (69 to 72 px measured), so the ready form is one height in every browser (shyden-labs/shydesk#482). */
@@ -220,7 +221,7 @@
     constructor() {
       super();
       this.shadow = this.attachShadow({ mode: 'open' });
-      this.statusLine = make('p', { role: 'status', 'aria-live': 'polite', 'aria-label': TEXT.status });
+      this.statusLine = make('p', { class: 'status-line', role: 'status', 'aria-live': 'polite', 'aria-label': TEXT.status });
       this.token = '';
       this.begun = false;
       this.text = TEXT;
