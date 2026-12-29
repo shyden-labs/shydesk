@@ -31,10 +31,14 @@ function storage(initial: number | null = null) {
 
 type Row = { id: string; r2_key: string; thumb_key: string | null; r2_upload_id: string | null; state: string };
 
-/** A desk whose clearing reads answer `pending` and `unattached`, and whose next due time is `next`. */
-function world(pending: Row[], unattached: Row[], next: number | null) {
-  const answer: Answer = (sql) => {
-    if (sql.includes('MIN(')) return [{ due: next }];
+/**
+ * A desk whose clearing reads answer `pending` and `unattached`. Its next due time read answers `next`
+ * when asked for one after now, and `overdue` (an upload that is already late) when asked with no bound.
+ * With `failing`, every object delete rejects.
+ */
+function world(pending: Row[], unattached: Row[], next: number | null, { overdue = next, failing = false } = {}) {
+  const answer: Answer = (sql, values) => {
+    if (sql.includes('MIN(')) return [{ due: values.includes(NOW) ? next : overdue }];
     if (sql.includes("state = 'pending'") && sql.includes('LIMIT')) return pending;
     if (sql.includes("state = 'stored'") && sql.includes('LIMIT')) return unattached;
     return [];
@@ -44,6 +48,7 @@ function world(pending: Row[], unattached: Row[], next: number | null) {
   const aborted: string[] = [];
   const files = {
     delete: (keys: unknown) => {
+      if (failing) return Promise.reject(new Error('R2 unreachable'));
       deleted.push(keys);
       return Promise.resolve();
     },
@@ -75,6 +80,7 @@ describe('UploadSweeper (shyden-labs/shydesk#492)', () => {
   });
   afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it('arms its alarm at the given due time when none is set', async () => {
@@ -121,10 +127,31 @@ describe('UploadSweeper (shyden-labs/shydesk#492)', () => {
     expect(store.alarm()).toBeNull();
   });
 
-  it('re-arms for now when the next due time has already passed (more than one batch was due)', async () => {
+  it('re-arms for now when a full batch was cleared, since more may be due', async () => {
     const store = storage();
-    const w = world([], [row('u1', 'stored')], NOW - 1);
+    const batch = ['u1', 'u2', 'u3', 'u4', 'u5'].map((id) => row(id, 'stored'));
+    const w = world([], batch, null, { overdue: NOW - 1 });
     await sweeper(store, { DB: w.db.db, FILES: w.files }).alarm();
+    expect(w.deleted).toHaveLength(5);
     expect(store.alarm()).toBe(NOW);
+  });
+
+  it('leaves an upload it cannot clear for the overdue panel, with no alarm for now (no retry loop)', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const store = storage();
+    const w = world([], [row('u1', 'stored')], null, { overdue: NOW - 1, failing: true });
+    await sweeper(store, { DB: w.db.db, FILES: w.files }).alarm();
+    expect(error).toHaveBeenCalledWith('upload u1 could not be expired', expect.any(Error));
+    expect(store.alarm()).toBeNull();
+  });
+
+  it('does not re-arm for now when a full batch all failed', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const store = storage();
+    const batch = ['u1', 'u2', 'u3', 'u4', 'u5'].map((id) => row(id, 'stored'));
+    const later = NOW + 60_000;
+    const w = world([], batch, later, { overdue: NOW - 1, failing: true });
+    await sweeper(store, { DB: w.db.db, FILES: w.files }).alarm();
+    expect(store.alarm()).toBe(later);
   });
 });
