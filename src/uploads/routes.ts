@@ -55,7 +55,8 @@ const SWEEPER_NAME = 'uploads';
  * Arms the upload sweeper for `at`. A failure is logged and never stops the upload: the
  * upload is still cleared by the next start, and the admin desk's overdue panel lists it.
  */
-async function armSweeper(env: Pick<UploadBindings, 'UPLOAD_SWEEPER'>, at: number): Promise<void> {
+/** Arms the upload sweeper for `at`; a failure is logged and never stops the caller. */
+export async function armSweeper(env: Pick<UploadBindings, 'UPLOAD_SWEEPER'>, at: number): Promise<void> {
   try {
     await env.UPLOAD_SWEEPER.get(env.UPLOAD_SWEEPER.idFromName(SWEEPER_NAME)).arm(at);
   } catch (error) {
