@@ -86,7 +86,7 @@ describe('the Durable Objects in wrangler.jsonc', () => {
   // count against the test's 1 s (shyden-labs/shydesk#200).
   it('is exported from the Worker entry point', () => {
     expect(entry.TicketTimer).toBe(TicketTimer);
-    expect((entry as Record<string, unknown>).UploadSweeper).toBe(UploadSweeper);
+    expect(entry.UploadSweeper).toBe(UploadSweeper);
   });
 
   // shyden-labs/shydesk#13: live runs its account's real Turnstile widget. Dev runs Cloudflare's

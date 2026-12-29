@@ -3,6 +3,7 @@ import { createLocalJWKSet, type JSONWebKeySet } from 'jose';
 import { createApp } from '../../../src/index.ts';
 
 export { TicketTimer } from '../../../src/timers/ticket-timer.ts';
+export { UploadSweeper } from '../../../src/uploads/sweeper.ts';
 
 /**
  * The Worker as the e2e suite runs it (shyden-labs/shydesk#24): every real route
