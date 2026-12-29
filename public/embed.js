@@ -180,19 +180,28 @@
 
   /** @type {Promise<TurnstileApi> | undefined} */
   let turnstile;
-  /** Cloudflare's Turnstile script, loaded once however many pieces the page has. */
+  /**
+   * Cloudflare's Turnstile script, loaded once however many pieces the page has.
+   * A load that fails is not kept: its tag leaves the page and the next piece loads it again (shyden-labs/shydesk#499).
+   */
   function useTurnstile() {
     turnstile ??= new Promise((resolve, reject) => {
       const tag = document.createElement('script');
       tag.src = TURNSTILE_URL;
       tag.async = true;
+      /** @param {Error} error */
+      const fail = (error) => {
+        tag.remove();
+        turnstile = undefined;
+        reject(error);
+      };
       tag.addEventListener('load', () => {
         const api = /** @type {{ turnstile?: TurnstileApi }} */ (/** @type {unknown} */ (globalThis)).turnstile;
-        if (api === undefined) reject(new Error('Turnstile loaded without its API'));
+        if (api === undefined) fail(new Error('Turnstile loaded without its API'));
         else resolve(api);
       });
       tag.addEventListener('error', () => {
-        reject(new Error('Turnstile could not load'));
+        fail(new Error('Turnstile could not load'));
       });
       document.head.append(tag);
     });
