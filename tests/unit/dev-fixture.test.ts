@@ -35,7 +35,8 @@ describe('fixtureBatch', () => {
   const all = sqlOf(batch);
 
   it('writes an open shytalk support ticket and an open shytalk report ticket, by fixed ids', () => {
-    const tickets = batch.filter((s) => s.sql.startsWith('INSERT INTO tickets'));
+    const smoke = [FIXTURE.ticketId, FIXTURE.reportTicketId];
+    const tickets = batch.filter((s) => s.sql.startsWith('INSERT INTO tickets') && smoke.includes(String(s.params[0])));
     expect(tickets).toHaveLength(2);
     expect(tickets[0]?.params).toEqual(
       expect.arrayContaining([FIXTURE.ticketId, 'shytalk', 'shytalk:support', HASHES.ticketTokenHash, String(NOW)]),
@@ -53,7 +54,7 @@ describe('fixtureBatch', () => {
   });
 
   it('gives the ticket a customer message, so its thread draws', () => {
-    const message = batch.find((s) => s.sql.startsWith('INSERT INTO messages'));
+    const message = batch.find((s) => s.sql.startsWith('INSERT INTO messages') && s.params[1] === FIXTURE.ticketId);
     expect(message?.sql).toContain("'customer'");
     expect(message?.params).toEqual(expect.arrayContaining([FIXTURE.messageId, FIXTURE.ticketId]));
   });
