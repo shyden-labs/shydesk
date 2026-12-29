@@ -288,6 +288,14 @@
      */
     settle(state, line) {
       this.dataset.state = state;
+      // MUTATION (scratch, removed in the next commit): the view grows 1 s after ready.
+      if (state === 'ready') {
+        const grow = document.createElement('div');
+        grow.style.height = '40px';
+        setTimeout(() => {
+          this.shadow.append(grow);
+        }, 1000);
+      }
       this.tell(line);
     }
 
