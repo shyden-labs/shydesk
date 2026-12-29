@@ -10,6 +10,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './harness/test.ts';
 import { SEEDED_PHOTO_TICKET_TOKEN } from '../e2e/harness/local-shydesk.ts';
+import { layoutPx } from './harness/read.ts';
 
 /** The narrowest phone width, a common phone width, a tablet width, then a desktop width. */
 const WIDTHS = [320, 375, 768, 1280] as const;
@@ -82,10 +83,11 @@ test('the ticket view says ready only at its finished height, never taller befor
       });
       expect
         .soft(
-          frames.tallest,
+          // Gecko lays out in 1/60 px, so the same layout can read back a float apart: compare at that step.
+          layoutPx(frames.tallest),
           `${where}: no frame before ready taller than ready (tallest frame: ${frames.tallestLayout}; ready frame: ${frames.readyLayout})`,
         )
-        .toBeLessThanOrEqual(ready);
+        .toBeLessThanOrEqual(layoutPx(ready));
       const preview = piece.locator('img[alt="Attachment preview 1"]');
       await expect
         .poll(() => preview.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0), {

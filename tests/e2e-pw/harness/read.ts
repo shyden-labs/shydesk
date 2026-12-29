@@ -40,7 +40,7 @@ export async function textHolding(page: Page, label: string, expected: string, t
  * 43.99994 when the piece sits at a fractional position (shyden-labs/shydesk#475), so each side is rounded to
  * that step before it is compared. A control truly under 44 px, by 1/60 px or more, still fails.
  */
-const layoutPx = (side: number): number => Math.round(side * 60) / 60;
+export const layoutPx = (side: number): number => Math.round(side * 60) / 60;
 
 /**
  * Fails unless each control named in `labels` is drawn at least 44 × 44 px, the touch size
