@@ -145,6 +145,19 @@ describe('UploadSweeper (shyden-labs/shydesk#492)', () => {
     expect(store.alarm()).toBeNull();
   });
 
+  it('reads the clock once, so an upload due while it clears is still looked for', async () => {
+    const store = storage();
+    const w = world([], [], null);
+    // The clock moves on between reads: a second read would skip what fell due in between.
+    let tick = NOW;
+    vi.spyOn(Date, 'now').mockImplementation(() => (tick += 1000) - 1000);
+    await sweeper(store, { DB: w.db.db, FILES: w.files }).alarm();
+    const pending = w.db.statements.find((s) => s.sql.includes("state = 'pending' AND created_at <"));
+    const next = w.db.statements.find((s) => s.sql.includes('MIN('));
+    expect(pending?.values).toEqual([NOW - UPLOAD_ABANDONED_MS]);
+    expect(next?.values).toEqual([NOW]);
+  });
+
   it('does not re-arm for now when a full batch all failed', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const store = storage();
