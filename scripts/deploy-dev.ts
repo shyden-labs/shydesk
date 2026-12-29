@@ -35,6 +35,7 @@ const NEVER_DEPLOYED_FILES = [
   '.gitignore',
   '.npmrc',
   '.prettierignore',
+  // Removed when the shared config took over (shyden-labs/shydesk#455); the changed-file list still names its deletion.
   '.prettierrc.json',
 ];
 

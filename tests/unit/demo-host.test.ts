@@ -48,4 +48,22 @@ describe('the demo host', () => {
     expect(page).toContain(`<script src="https://shydesk.${NON_PROD_SUBDOMAIN}.workers.dev/embed.js" defer></script>`);
     expect(page).toContain('<shydesk-support product="demo" view="contact" lang="en"></shydesk-support>');
   });
+  // The demo's monthly email share is 0, so it never sends mail: each page says so, rather than a customer reading
+  // "The email could not be sent" as a fault (shyden-labs/shydesk#475).
+  const NEVER_SENDS = '<p>This demo never sends email: keep the link it shows to follow a request.</p>';
+  it('gives the demo product a monthly email share of 0', () => {
+    expect(read('demo-host/seed.sql')).toMatch(/'\["https:\/\/shydesk-demo[^']*"\]', 0, /);
+  });
+  it('says on the contact page that the demo never sends email', () => {
+    expect(read('demo-host/public/index.html')).toContain(NEVER_SENDS);
+  });
+  it('says on the dark contact page that the demo never sends email', () => {
+    expect(read('demo-host/public/dark/index.html')).toContain(NEVER_SENDS);
+  });
+  it('says on the ticket page that the demo never sends email', () => {
+    expect(read('demo-host/public/support/ticket/index.html')).toContain(NEVER_SENDS);
+  });
+  it('says on the appeal page that the demo never sends email', () => {
+    expect(read('demo-host/public/support/appeal/index.html')).toContain(NEVER_SENDS);
+  });
 });

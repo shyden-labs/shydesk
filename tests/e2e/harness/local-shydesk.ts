@@ -7,6 +7,7 @@
  * served with its piece pointed at this ShyDesk.
  */
 import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { desktopProjects } from '@shyden-labs/playwright-devices/desktop';
 import { TARGETS } from './targets.ts';
 
@@ -23,6 +24,23 @@ export const E2E_ACCESS_AUD = 'shydesk-e2e';
 /** The private link's token of the seeded ticket, whose one attachment has been removed. */
 export const SEEDED_TICKET_TOKEN = 'e2e-seeded-ticket-token';
 
+/** The private link's token of the seeded ticket holding one stored photo (shyden-labs/shydesk#471). */
+export const SEEDED_PHOTO_TICKET_TOKEN = 'e2e-seeded-photo-ticket-token';
+
+/** The stored photo's id, and the keys its file and preview are put at in the local bucket. */
+const STORED_PHOTO = 'seeded-stored-photo';
+const STORED_PHOTO_FILE = `demo/files/${STORED_PHOTO}`;
+const STORED_PHOTO_THUMB = `demo/thumbs/${STORED_PHOTO}`;
+const STORED_PHOTO_PATH = fileURLToPath(new URL('../../fixtures/media/photo.jpg', import.meta.url));
+
+/** Each object the suite puts in the local bucket before ShyDesk starts: its key and the file it holds. */
+export function seededFiles(): { key: string; path: string }[] {
+  return [
+    { key: STORED_PHOTO_FILE, path: STORED_PHOTO_PATH },
+    { key: STORED_PHOTO_THUMB, path: STORED_PHOTO_PATH },
+  ];
+}
+
 /** Encrypts only the local throwaway tickets of a test run. */
 const TEST_TOKEN_KEY = btoa(String.fromCharCode(...new Uint8Array(32).fill(7)));
 const TEST_SITE_KEY = '1x00000000000000000000AA';
@@ -38,10 +56,13 @@ export function shydeskOrigin(suiteOrigin: string): string {
   return url.origin;
 }
 
-/** The ban notice token of the seeded punishment `target` appeals (shyden-labs/shydesk#61): one each, as all share one ShyDesk. */
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
 
+/** The ban notice token of the seeded punishment `target` appeals (shyden-labs/shydesk#61): one each, as all share one ShyDesk. */
 export const seededAppealToken = (target: string): string => `e2e-appeal-${target}`;
+
+/** The ban notice token whose appeal form the reserved-height test opens and never sends (shyden-labs/shydesk#465). */
+export const measuredAppealToken = (browser: string): string => `e2e-measured-appeal-${browser}`;
 
 /** Every target that appeals: the WebdriverIO targets and the Playwright browsers (shyden-labs/shydesk#176), once each. */
 const APPEALING = [...new Set<string>([...TARGETS, ...desktopProjects().map((project) => project.name ?? '')])];
@@ -74,11 +95,18 @@ export function seedSql(suiteOrigin: string, otherOrigins: readonly string[] = [
     `INSERT INTO tickets (id, product_id, type_id, status, customer_email, subject, category, fields_json, token_hash, created_at, updated_at, seq) VALUES ('seeded', 'demo', 'demo:support', 'closed', 'e2e@example.com', 'Seeded', 'bug', '{}', '${sha256(SEEDED_TICKET_TOKEN)}', 0, 0, 0);`,
     `INSERT INTO messages (id, ticket_id, author, staff_email, body, created_at) VALUES ('seeded-message', 'seeded', 'customer', NULL, 'See the attached photo.', 0);`,
     `INSERT INTO attachments (id, product_id, ticket_id, message_id, r2_key, thumb_key, mime, bytes, state, created_at) VALUES ('seeded-photo', 'demo', 'seeded', 'seeded-message', 'gone', 'gone-thumb', 'image/jpeg', 1, 'deleted', 0);`,
+    `INSERT INTO tickets (id, product_id, type_id, status, customer_email, subject, category, fields_json, token_hash, created_at, updated_at, seq) VALUES ('seeded-photo', 'demo', 'demo:support', 'open', 'e2e@example.com', 'Seeded photo', 'bug', '{}', '${sha256(SEEDED_PHOTO_TICKET_TOKEN)}', 0, 0, 2);`,
+    `INSERT INTO messages (id, ticket_id, author, staff_email, body, created_at) VALUES ('seeded-photo-message', 'seeded-photo', 'customer', NULL, 'The photo is attached.', 0);`,
+    `INSERT INTO attachments (id, product_id, ticket_id, message_id, r2_key, thumb_key, mime, bytes, state, created_at) VALUES ('${STORED_PHOTO}', 'demo', 'seeded-photo', 'seeded-photo-message', '${STORED_PHOTO_FILE}', '${STORED_PHOTO_THUMB}', 'image/jpeg', 3010902, 'stored', 0);`,
     `INSERT INTO ticket_types (id, product_id, kind, name, fields_json, reasons_json, enabled) VALUES ('demo:report', 'demo', 'report', 'Report', '[]', '["Cheating"]', 1);`,
     `INSERT INTO tickets (id, product_id, type_id, status, customer_email, subject, category, fields_json, token_hash, created_at, updated_at, seq) VALUES ('seeded-report', 'demo', 'demo:report', 'closed', '', 'Cheating: player p-2', 'Cheating', '{}', '${sha256('e2e-unused-report-token')}', 0, 0, 0);`,
     ...APPEALING.map(
       (target) =>
         `INSERT INTO punishments (id, product_id, report_ticket_id, subject_user_id, punishment_key, label, duration_seconds, applied_by, created_at, send_state, appeal_token_hash) VALUES ('seeded-ban-${target}', 'demo', 'seeded-report', 'p-2', 'ban-7d', 'Ban 7 days', 604800, '${E2E_REP}', 0, 'applied', '${sha256(seededAppealToken(target))}');`,
+    ),
+    ...desktopProjects().map(
+      ({ name = '' }) =>
+        `INSERT INTO punishments (id, product_id, report_ticket_id, subject_user_id, punishment_key, label, duration_seconds, applied_by, created_at, send_state, appeal_token_hash) VALUES ('measured-ban-${name}', 'demo', 'seeded-report', 'p-2', 'ban-7d', 'Ban 7 days', 604800, '${E2E_REP}', 0, 'applied', '${sha256(measuredAppealToken(name))}');`,
     ),
     `INSERT INTO staff (email, role, created_at) VALUES ('${E2E_REP}', 'rep', 0);`,
     `INSERT INTO staff_products (email, product_id) VALUES ('${E2E_REP}', 'demo'), ('${E2E_REP}', 'demo-elsewhere'), ('${E2E_REP}', 'demo-test');`,

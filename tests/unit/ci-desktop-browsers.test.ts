@@ -82,6 +82,21 @@ describe('desktop browsers by machine', () => {
 
   // A check is green only if it ran and passed (global rule 2026-10-18): the step that reads both machines'
   // results always runs and passes only on two successes, never by being skipped.
+  // The local ShyDesk's own log says what it answered, so a red suite names its cause (shyden-labs/shydesk#473).
+  it.each([
+    ['e2e-linux', 'e2e-linux'],
+    ['e2e-webkit-macos', 'e2e-webkit'],
+  ])("%s keeps the local ShyDesk's log in %s, after a red suite too", (id, artifact) => {
+    const keep =
+      job(id)
+        .split(/^(?= {6}- )/m)
+        .find((step) => step.startsWith('      - name: Keep the report and assertions beside the list\n')) ?? '';
+    expect({
+      always: keep.includes('\n        if: always()\n'),
+      log: keep.includes(`.e2e-runs/shydesk.log "$RUNNER_TEMP/${artifact}/"`),
+    }).toEqual({ always: true, log: true });
+  });
+
   it('e2e-playwright fails when either machine did not pass, in a step that always runs', () => {
     expect(job('e2e-playwright')).toContain(
       [

@@ -203,10 +203,11 @@ jobs:
           ./node_modules/.bin/playwright test --config playwright.config.ts --project chromium --project chrome --project firefox --project msedge --list --reporter=json > "$RUNNER_TEMP/e2e-linux/playwright-list.json"
       - name: End-to-end suite on the Linux browsers
         run: npm run test:e2e:pw -- --project chromium --project chrome --project firefox --project msedge
-      # Kept after a red suite too, so e2e-playwright still names what differs.
+      # Kept after a red suite too, so e2e-playwright still names what differs, and the local ShyDesk's log says
+      # what it answered (shyden-labs/shydesk#473).
       - name: Keep the report and assertions beside the list
         if: always()
-        run: cp .e2e-runs/playwright-report.json .e2e-runs/assertions.json "$RUNNER_TEMP/e2e-linux/"
+        run: cp .e2e-runs/playwright-report.json .e2e-runs/assertions.json .e2e-runs/shydesk.log "$RUNNER_TEMP/e2e-linux/"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         timeout-minutes: 5
@@ -264,7 +265,7 @@ jobs:
         run: npm run test:e2e:pw -- --project webkit
       - name: Keep the report and assertions beside the list
         if: always()
-        run: cp .e2e-runs/playwright-report.json .e2e-runs/assertions.json "$RUNNER_TEMP/e2e-webkit/"
+        run: cp .e2e-runs/playwright-report.json .e2e-runs/assertions.json .e2e-runs/shydesk.log "$RUNNER_TEMP/e2e-webkit/"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         timeout-minutes: 5

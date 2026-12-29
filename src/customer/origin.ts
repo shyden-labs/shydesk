@@ -1,7 +1,7 @@
 import { clientIp, type ForwarderBindings } from '../client-ip.ts';
 import type { MiddlewareHandler } from 'hono';
 import type { Env } from '../env.ts';
-import { productForOrigin, type Product } from '../products.ts';
+import { getProduct, type Product } from '../products.ts';
 import { MESSAGES } from './messages.ts';
 
 /** What /support-api handlers see: the product being asked about and the caller's IP. */
@@ -9,6 +9,13 @@ export interface CustomerEnv {
   Bindings: Env & ForwarderBindings;
   /** testOrigin: the TEST site the call came from (shyden-labs/shydesk#263), null for a live one. */
   Variables: { product: Product; clientIp: string; testOrigin: string | null };
+}
+
+/** Why a call was refused, for the server's log: a red e2e run then names its cause (shyden-labs/shydesk#473). */
+function refusalReason(productId: string, origin: string, product: Product | null): string {
+  if (productId === '') return 'no product named';
+  if (origin === '') return 'no Origin header';
+  return product ? 'origin not listed' : 'unknown product';
 }
 
 /**
@@ -22,13 +29,20 @@ export function requireProductOrigin(): MiddlewareHandler<CustomerEnv> {
   return async (c, next) => {
     const productId = c.req.query('product') ?? '';
     const origin = c.req.header('Origin') ?? '';
-    const product = productId && origin ? await productForOrigin(c.env.DB, productId, origin) : null;
+    const product = productId && origin ? await getProduct(c.env.DB, productId) : null;
     // The header carries the product's own stored origin, the one the request's matched exactly,
     // so nothing from the request is echoed (SonarCloud tssecurity:S8348; shyden-labs/shydesk#181).
     const live = product?.allowedOrigins.find((listed) => listed === origin);
     const test = product?.testOrigins.find((listed) => listed === origin);
     const allowed = live ?? test;
-    if (!product || allowed === undefined) return c.json({ error: MESSAGES.notFound }, 404);
+    if (!product || allowed === undefined) {
+      const reason = refusalReason(productId, origin, product);
+      // JSON-quoted, so nothing in the request can start a log line of its own (shyden-labs/shydesk#473).
+      console.warn(
+        `support-api refused ${c.req.method} ${JSON.stringify(c.req.path)}: ${reason}, product=${JSON.stringify(productId)} origin=${JSON.stringify(origin)}`,
+      );
+      return c.json({ error: MESSAGES.notFound }, 404);
+    }
     c.header('Access-Control-Allow-Origin', allowed);
     c.header('Vary', 'Origin');
     if (c.req.method === 'OPTIONS') {

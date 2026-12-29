@@ -75,4 +75,36 @@ describe('deploy-prod', () => {
     expect(text).not.toContain('--dry-run');
     expect(text).toContain('::error title=No $name in the production environment::');
   });
+
+  // Every deploy is followed by a smoke proving it healthy (global rule of 2026-11-30,
+  // shyden-labs/shydesk#460). Here it is the job's last steps, as in repo-template's
+  // promote-prod.yml, so it needs no second approval and no other environment.
+  const stepsOf = () =>
+    jobs()
+      .join('\n')
+      .split(/\n(?= {6}- )/)
+      .slice(1);
+  const deployAt = (steps: string[]) => steps.findIndex((step) => /wrangler deploy --env=$/m.test(step));
+
+  it('ends by checking the live Worker it just deployed, and a failed check fails the run', () => {
+    const steps = stepsOf();
+    const last = steps.at(-1) ?? '';
+    expect(last).toContain('- name: Check production is healthy\n');
+    expect(last).toMatch(/^ {10}SMOKE_ADDRESS: https:\/\/shydesk\.dpdns\.org$/m);
+    expect(last).toMatch(/^ {10}SMOKE_CHECKS: smoke-checks\.json$/m);
+    expect(last).toMatch(/^ {8}run: node scripts\/smoke\.ts$/m);
+    expect(last).toMatch(/^ {8}timeout-minutes: [1-9]\d*$/m);
+    expect(deployAt(steps)).toBeGreaterThan(-1);
+    expect(deployAt(steps)).toBeLessThan(steps.length - 1);
+    expect(workflow()).not.toContain('continue-on-error');
+  });
+
+  it('reads no secret after the deploy, and installs the smoke browser only then', () => {
+    const steps = stepsOf();
+    const deploy = deployAt(steps);
+    const browser = steps.findIndex((step) => step.includes('playwright install --with-deps --only-shell chromium'));
+    expect(browser).toBeGreaterThan(deploy);
+    expect(steps.slice(deploy + 1).filter((step) => step.includes('secrets.'))).toEqual([]);
+    expect(jobs().filter((line) => /^ {4}env:/.test(line))).toEqual([]);
+  });
 });
