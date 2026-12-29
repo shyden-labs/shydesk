@@ -740,6 +740,35 @@ describe('the private link', () => {
     expect(asked.find((one) => one.path === 'files/p%201/thumb')?.init?.headers).toEqual({ Authorization: 'Ticket secret' });
   });
 
+  it('says the reply was sent only once the redrawn previews have loaded (shyden-labs/shydesk#471)', async () => {
+    const view = await ticket();
+    let land: (answer: Response) => void = () => undefined;
+    routes['GET files/p%201/thumb'] = () =>
+      new Promise<Response>((resolve) => {
+        land = resolve;
+      });
+    routes['POST ticket/reply'] = () => json({}, 201);
+    if (view.box !== null) view.box.value = 'Still broken';
+    const before = asked.filter((one) => one.path === 'files/p%201/thumb').length;
+    submit(view.form);
+    await vi.waitFor(() => {
+      expect(asked.filter((one) => one.path === 'files/p%201/thumb')).toHaveLength(before + 1);
+    }, SETTLE);
+    expect(view.status()).toBe('Sending…');
+    land(new Response(new Blob(['thumb'])));
+    await vi.waitFor(() => {
+      expect(view.status()).toBe('Reply sent.');
+    }, SETTLE);
+    expect(view.piece.getAttribute('data-state')).toBe('ready');
+  });
+
+  it('reserves each preview a 160 px square before its image loads, the image fitted inside (shyden-labs/shydesk#471)', async () => {
+    const { root } = await ticket();
+    const css = root.adoptedStyleSheets.flatMap((sheet) => [...sheet.cssRules].map((rule) => rule.cssText)).join('\n');
+    expect(css).toMatch(/button\.preview\s*\{[^}]*width:\s*160px;[^}]*height:\s*160px;/);
+    expect(css).toMatch(/button\.preview img\s*\{[^}]*width:\s*100%;[^}]*height:\s*100%;[^}]*object-fit:\s*contain;/);
+  });
+
   it('drops a preview whose fetch fails outright', async () => {
     location.hash = '#t=secret';
     routes['GET ticket'] = () => json(thread);
@@ -1088,6 +1117,32 @@ describe('the state a partner page reads', () => {
     const { piece, root } = await mount({ product: 'demo', view: 'ticket' }, '');
     expect(state(piece)).toBe('ready');
     expect(root.querySelector('textarea')).not.toBeNull();
+  });
+
+  it('says ready only once every preview of the conversation has loaded or failed (shyden-labs/shydesk#471)', async () => {
+    location.hash = '#t=secret';
+    let land: (answer: Response) => void = () => undefined;
+    routes['GET ticket'] = () => json(thread);
+    routes['GET config'] = () => json(config);
+    routes['GET files/p%201/thumb'] = () =>
+      new Promise<Response>((resolve) => {
+        land = resolve;
+      });
+    routes['GET files/v1/thumb'] = () => new Response('', { status: 404 });
+    const piece = document.createElement('shydesk-support');
+    piece.setAttribute('product', 'demo');
+    piece.setAttribute('view', 'ticket');
+    document.body.append(piece);
+    await vi.waitFor(() => {
+      expect(piece.shadowRoot?.querySelector('textarea')).not.toBeNull();
+      expect(asked.some((one) => one.path === 'files/p%201/thumb')).toBe(true);
+    }, SETTLE);
+    expect(state(piece)).toBe('loading');
+    land(new Response(new Blob(['thumb'])));
+    await vi.waitFor(() => {
+      expect(state(piece)).toBe('ready');
+    }, SETTLE);
+    expect(piece.shadowRoot?.querySelector('img[aria-label="Attachment preview 1"]')?.getAttribute('src')).toMatch(/^blob:/);
   });
 
   it('says link-invalid when ShyDesk does not know the ticket link', async () => {
