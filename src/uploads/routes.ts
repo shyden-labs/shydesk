@@ -132,8 +132,7 @@ export interface Cleared {
   full: boolean;
 }
 
-export async function clearAbandoned(env: Pick<UploadBindings, 'DB' | 'FILES'>): Promise<Cleared> {
-  const now = Date.now();
+export async function clearAbandoned(env: Pick<UploadBindings, 'DB' | 'FILES'>, now = Date.now()): Promise<Cleared> {
   const { results: stale } = await env.DB.prepare(
     `SELECT ${COLUMNS} FROM attachments WHERE state = 'pending' AND created_at < ? ORDER BY created_at LIMIT ${String(STALE_PER_START)}`,
   )

@@ -39,8 +39,9 @@ export class UploadSweeper extends DurableObject<UploadSweeperEnv> {
   }
 
   override async alarm(): Promise<void> {
-    const { cleared, full } = await clearAbandoned(this.env);
+    // One reading of the clock for the clearing and the next due time, so nothing falls due between them unseen.
     const now = Date.now();
+    const { cleared, full } = await clearAbandoned(this.env, now);
     // A full batch that cleared something may have left more due: go again at once. One that
     // cleared nothing goes on to the next due time, so a failing upload never loops.
     if (full && cleared > 0) {
