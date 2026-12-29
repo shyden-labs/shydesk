@@ -39,7 +39,7 @@ export function requireProductOrigin(): MiddlewareHandler<CustomerEnv> {
       const reason = refusalReason(productId, origin, product);
       // JSON-quoted, so nothing in the request can start a log line of its own (shyden-labs/shydesk#473).
       console.warn(
-        `support-api refused ${c.req.method} ${c.req.path}: ${reason}, product=${JSON.stringify(productId)} origin=${JSON.stringify(origin)}`,
+        `support-api refused ${c.req.method} ${JSON.stringify(c.req.path)}: ${reason}, product=${JSON.stringify(productId)} origin=${JSON.stringify(origin)}`,
       );
       return c.json({ error: MESSAGES.notFound }, 404);
     }
