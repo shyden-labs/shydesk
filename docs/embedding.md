@@ -83,15 +83,19 @@ paint to the ready form, and the status line fits inside it. The form's height d
 - **the piece's width:** a narrower piece wraps more, so reserve per width band, the tallest form
   measured at the narrowest width of each band;
 - **the browser:** Firefox measured tallest, 12 to 17 px over Chrome, Chromium and Edge, and WebKit
-  shortest.
+  shortest;
+- **the load:** on some loads a browser lays the form out one line taller (measured in Firefox in
+  Vietnamese and in WebKit in Thai, most likely while it picks a fallback font for characters its
+  first font lacks), so reserve one line more than the tallest form measured.
 
 ShyDesk's demo product (a contact form with one extra text field, 16 px font) measured these
 heights, the tallest of en, id, th, vi and zh in Chromium, Chrome, Edge, Firefox and WebKit, light
-and dark, rounded up to whole pixels:
+and dark, rounded up to whole pixels; the contact form's include one line more (25 px, the tallest
+line measured, in Thai):
 
 | View      | Piece 320 px wide | 375 px | 640 px |
 | --------- | ----------------- | ------ | ------ |
-| `contact` | 958               | 933    | 858    |
+| `contact` | 983               | 958    | 883    |
 | `ticket`  | 551               | 551    | 551    |
 | `appeal`  | 530               | 530    | 530    |
 
@@ -101,16 +105,16 @@ px and is 640 px wide above:
 ```css
 shydesk-support[view='contact'] {
   display: block;
-  min-height: 958px;
+  min-height: 983px;
 }
 @media (min-width: 375px) {
   shydesk-support[view='contact'] {
-    min-height: 933px;
+    min-height: 958px;
   }
 }
 @media (min-width: 672px) {
   shydesk-support[view='contact'] {
-    min-height: 858px;
+    min-height: 883px;
   }
 }
 ```
