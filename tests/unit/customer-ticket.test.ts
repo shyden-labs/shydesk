@@ -310,7 +310,7 @@ describe('a view fixture ticket (shyden-labs/shydesk#493)', () => {
     const response = await w.reply({ message: 'Still broken', attachmentIds: [] });
     expect(response.status).toBe(403);
     expect(await response.json()).toEqual({ error: MESSAGES.readOnly });
-    expect(MESSAGES.readOnly).toBe('This is an example ticket for testing, so replies are turned off.');
+    expect(MESSAGES.readOnly).toBe('This is an example request for testing, so replies are turned off.');
     expect(w.inserted).toEqual([]);
     expect(w.plans).toEqual([]);
     expect(w.statements.some((s) => s.sql.includes('UPDATE tickets'))).toBe(false);
