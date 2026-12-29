@@ -1,4 +1,4 @@
-import type { R2Bucket } from '@cloudflare/workers-types';
+import type { DurableObjectNamespace, R2Bucket } from '@cloudflare/workers-types';
 import { Hono, type Context } from 'hono';
 import { MESSAGES } from '../customer/messages.ts';
 import { UNATTACHED_EXPIRES_MS, UPLOAD_ABANDONED_MS } from '../desk/overdue.ts';
@@ -9,6 +9,7 @@ import { addStoredWithin, FREE_STORAGE_BYTES, STORED_BYTES, storedBytes } from '
 import { mp4DurationMs } from './mp4.ts';
 import { sniff } from './sniff.ts';
 import { requireOriginOrGrant } from './access.ts';
+import type { UploadSweeper } from './sweeper.ts';
 
 /**
  * Attachment uploads, straight from the browser to ShyDesk (shyden-labs/shydesk#20;
@@ -43,6 +44,23 @@ const MIME_OF = { jpeg: 'image/jpeg', webp: 'image/webp', mp4: 'video/mp4' } as 
 
 export interface UploadBindings extends Env {
   FILES: R2Bucket;
+  /** Clears abandoned uploads at their due time on a quiet desk (shyden-labs/shydesk#492). */
+  UPLOAD_SWEEPER: DurableObjectNamespace<UploadSweeper>;
+}
+
+/** The upload sweeper's one instance: every product shares one free storage, so one sweeper clears it all. */
+const SWEEPER_NAME = 'uploads';
+
+/**
+ * Arms the upload sweeper for `at`. A failure is logged and never stops the upload: the
+ * upload is still cleared by the next start, and the admin desk's overdue panel lists it.
+ */
+async function armSweeper(env: Pick<UploadBindings, 'UPLOAD_SWEEPER'>, at: number): Promise<void> {
+  try {
+    await env.UPLOAD_SWEEPER.get(env.UPLOAD_SWEEPER.idFromName(SWEEPER_NAME)).arm(at);
+  } catch (error) {
+    console.error('the upload sweeper could not be armed', error);
+  }
 }
 
 interface UploadEnv {
@@ -196,13 +214,15 @@ export function uploadRoutes(): Hono<UploadEnv> {
     const thumbId = crypto.randomUUID();
     const key = `${product.id}/${id}`;
     const upload = await c.env.FILES.createMultipartUpload(key, { httpMetadata: { contentType: mime } });
+    const createdAt = Date.now();
     await db
       .prepare(
         `INSERT INTO attachments (id, product_id, r2_key, r2_upload_id, thumb_key, mime, bytes, state, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
       )
-      .bind(id, product.id, key, upload.uploadId, thumbKey(product.id, thumbId), mime, bytes, Date.now())
+      .bind(id, product.id, key, upload.uploadId, thumbKey(product.id, thumbId), mime, bytes, createdAt)
       .run();
+    await armSweeper(c.env, createdAt + UPLOAD_ABANDONED_MS);
     return c.json({ id, partSize: PART_SIZE, parts: partCount(bytes), thumbId }, 201);
   });
 

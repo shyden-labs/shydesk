@@ -253,7 +253,7 @@ function world(options: Options = {}) {
     app.request(
       `${path}?product=${productId}`,
       { ...init, headers: { Origin: ORIGIN, 'CF-Connecting-IP': '203.0.113.9', ...(init.headers as Record<string, string> | undefined) } },
-      { DB: db, FILES: r2.bucket, UPLOAD_SWEEPER: sweeper },
+      { DB: db, FILES: r2.bucket, UPLOAD_SWEEPER: sweeper as never },
     );
   const start = (body: unknown, productId = 'shytalk') =>
     call(
