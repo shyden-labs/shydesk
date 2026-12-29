@@ -14,14 +14,16 @@ const WIDTHS = [320, 375, 1280] as const;
 
 /**
  * Each view's host page, with the request whose answer turns its loading line into the form. The appeal form opens
- * on `browser`'s own seeded ban, which appeal.spec.ts never sends, so its form stays unsent.
+ * on `browser`'s own seeded ban, which appeal.spec.ts never sends, so its form stays unsent. `check` marks the views
+ * that draw Cloudflare's Turnstile check: its script draws the widget after the form is ready, so the ready height is
+ * read once it is drawn, the height a visitor ends with (shyden-labs/shydesk#482).
  */
 const views = (browser: string) =>
   [
-    { name: 'contact, light page', path: '/contact.html?product=demo', route: 'config' },
-    { name: 'contact, dark page', path: '/dark.html?product=demo', route: 'config' },
-    { name: 'ticket', path: `/support/ticket?seeded#t=${SEEDED_TICKET_TOKEN}`, route: 'ticket' },
-    { name: 'appeal', path: `/support/appeal?measured#appeal=${measuredAppealToken(browser)}`, route: 'appeals' },
+    { name: 'contact, light page', path: '/contact.html?product=demo', route: 'config', check: true },
+    { name: 'contact, dark page', path: '/dark.html?product=demo', route: 'config', check: true },
+    { name: 'ticket', path: `/support/ticket?seeded#t=${SEEDED_TICKET_TOKEN}`, route: 'ticket', check: false },
+    { name: 'appeal', path: `/support/appeal?measured#appeal=${measuredAppealToken(browser)}`, route: 'appeals', check: false },
   ] as const;
 
 /** The piece's height in CSS pixels, as the page lays it out. */
@@ -31,15 +33,23 @@ async function pieceHeight(page: Page): Promise<number> {
   return box.height;
 }
 
+/** The height of the Turnstile check's holder, which the piece keeps in its light DOM and shows through a slot: 0 until Turnstile draws its widget in it. */
+async function checkHeight(page: Page): Promise<number> {
+  const box = await page.locator('shydesk-support > [slot="turnstile"]').boundingBox();
+  return box?.height ?? 0;
+}
+
 /**
- * Every laid-out element in the piece's ready form, as `tag.class height 'text'`, so a run whose form is taller than
- * reserved names the element that grew (shyden-labs/shydesk#482).
+ * The piece's width, the page's client width and window width, then every laid-out element in the piece's ready form,
+ * as `tag.class height 'text'`, then the Turnstile check's holder, which lives in the light DOM, so a run whose form is
+ * taller than reserved names the element that grew and the width it was laid out at (shyden-labs/shydesk#482).
  */
 async function readyLayout(page: Page): Promise<string> {
   return await page.locator('shydesk-support').evaluate((piece) => {
     const root = piece.shadowRoot;
     if (root === null) return 'no shadow root';
-    return [...root.querySelectorAll('*')]
+    const widths = `piece width ${String(piece.getBoundingClientRect().width)}, page client width ${String(document.documentElement.clientWidth)}, window inner width ${String(window.innerWidth)}`;
+    return `${widths}; ${[...root.querySelectorAll('*')]
       .filter((element) => element.getBoundingClientRect().height > 0)
       .map((element) => {
         const height = element.getBoundingClientRect().height;
@@ -49,7 +59,7 @@ async function readyLayout(page: Page): Promise<string> {
           .map((node) => node.textContent?.trim() ?? '');
         return `${name} ${String(height)} '${own.join(' ').slice(0, 40)}'`;
       })
-      .join('; ');
+      .join('; ')}; turnstile holder ${String(piece.querySelector('[slot="turnstile"]')?.getBoundingClientRect().height ?? 'missing')}`;
   });
 }
 
@@ -71,13 +81,14 @@ async function heightsToReady(
   test: Page,
   path: string,
   route: string,
+  check: boolean,
 ): Promise<{ firstPaint: number; loading: number; ready: number; layout: string }> {
   const page = await test.context().newPage();
   try {
     const size = test.viewportSize();
     if (size === null) throw new Error('the test page has no viewport size');
     await page.setViewportSize(size);
-    return await measureToReady(page, path, route);
+    return await measureToReady(page, path, route, check);
   } finally {
     await page.close();
   }
@@ -87,6 +98,7 @@ async function measureToReady(
   page: Page,
   path: string,
   route: string,
+  check: boolean,
 ): Promise<{ firstPaint: number; loading: number; ready: number; layout: string }> {
   const script = holder();
   const answer = holder();
@@ -107,6 +119,7 @@ async function measureToReady(
   const loading = await pieceHeight(page);
   answer.release();
   await expect(piece).toHaveAttribute('data-state', 'ready');
+  if (check) await expect.poll(() => checkHeight(page), 'Turnstile draws its check').toBeGreaterThan(0);
   const ready = await pieceHeight(page);
   return { firstPaint, loading, ready, layout: await readyLayout(page) };
 }
@@ -117,10 +130,10 @@ for (const language of ['en', 'id', 'th', 'vi', 'zh'] as const) {
       await page.setViewportSize({ width, height: 800 });
       for (const view of views(testInfo.project.name)) {
         const at = view.path.includes('#') ? view.path.replace('#', `&lang=${language}#`) : `${view.path}&lang=${language}`;
-        const heights = await heightsToReady(page, at, view.route);
+        const heights = await heightsToReady(page, at, view.route, view.check);
         const where = `${view.name} at ${String(width)} px`;
         expect.soft(heights.loading, `${where}: first paint, then loading`).toBe(heights.firstPaint);
-        if (language === 'th') testInfo.annotations.push({ type: `layout ${where}`, description: heights.layout });
+        testInfo.annotations.push({ type: `layout ${where}`, description: heights.layout });
         expect.soft(heights.ready, `${where}: first paint, then the ready form; ready layout: ${heights.layout}`).toBe(heights.firstPaint);
       }
     }

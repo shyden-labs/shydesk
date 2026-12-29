@@ -84,18 +84,16 @@ paint to the ready form, and the status line fits inside it. The form's height d
   measured at the narrowest width of each band;
 - **the browser:** Firefox measured tallest, 12 to 17 px over Chrome, Chromium and Edge, and WebKit
   shortest;
-- **the load:** on some loads a browser lays the form out one line taller (measured in Firefox in
-  Vietnamese and in WebKit in Thai, most likely while it picks a fallback font for characters its
-  first font lacks), so reserve one line more than the tallest form measured.
+- **the check:** Cloudflare's Turnstile check is drawn after the form is ready; the piece keeps
+  its 65 px from the start, so reserve the form with the check drawn.
 
 ShyDesk's demo product (a contact form with one extra text field, 16 px font) measured these
 heights, the tallest of en, id, th, vi and zh in Chromium, Chrome, Edge, Firefox and WebKit, light
-and dark, rounded up to whole pixels; the contact form's include one line more (25 px, the tallest
-line measured, in Thai):
+and dark, rounded up to whole pixels, with the check drawn:
 
 | View      | Piece 320 px wide | 375 px | 640 px |
 | --------- | ----------------- | ------ | ------ |
-| `contact` | 983               | 958    | 883    |
+| `contact` | 1022              | 997    | 922    |
 | `ticket`  | 551               | 551    | 551    |
 | `appeal`  | 530               | 530    | 530    |
 
@@ -105,16 +103,16 @@ px and is 640 px wide above:
 ```css
 shydesk-support[view='contact'] {
   display: block;
-  min-height: 983px;
+  min-height: 1022px;
 }
 @media (min-width: 375px) {
   shydesk-support[view='contact'] {
-    min-height: 958px;
+    min-height: 997px;
   }
 }
 @media (min-width: 672px) {
   shydesk-support[view='contact'] {
-    min-height: 883px;
+    min-height: 922px;
   }
 }
 ```

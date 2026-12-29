@@ -136,6 +136,10 @@
     /* Loading, failed and link-invalid hold two lines, the longest any of their lines takes at 320 px in any language,
        so swapping one for another moves nothing below the piece (shyden-labs/shydesk#463). */
     :host(:not([data-state="ready"])) [role="status"] { min-height: 2lh; }
+    /* Turnstile draws its check (65 px, Cloudflare's normal widget) after the form is ready, so its holder keeps that
+       room from the start, and a line height of 0 drops the gap below the widget's inline frame, which grew with the
+       font (69 to 72 px measured), so the ready form is one height in every browser (shyden-labs/shydesk#482). */
+    ::slotted([slot="turnstile"]) { display: block; min-height: 65px; line-height: 0; }
     .panel { display: grid; gap: 12px; padding: 16px; border-radius: 12px; background: var(--shydesk-background, #ffffff); }
     .field { display: grid; gap: 4px; }
     .attachments { min-height: 1px; overflow-wrap: anywhere; white-space: pre-line; }
