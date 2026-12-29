@@ -13,13 +13,14 @@ const tableRow = (): number[] => {
   return cells.split('|').map((cell) => Number(cell.trim()));
 };
 
-// The tallest contact form measured in each width band, plus one line (25 px, the tallest line measured, Thai) for a
-// browser's font fallback wrapping one line more on some loads: Firefox vi at 320 px measured 977, WebKit th at
-// 1280 px 882.95 (shyden-labs/shydesk#482).
-const RESERVED = [983, 958, 883];
+// The tallest contact form measured in each width band once Turnstile has drawn its check, which the piece holds at
+// 65 px (Cloudflare's normal widget): Firefox th at 320, 375 and 1280 px (PR shyden-labs/shydesk#489's run 52483541790).
+// No extra line: the form that measured one line taller on some loads was the check drawn before the height was read
+// (shyden-labs/shydesk#482).
+const RESERVED = [1022, 997, 922];
 
 describe('the contact form reserved height', () => {
-  it('is the tallest form measured plus one line, in the embedding guide table', () => {
+  it('is the tallest form measured with its check drawn, in the embedding guide table', () => {
     expect(tableRow()).toEqual(RESERVED);
   });
 
