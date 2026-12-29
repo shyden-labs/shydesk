@@ -31,6 +31,12 @@ const NEXT_DUE = `SELECT MIN(due) AS due FROM (
   SELECT created_at + ${String(UNATTACHED_EXPIRES_MS)} FROM attachments WHERE state = 'stored' AND ticket_id IS NULL
 ) WHERE due > ?1`;
 
+/** The earliest time an upload is next due to be cleared, as NEXT_DUE reads it, or null when none is waiting. */
+export async function nextDue(db: D1Database, now: number): Promise<number | null> {
+  const next = await db.prepare(NEXT_DUE).bind(now).first<{ due: number | null }>();
+  return next?.due ?? null;
+}
+
 export class UploadSweeper extends DurableObject<UploadSweeperEnv> {
   /** Sets the alarm to `at` unless one is already set earlier. */
   async arm(at: number): Promise<void> {
@@ -48,8 +54,8 @@ export class UploadSweeper extends DurableObject<UploadSweeperEnv> {
       await this.ctx.storage.setAlarm(now);
       return;
     }
-    const next = await this.env.DB.prepare(NEXT_DUE).bind(now).first<{ due: number | null }>();
-    if (next?.due == null) return;
-    await this.ctx.storage.setAlarm(next.due);
+    const next = await nextDue(this.env.DB, now);
+    if (next === null) return;
+    await this.ctx.storage.setAlarm(next);
   }
 }
