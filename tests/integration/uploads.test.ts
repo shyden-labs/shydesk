@@ -8,7 +8,7 @@ import { saveProduct } from '../../src/products.ts';
 import { addStoredWithin, FREE_STORAGE_BYTES, storedBytes } from '../../src/storage.ts';
 import { UNATTACHED_EXPIRES_MS } from '../../src/desk/overdue.ts';
 import { clearAbandoned, closeOut, PART_SIZE, uploadRoutes } from '../../src/uploads/routes.ts';
-import { nextDue } from '../../src/uploads/sweeper.ts';
+import { nextDue } from '../../src/uploads/next-due.ts';
 import { localD1 } from './d1.ts';
 
 const db = await localD1(inject('databaseId'));

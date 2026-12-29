@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { D1Database, R2Bucket } from '@cloudflare/workers-types';
-import { UNATTACHED_EXPIRES_MS, UPLOAD_ABANDONED_MS } from '../desk/overdue.ts';
+import { nextDue } from './next-due.ts';
 import { clearAbandoned } from './routes.ts';
 
 /**
@@ -19,23 +19,6 @@ export interface UploadSweeperEnv {
 
 /** The one instance's name: every product shares one free storage, so one sweeper clears it all. */
 export const SWEEPER_NAME = 'uploads';
-
-/**
- * The earliest time after ?1 (now) that an upload is due to be cleared, or null when none is waiting.
- * An upload already late was in this alarm's clearing and failed: it is left for the admin desk's
- * overdue panel, never retried in a loop (shyden-labs/shydesk#185).
- */
-const NEXT_DUE = `SELECT MIN(due) AS due FROM (
-  SELECT created_at + ${String(UPLOAD_ABANDONED_MS)} AS due FROM attachments WHERE state = 'pending'
-  UNION ALL
-  SELECT created_at + ${String(UNATTACHED_EXPIRES_MS)} FROM attachments WHERE state = 'stored' AND ticket_id IS NULL
-) WHERE due > ?1`;
-
-/** The earliest time an upload is next due to be cleared, as NEXT_DUE reads it, or null when none is waiting. */
-export async function nextDue(db: D1Database, now: number): Promise<number | null> {
-  const next = await db.prepare(NEXT_DUE).bind(now).first<{ due: number | null }>();
-  return next?.due ?? null;
-}
 
 export class UploadSweeper extends DurableObject<UploadSweeperEnv> {
   /** Sets the alarm to `at` unless one is already set earlier. */
