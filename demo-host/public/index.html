@@ -24,16 +24,16 @@
          measured, rounded up, at each width band: the piece fills the page below 672 px, and 640 px above. */
       shydesk-support[view='contact'] {
         display: block;
-        min-height: 958px;
+        min-height: 1022px;
       }
       @media (min-width: 375px) {
         shydesk-support[view='contact'] {
-          min-height: 933px;
+          min-height: 997px;
         }
       }
       @media (min-width: 672px) {
         shydesk-support[view='contact'] {
-          min-height: 858px;
+          min-height: 922px;
         }
       }
     </style>
@@ -44,6 +44,7 @@
     <main>
       <h1>Demo support page</h1>
       <p>A test page on its own origin showing the ShyDesk support piece embedded the way a product embeds it.</p>
+      <p>This demo never sends email: keep the link it shows to follow a request.</p>
       <shydesk-support product="demo" view="contact" lang="en"></shydesk-support>
     </main>
   </body>

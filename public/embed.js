@@ -133,9 +133,14 @@
     /* A fixed line height: at "normal", Blink makes a line as tall as the font a language's letters fall back to
        (Thai's is taller), so two lines would not be 2lh (shyden-labs/shydesk#463). */
     [role="status"] { line-height: 1.5; }
-    /* Loading, failed and link-invalid hold two lines, the longest any of their lines takes at 320 px in any language,
+    /* Loading, failed and link-invalid hold two lines on the status line only (the attachments list is a status too, but
+       must not take that room: shyden-labs/shydesk#485), the longest any of their lines takes at 320 px in any language,
        so swapping one for another moves nothing below the piece (shyden-labs/shydesk#463). */
-    :host(:not([data-state="ready"])) [role="status"] { min-height: 2lh; }
+    :host(:not([data-state="ready"])) .status-line { min-height: 2lh; }
+    /* Turnstile draws its check (65 px, Cloudflare's normal widget) after the form is ready, so its holder keeps that
+       room from the start, and a line height of 0 drops the gap below the widget's inline frame, which grew with the
+       font (69 to 72 px measured), so the ready form is one height in every browser (shyden-labs/shydesk#482). */
+    ::slotted([slot="turnstile"]) { display: block; min-height: 65px; line-height: 0; }
     .panel { display: grid; gap: 12px; padding: 16px; border-radius: 12px; background: var(--shydesk-background, #ffffff); }
     .field { display: grid; gap: 4px; }
     .attachments { min-height: 1px; overflow-wrap: anywhere; white-space: pre-line; }
@@ -216,7 +221,7 @@
     constructor() {
       super();
       this.shadow = this.attachShadow({ mode: 'open' });
-      this.statusLine = make('p', { role: 'status', 'aria-live': 'polite', 'aria-label': TEXT.status });
+      this.statusLine = make('p', { class: 'status-line', role: 'status', 'aria-live': 'polite', 'aria-label': TEXT.status });
       this.token = '';
       this.begun = false;
       this.text = TEXT;
@@ -781,10 +786,12 @@
       });
       // In the light DOM, as on the contact form: WebDriver file input does not reach inside a shadow root on Safari.
       this.append(uploads.picker);
-      this.shadow.insertBefore(thread, this.statusLine);
-      this.shadow.insertBefore(form, this.statusLine);
       // Ready means fully drawn: a preview landing later would grow the view under the host (shyden-labs/shydesk#471).
       await shown.drawn;
+      // The thread and form appear in the same step as ready: beside the loading line they made the view taller than
+      // ready before it (shyden-labs/shydesk#474).
+      this.shadow.insertBefore(thread, this.statusLine);
+      this.shadow.insertBefore(form, this.statusLine);
       this.settle('ready', '');
     }
 

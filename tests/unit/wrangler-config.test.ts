@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import * as entry from '../../src/index.ts';
 import { TicketTimer } from '../../src/timers/ticket-timer.ts';
+import { UploadSweeper } from '../../src/uploads/sweeper.ts';
 
 // The Worker's static assets hold the API docs (shyden-labs/shydesk#26). They
 // are built before every deploy and dry run, and every request reaches the
@@ -57,19 +58,27 @@ describe('wrangler.jsonc', () => {
   });
 });
 
-// Each ticket's timer (shyden-labs/shydesk#22) is a SQLite-backed Durable
-// Object, the kind the Workers Free plan allows. Bindings are not inherited by
-// an environment, so dev names it too; migrations apply to both.
-describe('the ticket timer in wrangler.jsonc', () => {
-  const binding = { bindings: [{ name: 'TICKET_TIMER', class_name: 'TicketTimer' }] };
+// Each ticket's timer (shyden-labs/shydesk#22) and the upload sweeper (shyden-labs/shydesk#492)
+// are SQLite-backed Durable Objects, the kind the Workers Free plan allows. Bindings are not
+// inherited by an environment, so dev names them too; migrations apply to both.
+describe('the Durable Objects in wrangler.jsonc', () => {
+  const binding = {
+    bindings: [
+      { name: 'TICKET_TIMER', class_name: 'TicketTimer' },
+      { name: 'UPLOAD_SWEEPER', class_name: 'UploadSweeper' },
+    ],
+  };
 
-  it('binds TICKET_TIMER to TicketTimer on live and on dev', () => {
+  it('binds TICKET_TIMER to TicketTimer and UPLOAD_SWEEPER to UploadSweeper on live and on dev', () => {
     expect(config.durable_objects).toEqual(binding);
     expect(config.env.dev.durable_objects).toEqual(binding);
   });
 
-  it('creates TicketTimer as a SQLite-backed class, once, for both', () => {
-    expect(config.migrations).toEqual([{ tag: 'v1', new_sqlite_classes: ['TicketTimer'] }]);
+  it('creates TicketTimer, then UploadSweeper, as SQLite-backed classes, once each, for both', () => {
+    expect(config.migrations).toEqual([
+      { tag: 'v1', new_sqlite_classes: ['TicketTimer'] },
+      { tag: 'v2', new_sqlite_classes: ['UploadSweeper'] },
+    ]);
     expect(config.env.dev.migrations).toBeUndefined();
   });
 
@@ -77,6 +86,7 @@ describe('the ticket timer in wrangler.jsonc', () => {
   // count against the test's 1 s (shyden-labs/shydesk#200).
   it('is exported from the Worker entry point', () => {
     expect(entry.TicketTimer).toBe(TicketTimer);
+    expect(entry.UploadSweeper).toBe(UploadSweeper);
   });
 
   // shyden-labs/shydesk#13: live runs its account's real Turnstile widget. Dev runs Cloudflare's
