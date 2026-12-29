@@ -169,31 +169,37 @@ describe('requireProductOrigin logs every refusal', () => {
 
   it('names an unknown product with its origin', async () => {
     expect(await refusal('/support-api/whoami?product=nobody-has-this', from('https://shytalk.app'))).toBe(
-      'support-api refused GET /support-api/whoami: unknown product, product="nobody-has-this" origin="https://shytalk.app"',
+      'support-api refused GET "/support-api/whoami": unknown product, product="nobody-has-this" origin="https://shytalk.app"',
     );
   });
 
   it("names an origin missing from the product's lists", async () => {
     expect(await refusal('/support-api/whoami?product=shytalk', from('https://evil.example'))).toBe(
-      'support-api refused GET /support-api/whoami: origin not listed, product="shytalk" origin="https://evil.example"',
+      'support-api refused GET "/support-api/whoami": origin not listed, product="shytalk" origin="https://evil.example"',
     );
   });
 
   it('names a call with no Origin header', async () => {
     expect(await refusal('/support-api/whoami?product=shytalk', {})).toBe(
-      'support-api refused GET /support-api/whoami: no Origin header, product="shytalk" origin=""',
+      'support-api refused GET "/support-api/whoami": no Origin header, product="shytalk" origin=""',
     );
   });
 
   it('names a call with no product', async () => {
     expect(await refusal('/support-api/whoami', { method: 'POST', ...from('https://shytalk.app') })).toBe(
-      'support-api refused POST /support-api/whoami: no product named, product="" origin="https://shytalk.app"',
+      'support-api refused POST "/support-api/whoami": no product named, product="" origin="https://shytalk.app"',
     );
   });
 
   it('quotes a value carrying a line break, so it cannot start a new log line', async () => {
     const line = await refusal('/support-api/whoami?product=a%0Ab', from('https://shytalk.app'));
     expect(line).toContain('product="a\\nb"');
+    expect(line).not.toContain('\n');
+  });
+
+  it('quotes a path carrying a line break, so it cannot start a new log line', async () => {
+    const line = await refusal('/support-api/whoami%0Aforged?product=shytalk', {});
+    expect(line).toContain('"/support-api/whoami\\nforged"');
     expect(line).not.toContain('\n');
   });
 
