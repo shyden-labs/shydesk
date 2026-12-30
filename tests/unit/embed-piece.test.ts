@@ -1158,6 +1158,48 @@ describe('the state a partner page reads', () => {
     expect(state(piece)).toBe('link-invalid');
   });
 
+  // shyden-labs/shydesk#509: a link differing only after '#' opens in the same page, so the piece reads it again.
+  // Its wait ends before the 1 s test limit, so a piece that never reads the link again fails on the state it shows.
+  const ONCE_CHANGED = { ...SETTLE, timeout: 500 };
+
+  it('shows the conversation when a refused ticket link changes to a valid one in the same page', async () => {
+    location.hash = '#t=old';
+    routes['GET ticket'] = () => json({}, 404);
+    const { piece, root } = await mount({ product: 'demo', view: 'ticket' }, 'This link is no longer valid.');
+    routes['GET ticket'] = () => json(thread);
+    routes['GET config'] = () => json(config);
+    location.hash = '#t=secret';
+    await vi.waitFor(() => {
+      expect(state(piece)).toBe('ready');
+    }, ONCE_CHANGED);
+    expect(asked.filter((one) => one.path === 'ticket').at(-1)?.init?.headers).toEqual({ Authorization: 'Ticket secret' });
+    expect(root.textContent).not.toContain('This link is no longer valid.');
+    expect(root.querySelectorAll('textarea')).toHaveLength(1);
+  });
+
+  it('shows the decision when a refused appeal link changes to a valid one in the same page', async () => {
+    location.hash = '#appeal=old';
+    routes['GET appeals'] = () => json({}, 404);
+    const { piece, root } = await mount({ product: 'demo', view: 'appeal' }, 'This link is no longer valid.');
+    routes['GET appeals'] = () => json({ label: 'Banned from chat for 7 days', can_appeal: true });
+    location.hash = '#appeal=notice-token';
+    await vi.waitFor(() => {
+      expect(state(piece)).toBe('ready');
+    }, ONCE_CHANGED);
+    expect(asked.filter((one) => one.path === 'appeals').at(-1)?.init?.headers).toEqual({ 'ShyDesk-Appeal': 'notice-token' });
+    expect(root.textContent).not.toContain('This link is no longer valid.');
+  });
+
+  it('keeps the contact form as it is when only the page fragment changes', async () => {
+    routes['GET config'] = () => json(config);
+    const { root } = await mount({ product: 'demo' }, 'Complete the check below to send.');
+    const form = root.querySelector('form');
+    location.hash = '#faq';
+    await new Promise((settled) => setTimeout(settled, 50));
+    expect(asked.filter((one) => one.path === 'config')).toHaveLength(1);
+    expect(root.querySelector('form')).toBe(form);
+  });
+
   it('says failed when the conversation answers with an error', async () => {
     routes['GET ticket'] = () => json({}, 500);
     const { piece } = await mount({ product: 'demo', view: 'ticket' }, 'The support form could not load here.');
