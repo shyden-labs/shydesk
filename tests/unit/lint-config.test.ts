@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import globals from 'globals';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -52,6 +52,11 @@ describe('package.json', () => {
   it('pins the shared package exactly and lists none of the parts it brings itself', () => {
     expect(pkg.devDependencies['@shyden-labs/eslint-config']).toMatch(/^\d+\.\d+\.\d+$/);
     expect(Object.keys(pkg.devDependencies).filter((name) => name === '@eslint/js' || name === 'typescript-eslint')).toEqual([]);
+  });
+
+  it('takes the format settings from the shared package, with no settings file of its own (shyden-labs/shydesk#455)', () => {
+    expect((pkg as { prettier?: unknown }).prettier).toBe('@shyden-labs/eslint-config/prettier');
+    expect(existsSync(join(ROOT, '.prettierrc.json'))).toBe(false);
   });
 });
 

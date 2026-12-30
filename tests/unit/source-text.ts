@@ -117,13 +117,12 @@ function yamlLineWithoutComment(line: string): string {
 export const withoutYamlQuotes = (text: string): string => text.replace(/['"]/g, '');
 
 /**
- * Text with every full commit SHA after `@` read as `@<sha>` (issue shyden-labs/repo-template#51), so
- * a test of a workflow's shape is not broken by a sound Dependabot bump. Only
- * exactly 40 lower-case hex digits count: a tag or a short SHA stays as it is
- * and never passes as a pin. Whether each action IS pinned, and at one SHA in
- * every workflow, is `supply-chain.test.ts`'s job.
+ * Text with the exact version tag on each action (`uses: owner/action@v1.2.3`) read as `@<version>`, so
+ * a test of a workflow's shape is not broken by a sound Dependabot bump. Only a full `vX.Y.Z` counts:
+ * a major tag or a branch stays as it is and never passes as exact. The commit behind each version is
+ * held by `.github/workflows/actions.lock`.
  */
-export const withoutPinnedShas = (text: string): string => text.replace(/@[0-9a-f]{40}(?![0-9a-zA-Z])/g, '@<sha>');
+export const withoutActionVersions = (text: string): string => text.replace(/(uses: [^\s@]+)@v\d+\.\d+\.\d+(?![\w.-])/g, '$1@<version>');
 
 /**
  * The block a YAML key opens, its own line included, from comment-stripped

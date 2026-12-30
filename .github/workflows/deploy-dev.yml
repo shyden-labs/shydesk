@@ -13,8 +13,8 @@
 # (tests/unit/deploy-dev-anywhere.test.ts). A repository that hosts nothing deletes this file and
 # `tests/unit/deploy-dev.test.ts`, and says why in its README.
 #
-# Third-party actions are pinned to full SHAs with a `# vX.Y.Z` comment, as in
-# ci.yml.
+# Third-party actions are named by exact version tag; .github/workflows/actions.lock holds
+# their commits (gh actions-lock).
 name: deploy-dev
 on:
   push:
@@ -57,9 +57,10 @@ jobs:
     outputs:
       address: ${{ steps.address.outputs.address }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       # The exact Node, from the one file Dependabot bumps (shyden-labs/repo-template#143).
       - id: node
         run: |
@@ -72,7 +73,7 @@ jobs:
         env:
           NODE_VERSION: ${{ steps.node.outputs.version }}
         run: scripts/node-download.sh "$NODE_VERSION"
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: actions/setup-node@v7.2.0
         timeout-minutes: 5
         with:
           node-version: ${{ steps.node.outputs.version }}
@@ -153,7 +154,7 @@ jobs:
     needs: deploy-dev
     permissions:
       contents: read
-    uses: ./.github/workflows/smoke.yml
+    uses: $/.github/workflows/smoke.yml
     with:
       environment: ${{ github.event_name == 'pull_request' && 'dev-rehearsal' || 'dev' }}
       address: ${{ needs.deploy-dev.outputs.address }}

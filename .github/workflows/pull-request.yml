@@ -1,0 +1,73 @@
+# Every pull request's checks: each job calls repo-template's reusable workflow at release v0.5.0, and
+# Dependabot moves the calls to each new release (shyden-labs/shydesk#374, shyden-labs/repo-template#361).
+# The template's own self-test stays in the template.
+name: pull-request
+on:
+  # `edited` so a retitled pull request is checked again: without it, a title edit starts no run and the
+  # pr-title check keeps the old title's result (measured 2026-12-07). The types follow
+  # amannn/action-semantic-pull-request's README, with `synchronize` because its check is required.
+  pull_request:
+    types: [opened, reopened, edited, synchronize]
+
+permissions: {}
+
+jobs:
+  checks:
+    # A push stops the checks on older commits; a title edit stops none (shyden-labs/repo-template#432).
+    concurrency:
+      group: checks-${{ github.event.pull_request.number }}
+      cancel-in-progress: ${{ github.event.action == 'synchronize' }}
+    permissions:
+      contents: read
+      pull-requests: read
+      id-token: write
+    uses: shyden-labs/repo-template/.github/workflows/checks.yml@8665e77c45a3bfc2f1b252b4ee02211a27b6b36e # v0.6.0
+    secrets:
+      codecov-token: ${{ secrets.CODECOV_TOKEN }}
+
+  # After checks: its verify job uploads the coverage report the scan reads.
+  sonarcloud:
+    needs: checks
+    permissions:
+      actions: read # the called workflow downloads this run's artifact
+      contents: read
+      pull-requests: read
+    uses: shyden-labs/repo-template/.github/workflows/sonarcloud.yml@8665e77c45a3bfc2f1b252b4ee02211a27b6b36e # v0.6.0
+    with:
+      sonar-organization: shyden-labs
+      sonar-project-key: shyden-labs_shydesk
+      # Every tracked path but the tests is code, so the two sets are disjoint with nothing excluded.
+      sonar-sources: .github,demo-host,docker,docs,migrations,openapi,public,scripts,src,eslint.config.js,playwright.config.ts,vitest.unit.config.ts,vitest.integration.config.ts,wdio.conf.ts,wrangler.jsonc
+      sonar-tests: tests
+    secrets:
+      sonar-token: ${{ secrets.SONAR_TOKEN }}
+
+  # GitHub's checker and shellcheck, zizmor and the lockfile check, on every workflow and action.
+  workflow-lint:
+    permissions:
+      contents: read
+    uses: shyden-labs/repo-template/.github/workflows/workflow-lint.yml@8665e77c45a3bfc2f1b252b4ee02211a27b6b36e # v0.6.0
+
+  # Dependabot's patch and minor updates merge themselves once every required check passes.
+  dependabot-automerge:
+    permissions:
+      contents: write # the squash merge, when auto-merge fires
+      pull-requests: write # turning auto-merge on
+    uses: shyden-labs/repo-template/.github/workflows/dependabot-automerge.yml@8665e77c45a3bfc2f1b252b4ee02211a27b6b36e # v0.6.0
+
+  # The real-browser suite (shyden-labs/shydesk#424): Chromium, Chrome, Firefox and Edge on Linux.
+  browsers:
+    permissions:
+      contents: read
+    uses: shyden-labs/repo-template/.github/workflows/browsers.yml@8665e77c45a3bfc2f1b252b4ee02211a27b6b36e # v0.6.0
+
+  # WebKit on an Intel Mac, where video plays through Apple's media player as in Safari; GitHub's Arm
+  # ones now and then fail to decode a video (shyden-labs/shydesk#188, shyden-labs/shydesk#420).
+  webkit:
+    permissions:
+      contents: read
+    uses: shyden-labs/repo-template/.github/workflows/browsers.yml@8665e77c45a3bfc2f1b252b4ee02211a27b6b36e # v0.6.0
+    with:
+      runner: macos-26-intel
+      script: test:browsers:webkit
+      browsers: webkit

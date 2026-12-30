@@ -2,13 +2,13 @@
 # themselves. Version updates are NOT inheritable org-wide -- only SECURITY
 # updates are -- so this file is mandatory in every repo and must be created
 # deliberately each time. Never assume an org setting covers it.
+# No updater names a target-branch: every pull request goes to the default branch, `main` once the
+# repository has one branch (design, Branching). Each waits 7 days before proposing a new version
+# (zizmor's dependabot-cooldown audit); security updates are not delayed.
 version: 2
 updates:
   - package-ecosystem: 'npm'
     directory: '/'
-    # Never `main`. A PR opened against a protected default branch either
-    # cannot merge or bypasses the dev gate entirely.
-    target-branch: 'develop'
     # Dependabot adds a Conventional Commits prefix only when it can guess one from recent commits, so each entry
     # names it; a bare "Bump ..." title fails the title check and never auto-merges (shyden-labs/shydesk#501).
     commit-message:
@@ -16,6 +16,17 @@ updates:
       include: 'scope'
     schedule:
       interval: 'weekly'
+    # No typescript-eslint release accepts these yet, and trying one fails the whole run. Remove this
+    # when one does (shyden-labs/repo-template#127); tests/unit/supply-chain.test.ts goes red then.
+    ignore:
+      - dependency-name: 'typescript'
+        versions: ['>=6.1.0']
+    cooldown:
+      default-days: 7
+      # Our own packages arrive at once (Shyden, 2026-11-20: every project moves to the latest version every time;
+      # shyden-labs/repo-template#426).
+      exclude:
+        - '@shyden-labs/*'
     open-pull-requests-limit: 10
     groups:
       # Vitest and @vitest/coverage-v8 must stay at one exact version
@@ -24,6 +35,11 @@ updates:
         patterns:
           - 'vitest'
           - '@vitest/*'
+      # @playwright/test and playwright are pinned at one version, so they move together.
+      playwright:
+        patterns:
+          - '@playwright/test'
+          - 'playwright'
       # The WebdriverIO packages are released together at one version, so
       # they move in one pull request, not six (shyden-labs/shydesk#113).
       wdio:
@@ -39,17 +55,25 @@ updates:
         exclude-patterns:
           - 'vitest'
           - '@vitest/*'
+          - '@playwright/test'
+          - 'playwright'
           - '@wdio/*'
           - 'webdriverio'
 
   - package-ecosystem: 'github-actions'
+    # ShyDesk has no local actions in .github/actions, so `/` reads every workflow.
     directory: '/'
-    target-branch: 'develop'
     commit-message:
       prefix: 'chore'
       include: 'scope'
     schedule:
       interval: 'weekly'
+    cooldown:
+      default-days: 7
+      # The template's own releases are proven by its self-test and are to arrive at once; the wait is for other
+      # people's releases (shyden-labs/repo-template#413).
+      exclude:
+        - 'shyden-labs/*'
     open-pull-requests-limit: 10
     groups:
       # CONFIGURED, not described. Dependabot treats actions/cache,
@@ -68,17 +92,21 @@ updates:
       actions-subpaths:
         patterns:
           - 'actions/cache*'
+      # Every template workflow a project calls moves in one pull request, minor releases included.
+      repo-template:
+        patterns:
+          - 'shyden-labs/repo-template*'
       patch-updates:
         update-types:
           - 'patch'
         exclude-patterns:
           - 'actions/cache*'
+          - 'shyden-labs/repo-template*'
 
   # The exact Node CI runs (shyden-labs/repo-template#143): Dependabot opens one pull request per Node
   # release, which alone goes red if the release warns. Majors are chosen.
   - package-ecosystem: 'docker'
     directory: '/docker/node'
-    target-branch: 'develop'
     commit-message:
       prefix: 'chore'
       include: 'scope'
@@ -88,3 +116,5 @@ updates:
       - dependency-name: 'node'
         update-types:
           - 'version-update:semver-major'
+    cooldown:
+      default-days: 7

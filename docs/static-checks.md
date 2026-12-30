@@ -1,9 +1,8 @@
 # Static checks: typecheck, lint, format
 
 Every code file is typechecked, linted and format-checked (issue shyden-labs/repo-template#61). A
-finding fails the build: CI's required `build-and-test` job runs each one as a
-named step, after the install (`scripts/npm-ci.ts`) and before the unit suite, and `.githooks/pre-push`
-runs the same three before every push.
+finding fails the build: CI's `checks / verify` job runs each one as a named step, after the install
+(`scripts/npm-ci.ts`) and before the unit suite.
 
 | Command | What it runs |
 | --- | --- |
@@ -11,22 +10,25 @@ runs the same three before every push.
 | `npm run lint` | ESLint with no warnings allowed |
 | `npm run format:check` | Prettier's check; `npm run format` rewrites |
 
-`npm install` (or `npm ci`) installs the hook: the `prepare` script points
-git's `core.hooksPath` at `.githooks`. The hook runs no test suite: run
-`npm run test:unit` by hand before each push, and leave every other suite to CI.
+### Before each commit
 
-### One push's checks at a time
+`.husky/pre-commit` formats and lints the staged files only (husky and lint-staged; the config is
+`lint-staged` in `package.json`): Prettier writes every staged file and puts it back in the commit, then
+ESLint checks the staged code, and a finding stops the commit. `npm install` (or `npm ci`) installs it:
+the `prepare` script runs husky, which points git's `core.hooksPath` at `.husky/_`. No hook runs before a
+push, and no hook runs a test suite: run `npm run test:unit` by hand before each push, and leave every
+other suite to CI (shyden-labs/repo-template#292).
+
+### One hook's checks at a time
 
 On Shyden's Mac, several sessions' hook checks once ran side by side and froze
-it (shyden-labs/shydesk#332, copying shyden-labs/repo-template#229). So the
-hook first waits its turn in the machine-wide queue,
-`~/.claude/scripts/test-lock.zsh`, printing `test-lock: … waits` while it
-queues, then runs every check it always runs. A push that already holds the
-queue (the lock sets `TEST_LOCK_HELD`) goes straight on, and a machine without
-the queue (CI, another computer) runs the checks at once. Nothing is skipped
-either way. Every git hook ShyDesk adds copies the same lines from
-`.githooks/pre-push`, with its own command in place of
-`node scripts/pre-push.ts`; a unit test fails if a second hook appears.
+it (shyden-labs/repo-template#229). So the hook first waits its turn in the
+machine-wide queue, `~/.claude/scripts/test-lock.zsh`, then runs every check
+it always runs. A commit that already holds the queue (the lock sets
+`TEST_LOCK_HELD`) goes straight on, and a machine without the queue runs the
+checks at once. Nothing is skipped either way. Every git hook a project adds
+(commit-msg and the rest) copies the same lines from `.husky/pre-commit`, with
+its own command in place of `npx lint-staged --concurrent false`.
 
 ## Settings, and why
 
@@ -61,6 +63,4 @@ comment saying what it is.
 No exemption exists: a disable comment, or a rule loosened in
 `eslint.config.js`, needs the operator's ruling first.
 
-`tests/unit/static-checks.test.ts` pins the scripts, the CI steps, the hook and
-these settings; `tests/unit/lint-config.test.ts` pins the lint config's own
-choices.
+`tests/unit/lint-config.test.ts` pins the lint config's own choices.
