@@ -18,6 +18,9 @@ export default {
   test: {
     include: ['tests/unit/**/*.test.ts'],
     setupFiles: UNIT_SETUP,
+    // At most 3 workers: at the default (cores minus one) other load starved a worker past
+    // the 1 s limit (shyden-labs/shydesk#479; tests/unit/unit-workers.test.ts).
+    maxWorkers: 3,
     testTimeout: 1_000,
     hookTimeout: 1_000,
     coverage: {
