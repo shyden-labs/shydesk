@@ -1204,6 +1204,136 @@ describe('the state a partner page reads', () => {
     expect(root.querySelector('[role="log"]')).toBeNull();
   });
 
+  it('draws only the latest link when the link changes again while the one before is still loading', async () => {
+    location.hash = '#t=old';
+    routes['GET ticket'] = () => json({}, 404);
+    const { piece, root } = await mount({ product: 'demo', view: 'ticket' }, 'This link is no longer valid.');
+    let answerSlow: (answer: Response) => void = () => undefined;
+    const slow = new Promise<Response>((resolve) => {
+      answerSlow = resolve;
+    });
+    routes['GET ticket'] = (init) => (new Headers(init?.headers).get('Authorization') === 'Ticket slow' ? slow : json({}, 404));
+    routes['GET config'] = () => json(config);
+    location.hash = '#t=slow';
+    await vi.waitFor(() => {
+      expect(asked.filter((one) => one.path === 'ticket')).toHaveLength(2);
+    }, ONCE_CHANGED);
+    location.hash = '#t=newest';
+    await vi.waitFor(() => {
+      expect(asked.filter((one) => one.path === 'ticket')).toHaveLength(3);
+      expect(state(piece)).toBe('link-invalid');
+    }, ONCE_CHANGED);
+    answerSlow(json(thread));
+    await new Promise((settled) => setTimeout(settled, 50));
+    expect(state(piece)).toBe('link-invalid');
+    expect(root.querySelector('[role="log"]')).toBeNull();
+    expect(root.querySelectorAll('textarea')).toHaveLength(0);
+  });
+
+  /** The link token a request carried, from either view's header. */
+  const sentToken = (init: RequestInit | undefined) => {
+    const headers = new Headers(init?.headers);
+    return headers.get('Authorization')?.replace('Ticket ', '') ?? headers.get('ShyDesk-Appeal');
+  };
+  const decision = { label: 'Banned from chat for 7 days', can_appeal: true };
+  /** A body that arrives only once `gate` opens, so reading it is what takes the time. */
+  const lateBody = (body: unknown, gate: Promise<void>) =>
+    new Response(
+      new ReadableStream({
+        async start(stream) {
+          await gate;
+          stream.enqueue(new TextEncoder().encode(JSON.stringify(body)));
+          stream.close();
+        },
+      }),
+      { headers: { 'Content-Type': 'application/json' } },
+    );
+
+  // Each row holds back one answer of a slow link's load until the customer has moved on to a refused link.
+  it.each([
+    { late: 'a network failure for the conversation', view: 'ticket', held: 'GET ticket', how: 'fail' },
+    { late: 'the body of the conversation', view: 'ticket', held: 'GET ticket', how: 'body' },
+    { late: 'the form settings', view: 'ticket', held: 'GET config', how: 'answer' },
+    { late: 'a network failure for the form settings', view: 'ticket', held: 'GET config', how: 'fail' },
+    { late: 'a preview', view: 'ticket', held: 'GET files/p%201/thumb', how: 'answer' },
+    { late: 'the decision', view: 'appeal', held: 'GET appeals', how: 'answer' },
+    { late: 'a network failure for the decision', view: 'appeal', held: 'GET appeals', how: 'fail' },
+  ] as const)('draws and says nothing for a link the customer has left, when it gets $late late', async ({ view, held, how }) => {
+    const key = view === 'ticket' ? 't' : 'appeal';
+    const main = view === 'ticket' ? 'GET ticket' : 'GET appeals';
+    location.hash = `#${key}=old`;
+    routes[main] = () => json({}, 404);
+    const { piece, root } = await mount({ product: 'demo', view }, 'This link is no longer valid.');
+    const found = view === 'ticket' ? thread : decision;
+    routes[main] = (init) => (sentToken(init) === 'slow' ? json(found) : json({}, 404));
+    routes['GET config'] = () => json(config);
+    routes['GET files/p%201/thumb'] = () => new Response(new Blob(['thumb']));
+    routes['GET files/v1/thumb'] = () => new Response('', { status: 404 });
+    let open: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    let reached = false;
+    const answer = routes[held] ?? (() => json({}, 404));
+    routes[held] = async (init) => {
+      routes[held] = answer;
+      reached = true;
+      if (how === 'body') return lateBody(found, gate);
+      await gate;
+      if (how === 'fail') throw new TypeError('the network dropped');
+      return answer(init);
+    };
+    location.hash = `#${key}=slow`;
+    await vi.waitFor(() => {
+      expect(reached).toBe(true);
+    }, ONCE_CHANGED);
+    location.hash = `#${key}=newest`;
+    await vi.waitFor(() => {
+      expect(asked.some((one) => `GET ${one.path}` === main && sentToken(one.init) === 'newest')).toBe(true);
+      expect(state(piece)).toBe('link-invalid');
+    }, ONCE_CHANGED);
+    open();
+    await new Promise((settled) => setTimeout(settled, 50));
+    expect(state(piece)).toBe('link-invalid');
+    expect(root.querySelector('[role="log"]')).toBeNull();
+    expect(root.querySelector('section')).toBeNull();
+    expect(root.querySelectorAll('form, textarea')).toHaveLength(0);
+  });
+
+  it('keeps what the partner page put inside the piece when the link changes', async () => {
+    location.hash = '#t=old';
+    routes['GET ticket'] = () => json({}, 404);
+    const piece = document.createElement('shydesk-support');
+    const partner = document.createElement('p');
+    partner.textContent = 'Shown without scripts';
+    piece.append(partner);
+    piece.setAttribute('view', 'ticket');
+    piece.setAttribute('product', 'demo');
+    document.body.append(piece);
+    await vi.waitFor(() => {
+      expect(state(piece)).toBe('link-invalid');
+    }, ONCE_CHANGED);
+    location.hash = '#t=other';
+    await vi.waitFor(() => {
+      expect(asked.filter((one) => one.path === 'ticket')).toHaveLength(2);
+      expect(state(piece)).toBe('link-invalid');
+    }, ONCE_CHANGED);
+    expect(piece.firstElementChild).toBe(partner);
+  });
+
+  it('keeps one file picker when the ticket link changes to another valid one', async () => {
+    location.hash = '#t=secret';
+    routes['GET ticket'] = () => json(thread);
+    routes['GET config'] = () => json(config);
+    const { piece } = await mount({ product: 'demo', view: 'ticket' }, '');
+    location.hash = '#t=another';
+    await vi.waitFor(() => {
+      expect(asked.filter((one) => one.path === 'ticket')).toHaveLength(2);
+      expect(state(piece)).toBe('ready');
+    }, ONCE_CHANGED);
+    expect(piece.querySelectorAll('[slot="picker"]')).toHaveLength(1);
+  });
+
   it('asks nothing more once taken off the page, whatever the link becomes', async () => {
     location.hash = '#t=old';
     routes['GET ticket'] = () => json({}, 404);

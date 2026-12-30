@@ -235,6 +235,8 @@
       this.begun = false;
       /** @type {string | null} The link token the drawn view was loaded with (shyden-labs/shydesk#509). */
       this.loadedToken = null;
+      /** Counts loads, so one that a newer load overtook draws and settles nothing (shyden-labs/shydesk#509). */
+      this.run = 0;
       this.text = TEXT;
       /** @type {Record<string, string>} */
       this.words = {};
@@ -303,6 +305,8 @@
     onLinkChange = () => {
       if (this.linkToken() === this.loadedToken) return;
       for (const drawn of [...this.shadow.children]) if (drawn !== this.statusLine) drawn.remove();
+      // The file picker sits in the light DOM (see loadTicket); the next load draws its own.
+      for (const own of [...this.children]) if (own.hasAttribute('slot')) own.remove();
       void this.load();
     };
 
@@ -336,13 +340,14 @@
 
     async load() {
       this.loadedToken = this.linkToken();
+      const run = ++this.run;
       await this.speak();
       if (this.getAttribute('view') === 'appeal') {
-        await this.loadAppeal();
+        await this.loadAppeal(run);
         return;
       }
       if (this.getAttribute('view') === 'ticket') {
-        await this.loadTicket();
+        await this.loadTicket(run);
         return;
       }
       /** @type {FormConfig} */
@@ -674,11 +679,13 @@
     }
 
     /** The appeal view: the decision a ban notice names, and one appeal of it (shyden-labs/shydesk#61). */
-    async loadAppeal() {
+    /** @param {number} run the load this is, as `load` counts them */
+    async loadAppeal(run) {
       /** @type {{ label: string, can_appeal: boolean, reason?: string } | null} */
       let decision = null;
       try {
         const answer = await fetch(this.endpoint('appeals'), { headers: { 'ShyDesk-Appeal': this.appealToken } });
+        if (run !== this.run) return;
         if (answer.status === 404) {
           this.settle('link-invalid', this.text.linkInvalid);
           return;
@@ -690,6 +697,7 @@
       } catch {
         // Said below, as for any answer that is not the decision.
       }
+      if (run !== this.run) return;
       if (decision === null) {
         this.settle('failed', this.text.cannotLoad);
         return;
@@ -778,9 +786,10 @@
     }
 
     /** The private link's conversation, with the box to answer in. */
-    async loadTicket() {
+    /** @param {number} run the load this is, as `load` counts them */
+    async loadTicket(run) {
       const thread = make('div', { class: 'panel', role: 'log', 'aria-label': this.text.conversation });
-      const shown = await this.showThread(thread);
+      const shown = await this.showThread(thread, run);
       if (shown === null) return;
       /** @type {FormConfig} */
       let config;
@@ -790,9 +799,10 @@
         const raw = /** @type {unknown} */ (await answer.json());
         config = /** @type {FormConfig} */ (raw);
       } catch {
-        this.settle('failed', this.text.cannotLoad);
+        if (run === this.run) this.settle('failed', this.text.cannotLoad);
         return;
       }
+      if (run !== this.run) return;
       const box = make('textarea', { 'aria-label': this.text.reply, required: '' });
       const message = /** @type {HTMLTextAreaElement} */ (box);
       const send = /** @type {HTMLButtonElement} */ (make('button', { type: 'submit' }, [this.text.sendReply]));
@@ -822,6 +832,7 @@
       this.append(uploads.picker);
       // Ready means fully drawn: a preview landing later would grow the view under the host (shyden-labs/shydesk#471).
       await shown.drawn;
+      if (run !== this.run) return;
       // The thread and form appear in the same step as ready: beside the loading line they made the view taller than
       // ready before it (shyden-labs/shydesk#474).
       this.shadow.insertBefore(thread, this.statusLine);
@@ -854,17 +865,19 @@
      * Draws the thread into `into`; null, having said why, if it cannot be read.
      * `drawn` settles once every preview has loaded or failed.
      * @param {HTMLElement} into
+     * @param {number} run the load this is: one a newer load overtook draws and says nothing
      * @returns {Promise<{ drawn: Promise<unknown> } | null>}
      */
-    async showThread(into) {
+    async showThread(into, run = this.run) {
       /** @type {Response} */
       let answer;
       try {
         answer = await fetch(this.endpoint('ticket'), { headers: this.ticketHeaders() });
       } catch {
-        this.settle('failed', this.text.cannotLoad);
+        if (run === this.run) this.settle('failed', this.text.cannotLoad);
         return null;
       }
+      if (run !== this.run) return null;
       if (answer.status === 404) {
         this.settle('link-invalid', this.text.linkInvalid);
         return null;
@@ -874,6 +887,7 @@
         return null;
       }
       const raw = /** @type {unknown} */ (await answer.json());
+      if (run !== this.run) return null;
       const { ticket, messages } = /** @type {Thread} */ (raw);
       let previews = 0;
       /** @type {Promise<void>[]} */
