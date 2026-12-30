@@ -9,6 +9,11 @@ version: 2
 updates:
   - package-ecosystem: 'npm'
     directory: '/'
+    # Dependabot adds a Conventional Commits prefix only when it can guess one from recent commits, so each entry
+    # names it; a bare "Bump ..." title fails the title check and never auto-merges (shyden-labs/shydesk#501).
+    commit-message:
+      prefix: 'chore'
+      include: 'scope'
     schedule:
       interval: 'weekly'
     # No typescript-eslint release accepts these yet, and trying one fails the whole run. Remove this
@@ -58,6 +63,9 @@ updates:
   - package-ecosystem: 'github-actions'
     # ShyDesk has no local actions in .github/actions, so `/` reads every workflow.
     directory: '/'
+    commit-message:
+      prefix: 'chore'
+      include: 'scope'
     schedule:
       interval: 'weekly'
     cooldown:
@@ -99,6 +107,9 @@ updates:
   # release, which alone goes red if the release warns. Majors are chosen.
   - package-ecosystem: 'docker'
     directory: '/docker/node'
+    commit-message:
+      prefix: 'chore'
+      include: 'scope'
     schedule:
       interval: 'weekly'
     ignore:
