@@ -71,6 +71,27 @@ describe('/support-api and /embed.js on the Worker', () => {
     expect(response.headers.get('Access-Control-Allow-Origin')).toBe('https://shytalk.app');
   });
 
+  // shyden-labs/shydesk#508: private answers are never kept by a browser or proxy cache (OWASP REST Security).
+  it('answers the form settings with Cache-Control: no-store', async () => {
+    const response = await app.request('/support-api/config?product=shytalk', { headers: { Origin: 'https://shytalk.app' } }, env);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+  });
+
+  it('answers a ticket request with a wrong token with Cache-Control: no-store', async () => {
+    const response = await app.request(
+      '/support-api/ticket?product=shytalk',
+      { headers: { Origin: 'https://shytalk.app', Authorization: 'Ticket wrong' } },
+      env,
+    );
+    expect(response.status).toBe(404);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+  });
+
+  it('answers a file request with Cache-Control: no-store', async () => {
+    const response = await app.request('/support-api/files/f1?product=shytalk', { headers: { Origin: 'https://shytalk.app' } }, env);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+  });
+
   it('serves the piece', async () => {
     const response = await app.request('/embed.js', {}, env);
     expect(await response.text()).toBe('/* piece */');
@@ -89,5 +110,29 @@ describe('the Worker mail delivery', () => {
     expect(connections).toEqual([
       { address: { hostname: 'mail.example', port: 587 }, options: { secureTransport: 'starttls', allowHalfOpen: false } },
     ]);
+  });
+});
+
+// shyden-labs/shydesk#508: staff and partner answers carry personal data, so no cache keeps them.
+describe('private answers on the Worker', () => {
+  it('answers /admin with Cache-Control: no-store', async () => {
+    expect((await app.request('/admin', {}, unconfigured)).headers.get('Cache-Control')).toBe('no-store');
+  });
+
+  it('answers /admin/staff with Cache-Control: no-store', async () => {
+    expect((await app.request('/admin/staff', {}, unconfigured)).headers.get('Cache-Control')).toBe('no-store');
+  });
+
+  it('answers /desk with Cache-Control: no-store', async () => {
+    expect((await app.request('/desk', {}, unconfigured)).headers.get('Cache-Control')).toBe('no-store');
+  });
+
+  it('answers /desk/tickets/:id with Cache-Control: no-store', async () => {
+    expect((await app.request('/desk/tickets/t1', {}, unconfigured)).headers.get('Cache-Control')).toBe('no-store');
+  });
+
+  it('answers the product API with Cache-Control: no-store', async () => {
+    const response = await app.request('/api/v1/products/shytalk/feed', {}, unconfigured);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
   });
 });
