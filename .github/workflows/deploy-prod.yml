@@ -2,7 +2,7 @@
 # 2026-12-08, shyden-labs/shydesk#375): a merge to `main` never deploys it. To
 # deploy or roll back, run this workflow from Actions > deploy-prod > Run
 # workflow, choosing the tag (`vX.Y.Z`) under "Use workflow from"; a rollback is
-# the same run from an earlier tag. The job runs in the `production`
+# the same run from an earlier tag. The job runs in the `prod`
 # environment, which lets only version tags deploy and requires ShydenMcM as
 # reviewer, so no run reaches production without his approval
 # (shyden-labs/shydesk#14 AC3). The live credential lives only there, never as
@@ -32,7 +32,7 @@ env:
 jobs:
   deploy-prod:
     runs-on: ubuntu-26.04
-    environment: production
+    environment: prod
     steps:
       # The checkout below takes the ref the run was started from, so this
       # refusal is what makes it exactly a version tag's commit. It fails the
@@ -82,7 +82,7 @@ jobs:
         run: |
           for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
             if [ -z "${!name}" ]; then
-              echo "::error title=No $name in the production environment::Add it to the production environment before the Worker can deploy."
+              echo "::error title=No $name in the prod environment::Add it to the prod environment before the Worker can deploy."
               exit 1
             fi
           done
