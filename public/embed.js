@@ -233,6 +233,8 @@
       this.statusLine = make('p', { class: 'status-line', role: 'status', 'aria-live': 'polite', 'aria-label': TEXT.status });
       this.token = '';
       this.begun = false;
+      /** @type {string | null} The link token the drawn view was loaded with (shyden-labs/shydesk#509). */
+      this.loadedToken = null;
       this.text = TEXT;
       /** @type {Record<string, string>} */
       this.words = {};
@@ -279,6 +281,7 @@
     }
 
     connectedCallback() {
+      window.addEventListener('hashchange', this.onLinkChange);
       if (this.begun) return;
       this.begun = true;
       // A constructed sheet, which a page CSP without style-src 'unsafe-inline' still applies (shyden-labs/shydesk#266).
@@ -288,6 +291,20 @@
       this.shadow.append(this.statusLine);
       void this.load();
     }
+
+    disconnectedCallback() {
+      window.removeEventListener('hashchange', this.onLinkChange);
+    }
+
+    /**
+     * A link differing only after '#' opens in the same page, so a ticket or appeal view reads its
+     * token again and draws afresh. Any other fragment change keeps what the customer typed (shyden-labs/shydesk#509).
+     */
+    onLinkChange = () => {
+      if (this.linkToken() === this.loadedToken) return;
+      for (const drawn of [...this.shadow.children]) if (drawn !== this.statusLine) drawn.remove();
+      void this.load();
+    };
 
     /** @param {string} line */
     tell(line) {
@@ -310,7 +327,15 @@
       return `${HOST}/support-api/${route}?product=${encodeURIComponent(this.getAttribute('product') ?? '')}`;
     }
 
+    /** The token of the link a ticket or appeal view opens, from the fragment; null for the contact form. */
+    linkToken() {
+      const view = this.getAttribute('view');
+      if (view !== 'ticket' && view !== 'appeal') return null;
+      return new URLSearchParams(location.hash.slice(1)).get(view === 'ticket' ? 't' : 'appeal') ?? '';
+    }
+
     async load() {
+      this.loadedToken = this.linkToken();
       await this.speak();
       if (this.getAttribute('view') === 'appeal') {
         await this.loadAppeal();

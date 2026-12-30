@@ -1190,6 +1190,44 @@ describe('the state a partner page reads', () => {
     expect(root.textContent).not.toContain('This link is no longer valid.');
   });
 
+  it('takes the conversation away when a valid ticket link changes to a refused one in the same page', async () => {
+    location.hash = '#t=secret';
+    routes['GET ticket'] = () => json(thread);
+    routes['GET config'] = () => json(config);
+    const { piece, root } = await mount({ product: 'demo', view: 'ticket' }, '');
+    routes['GET ticket'] = () => json({}, 404);
+    location.hash = '#t=old';
+    await vi.waitFor(() => {
+      expect(state(piece)).toBe('link-invalid');
+    }, ONCE_CHANGED);
+    expect(root.querySelectorAll('textarea')).toHaveLength(0);
+    expect(root.querySelector('[role="log"]')).toBeNull();
+  });
+
+  it('asks nothing more once taken off the page, whatever the link becomes', async () => {
+    location.hash = '#t=old';
+    routes['GET ticket'] = () => json({}, 404);
+    const { piece } = await mount({ product: 'demo', view: 'ticket' }, 'This link is no longer valid.');
+    piece.remove();
+    location.hash = '#t=secret';
+    await new Promise((settled) => setTimeout(settled, 50));
+    expect(asked.filter((one) => one.path === 'ticket')).toHaveLength(1);
+  });
+
+  it('keeps a reply being typed when the fragment changes but the ticket link does not', async () => {
+    location.hash = '#t=secret';
+    routes['GET ticket'] = () => json(thread);
+    routes['GET config'] = () => json(config);
+    const { root } = await mount({ product: 'demo', view: 'ticket' }, '');
+    const box = root.querySelector('textarea');
+    Object.assign(box ?? {}, { value: 'half a reply' });
+    location.hash = '#t=secret&faq';
+    await new Promise((settled) => setTimeout(settled, 50));
+    expect(asked.filter((one) => one.path === 'ticket')).toHaveLength(1);
+    expect(root.querySelector('textarea')).toBe(box);
+    expect(box?.value).toBe('half a reply');
+  });
+
   it('keeps the contact form as it is when only the page fragment changes', async () => {
     routes['GET config'] = () => json(config);
     const { root } = await mount({ product: 'demo' }, 'Complete the check below to send.');
