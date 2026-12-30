@@ -42,6 +42,15 @@ export function createApp(jwks?: JWTVerifyGetKey): Hono<{ Bindings: AppBindings 
   // What a deploy is read back with: answers without touching any binding.
   app.get('/health', (c) => c.json({ ok: true }));
 
+  // Customer, staff and partner answers carry personal data: no browser or proxy cache keeps them
+  // (OWASP REST Security cheat sheet; shyden-labs/shydesk#508).
+  for (const path of ['/support-api/*', '/admin/*', '/desk/*', '/api/v1/*']) {
+    app.use(path, async (c, next) => {
+      await next();
+      c.header('Cache-Control', 'no-store');
+    });
+  }
+
   app.route('/', adminRoutes(jwks));
   app.route('/', apiRoutes());
   app.route('/', docsRoutes(jwks));
