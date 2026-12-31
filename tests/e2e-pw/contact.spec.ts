@@ -10,7 +10,7 @@ import type { BrowserContext } from '@playwright/test';
 import { expect, test } from './harness/test.ts';
 import { SEEDED_TICKET_TOKEN, SHYDESK_PORT } from '../e2e/harness/local-shydesk.ts';
 import { playing, sizeKnown } from '../e2e/harness/video.ts';
-import { named, pickFile, tap, type } from './harness/input.ts';
+import { choose, named, pickFile, tap, type } from './harness/input.ts';
 import {
   attachedTwo,
   clickMiddleOf,
@@ -201,7 +201,20 @@ test.describe('the contact form', () => {
     // Its own address, so the first journey's sends from every browser leave it under the 5-an-hour limit.
     await type(page, 'Email', 'e2e-test-site@example.com');
     await type(page, 'Subject', subject);
-    await type(page, 'Message', 'Found on the test version.');
+    // A bug report asks its set questions, and its Message box asks what happened (shyden-labs/shydesk#516).
+    await choose(page, 'Category', 'Something is not working');
+    await type(page, 'What happened?', 'Found on the test version.');
+    await choose(page, 'Where did it go wrong?', 'Something else');
+    await type(page, 'What did you expect to happen?', 'To carry on.');
+    await choose(page, 'How often does it happen?', 'Sometimes');
+    await choose(page, 'Device or computer', 'A web browser on a computer');
+    await type(page, 'System and version, such as Android 15 or Windows 11', 'Windows 11');
+    await textHolding(page, 'Support status', 'Ready to send');
+    // A required answer left out is refused and named beside its box.
+    await tap(page, 'Send');
+    await textHolding(page, 'Support status', 'Check the fields marked below.');
+    await expect.soft(named(page, 'What steps lead to it?')).toHaveAccessibleDescription('This field is required.');
+    await type(page, 'What steps lead to it?', 'Open it, then press Start.');
     await textHolding(page, 'Support status', 'Ready to send');
     await tap(page, 'Send');
     const link = await textHolding(page, 'Private link', '#t=');
@@ -225,6 +238,19 @@ test.describe('the contact form', () => {
     await textHolding(page, 'Ticket list', `TEST ${subject}`);
     await tapToNewPage(page, subject);
     await textHolding(page, 'TEST ticket', `From the TEST site ${new URL(link).origin}. Live tickets come first.`);
+    // Each answer under its question; the ones left empty are not shown.
+    const answers: [string, string][] = [
+      ['Where did it go wrong?', 'Something else'],
+      ['What did you expect to happen?', 'To carry on.'],
+      ['What steps lead to it?', 'Open it, then press Start.'],
+      ['How often does it happen?', 'Sometimes'],
+      ['Device or computer', 'A web browser on a computer'],
+      ['System and version, such as Android 15 or Windows 11', 'Windows 11'],
+    ];
+    for (const [question, answer] of answers) {
+      await expect.soft(page.getByRole('term').filter({ hasText: question }).locator('xpath=following-sibling::dd[1]')).toHaveText(answer);
+    }
+    await expect.soft(page.getByRole('term').filter({ hasText: 'App or tool version' })).toHaveCount(0);
   });
 
   test("keeps every word and control readable on a product's dark page", async ({ page }) => {
