@@ -170,9 +170,7 @@
    * @typedef {{ label: string, options?: string[] }} FieldWords
    * @typedef {{ label: string, kind: 'text' | 'select', required: boolean, options?: string[], words?: Record<string, FieldWords> }} SupportField
    * @typedef {{ id: string, name: string, fields: SupportField[] }} SupportType
-   * A bug question as the API resolves it: a choice question always carries its choices.
-   * @typedef {{ key: string, label: string, kind: 'select', required: boolean, options: string[], words?: Record<string, { options: string[] }> } | { key: string, label: string, kind: 'textarea' | 'input', required: boolean }} BugQuestion
-   * @typedef {{ product: { id: string, name: string }, types: SupportType[], categories: string[], bug: { questions: BugQuestion[] }, maxAttachments: number, maxVideoSeconds: number, turnstileSiteKey: string, privacy: { en: string, id: string }, keepDays: { attachments: number, text: number } }} FormConfig
+   * @typedef {{ product: { id: string, name: string }, types: SupportType[], categories: string[], maxAttachments: number, maxVideoSeconds: number, turnstileSiteKey: string, privacy: { en: string, id: string }, keepDays: { attachments: number, text: number } }} FormConfig
    * @typedef {{ render(target: HTMLElement, options: Record<string, unknown>): string, reset(widget: string): void }} TurnstileApi
    * @typedef {{ id: string, mime: string, bytes: number, durationMs: number | null, removed: boolean }} ThreadAttachment
    * @typedef {{ author: 'customer' | 'staff', body: string, createdAt: number, attachments: ThreadAttachment[] }} ThreadMessage
@@ -441,7 +439,7 @@
       /**
        * A labelled control with its error line beside the label, so the error never joins the control's name.
        * @param {string} key
-       * @param {string | Text} name
+       * @param {string} name
        * @param {HTMLElement} control
        */
       const field = (key, name, control) => {
@@ -476,35 +474,6 @@
         if (f.required) control.setAttribute('required', '');
         return { label: f.label, name: words?.label ?? f.label, control };
       });
-      // The set questions of a bug report (shyden-labs/shydesk#516). `happened` is the Message box, relabelled.
-      /**
-       * @param {BugQuestion} q
-       * @returns {HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement}
-       */
-      const bugControl = (q) => {
-        if (q.kind !== 'select') {
-          return q.kind === 'textarea'
-            ? /** @type {HTMLTextAreaElement} */ (make('textarea', { maxlength: '10000' }))
-            : /** @type {HTMLInputElement} */ (make('input', { type: 'text', maxlength: '1000' }));
-        }
-        const own = q.words?.[this.language]?.options;
-        return /** @type {HTMLSelectElement} */ (
-          make('select', {}, [
-            make('option', { value: '' }, [this.text.pick]),
-            ...q.options.map((o, i) => make('option', { value: o }, [own?.[i] ?? this.inLanguage(o)])),
-          ])
-        );
-      };
-      const bug = config.bug.questions
-        .filter((q) => q.key !== 'happened')
-        .map((q) => {
-          const control = bugControl(q);
-          if (q.required) control.setAttribute('required', '');
-          return { key: q.key, control, row: field(`bug.${q.key}`, this.inLanguage(q.label), control) };
-        });
-      const beforeMessage = bug.filter((q) => q.key === 'where');
-      const afterMessage = bug.filter((q) => q.key !== 'where');
-      const messageLabel = document.createTextNode(this.text.message);
       const checkError = make('span', { class: 'error' });
       errorFor.set('turnstileToken', checkError);
       const pickerError = make('span', { class: 'error' });
@@ -527,9 +496,7 @@
         field('email', this.text.email, email),
         field('subject', this.text.subject, subject),
         field('category', this.text.category, category),
-        ...beforeMessage.map((q) => q.row),
-        field('message', messageLabel, message),
-        ...afterMessage.map((q) => q.row),
+        field('message', this.text.message, message),
         ...extras.map((x) => field(`fields.${x.label}`, x.name, x.control)),
         make('div', { class: 'field' }, [this.fileButton(), pickerError]),
         uploads.lines,
@@ -540,15 +507,6 @@
       ]);
       this.shadow.insertBefore(form, this.statusLine);
       this.settle('ready', this.text.needsCheck);
-
-      // Only a bug report asks the bug questions; its Message box asks what happened.
-      const isBug = () => category.value === 'bug';
-      const showBugQuestions = () => {
-        for (const q of bug) q.row.hidden = !isBug();
-        messageLabel.textContent = isBug() ? this.inLanguage('What happened?') : this.text.message;
-      };
-      category.addEventListener('change', showBugQuestions);
-      showBugQuestions();
 
       const updateSend = () => {
         send.disabled = this.token === '' || uploads.busy();
@@ -606,7 +564,6 @@
                 category: category.value,
                 message: message.value,
                 fields: Object.fromEntries(extras.map((x) => [x.label, x.control.value])),
-                ...(isBug() ? { bug: Object.fromEntries(bug.map((q) => [q.key, q.control.value])) } : {}),
                 attachmentIds: uploads.ids,
                 turnstileToken: this.token,
                 language: this.language,
