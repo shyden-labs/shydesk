@@ -293,10 +293,17 @@ describe('saveTicketType and getTicketType', () => {
     ).rejects.toMatchObject({ errors: ['Field "X" must be text or a choice list.'] });
   });
 
-  it('reads the support type back, or null', async () => {
-    const row = { id: 'shytalk:support', name: 'Support', fields_json: JSON.stringify(FIELDS) };
+  it('reads the support type back with its bug lists, or null', async () => {
+    const lists = { where: ['Chat'], device: ['An iPhone'], words: { id: { where: ['Obrolan'] } } };
+    const row = { id: 'shytalk:support', name: 'Support', fields_json: JSON.stringify(FIELDS), bug_lists_json: JSON.stringify(lists) };
     const { db, statements } = standInDb((_sql, values) => (values[0] === 'shytalk' ? [row] : []));
-    await expect(getTicketType(db, 'shytalk')).resolves.toEqual({ id: 'shytalk:support', name: 'Support', fields: FIELDS });
+    await expect(getTicketType(db, 'shytalk')).resolves.toEqual({
+      id: 'shytalk:support',
+      name: 'Support',
+      fields: FIELDS,
+      bugLists: lists,
+    });
+    expect(statements[0]?.sql).toMatch(/SELECT id, name, fields_json, bug_lists_json FROM ticket_types/);
     expect(statements[0]?.sql).toMatch(/kind = 'support'/);
     await expect(getTicketType(db, 'other')).resolves.toBeNull();
   });

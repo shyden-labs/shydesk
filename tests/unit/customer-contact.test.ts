@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { contactRoutes, type ContactDeps } from '../../src/customer/contact.ts';
+import { bugQuestionsFor } from '../../src/customer/bug-questions.ts';
 import { MESSAGES } from '../../src/customer/messages.ts';
 import type { SmtpLogin, SmtpMail } from '../../src/mail/smtp.ts';
 import { standInDb, type Statement } from './d1-stand-in.ts';
@@ -34,11 +35,12 @@ const TYPE = {
     { label: 'Device', kind: 'text', required: true },
     { label: 'Plan', kind: 'select', required: false, options: ['Free', 'Plus'] },
   ]),
+  bug_lists_json: '{}',
 };
 
 interface World {
   product?: Record<string, unknown>;
-  type?: typeof TYPE | null;
+  type?: (Omit<typeof TYPE, 'bug_lists_json'> & { bug_lists_json?: string }) | null;
   counts?: { email?: number; ip?: number };
   attachments?: string[];
   turnstile?: { success: boolean; hostname?: string; metadata?: { result_with_testing_key: boolean } };
@@ -131,6 +133,7 @@ describe('GET /support-api/config', () => {
       product: { id: 'shytalk', name: 'ShyTalk' },
       types: [{ id: 'shytalk:support', name: 'Support', fields: JSON.parse(TYPE.fields_json) as unknown }],
       categories: ['question', 'bug', 'account', 'payment', 'other'],
+      bug: { questions: bugQuestionsFor({}) },
       turnstileSiteKey: 'site-key',
       maxAttachments: 10,
       maxVideoSeconds: 30,
@@ -504,6 +507,30 @@ describe('POST /support-api/tickets', () => {
         'System and version, such as Android 15 or Windows 11': 'Android 15',
       }),
     );
+  });
+
+  // A product's own where and device lists (shyden-labs/shydesk#516 AC3).
+  const OWN_LISTS = { where: ['Chat', 'Profile'], device: ['An Android phone'], words: { id: { where: ['Obrolan', 'Profil'] } } };
+
+  it("answers the bug questions with the product's own lists", async () => {
+    const { config } = appWith({ type: { ...TYPE, bug_lists_json: JSON.stringify(OWN_LISTS) } });
+    const body = (await (await config()).json()) as { bug: unknown };
+    expect(body.bug).toEqual({ questions: bugQuestionsFor(OWN_LISTS) });
+  });
+
+  it('answers the bug questions with the default lists while the product has no support type', async () => {
+    const { config } = appWith({ type: null });
+    const body = (await (await config()).json()) as { bug: unknown };
+    expect(body.bug).toEqual({ questions: bugQuestionsFor({}) });
+  });
+
+  it("takes a bug's where and device from the product's own lists and refuses the defaults", async () => {
+    const { post } = appWith({ type: { ...TYPE, bug_lists_json: JSON.stringify(OWN_LISTS) } });
+    const own = await post(bug(bugAnswers({ where: 'Profile', device: 'An Android phone' })));
+    expect(own.status).toBe(201);
+    const defaults = await post(bug(bugAnswers()));
+    expect(defaults.status).toBe(400);
+    expect(await defaults.json()).toEqual({ errors: { 'bug.where': MESSAGES.fieldChoice, 'bug.device': MESSAGES.fieldChoice } });
   });
 
   it('takes no bug answers for any other category', async () => {

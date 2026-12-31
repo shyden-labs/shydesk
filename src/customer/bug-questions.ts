@@ -21,6 +21,30 @@ export interface BugQuestion {
 /** How often a bug happens: the same three choices for every product. */
 export const HOW_OFTEN: readonly string[] = ['Every time', 'Sometimes', 'Once so far'];
 
+import type { PieceLanguage } from '../products.ts';
+
+/** A product's own lists for `where` and `device` in one language. */
+export interface BugListWords {
+  where?: string[];
+  device?: string[];
+}
+
+/** A product's own `where` and `device` lists, and their words in other languages; stored as ticket_types.bug_lists_json. */
+export interface BugListsSetting extends BugListWords {
+  words?: Partial<Record<PieceLanguage, BugListWords>>;
+}
+
+/** A question as the form's settings give it, its options resolved for the product. */
+export interface BugQuestionForForm {
+  key: string;
+  label: string;
+  kind: BugQuestionKind;
+  required: boolean;
+  options?: string[];
+  /** A product's own options in a language; the shared words translate the rest. */
+  words?: Partial<Record<PieceLanguage, { options: string[] }>>;
+}
+
 /** The choices a bug's `where` and `device` questions offer. */
 export interface BugLists {
   where: readonly string[];
@@ -48,3 +72,9 @@ export const BUG_QUESTIONS: readonly BugQuestion[] = [
   { key: 'system', label: 'System and version, such as Android 15 or Windows 11', kind: 'input', required: false },
   { key: 'version', label: 'App or tool version', kind: 'input', required: false },
 ];
+
+/** The product's lists, or the default for a list it has not set. */
+export const bugLists: (setting: BugListsSetting) => BugLists = () => ({ where: [], device: [] });
+
+/** The questions the form asks for a product, in order, each choice list resolved. */
+export const bugQuestionsFor: (setting: BugListsSetting) => BugQuestionForForm[] = () => [];
