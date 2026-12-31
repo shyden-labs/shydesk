@@ -4,6 +4,8 @@
  * otherwise we will miss information we need to debug").
  */
 
+import type { PieceLanguage } from '../products.ts';
+
 /** How a question is answered: a choice list, a long box or a one-line box. */
 export type BugQuestionKind = 'select' | 'textarea' | 'input';
 
@@ -20,8 +22,6 @@ export interface BugQuestion {
 
 /** How often a bug happens: the same three choices for every product. */
 export const HOW_OFTEN: readonly string[] = ['Every time', 'Sometimes', 'Once so far'];
-
-import type { PieceLanguage } from '../products.ts';
 
 /** A product's own lists for `where` and `device` in one language. */
 export interface BugListWords {
@@ -73,8 +73,43 @@ export const BUG_QUESTIONS: readonly BugQuestion[] = [
   { key: 'version', label: 'App or tool version', kind: 'input', required: false },
 ];
 
+/** A list the product has set, or the default when it left the list empty or out. */
+const ownOr = (own: readonly string[] | undefined, fallback: readonly string[]): readonly string[] =>
+  own !== undefined && own.length > 0 ? own : fallback;
+
 /** The product's lists, or the default for a list it has not set. */
-export const bugLists: (setting: BugListsSetting) => BugLists = () => ({ where: [], device: [] });
+export function bugLists(setting: BugListsSetting): BugLists {
+  return { where: ownOr(setting.where, DEFAULT_BUG_LISTS.where), device: ownOr(setting.device, DEFAULT_BUG_LISTS.device) };
+}
+
+/** The lists whose options the product chose itself, and so translates itself. */
+type OwnList = 'where' | 'device';
+
+const isOwnList = (key: string): key is OwnList => key === 'where' || key === 'device';
+
+/** A product's own list in each language it gave words for; none for a list left to the default. */
+function wordsFor(setting: BugListsSetting, key: OwnList): BugQuestionForForm['words'] {
+  if (!setting[key]?.length) return undefined;
+  const words: NonNullable<BugQuestionForForm['words']> = {};
+  for (const [language, lists] of Object.entries(setting.words ?? {}) as [PieceLanguage, BugListWords][]) {
+    const options = lists[key];
+    if (options !== undefined) words[language] = { options };
+  }
+  return Object.keys(words).length > 0 ? words : undefined;
+}
 
 /** The questions the form asks for a product, in order, each choice list resolved. */
-export const bugQuestionsFor: (setting: BugListsSetting) => BugQuestionForForm[] = () => [];
+export function bugQuestionsFor(setting: BugListsSetting): BugQuestionForForm[] {
+  const lists = bugLists(setting);
+  return BUG_QUESTIONS.map(({ key, label, kind, required, options }) => {
+    const question: BugQuestionForForm = { key, label, kind, required };
+    if (!isOwnList(key)) {
+      if (options !== undefined) question.options = [...options];
+      return question;
+    }
+    question.options = [...lists[key]];
+    const words = wordsFor(setting, key);
+    if (words !== undefined) question.words = words;
+    return question;
+  });
+}

@@ -8,7 +8,7 @@ import { testSiteReply, ticketPageFor } from '../tickets/test-site.ts';
 import { isTestTicket, TEST_TICKET_CLEAR_MS, type TestTicketSetting } from '../tickets/test-tickets.ts';
 import type { TimerEnv } from '../tickets/status.ts';
 import { verifyTurnstile, type Fetch } from '../turnstile.ts';
-import { BUG_QUESTIONS, DEFAULT_BUG_LISTS, type BugLists } from './bug-questions.ts';
+import { BUG_QUESTIONS, bugLists, bugQuestionsFor, type BugLists } from './bug-questions.ts';
 import { MESSAGES } from './messages.ts';
 import { requireProductOrigin } from './origin.ts';
 import { isEmailAddress } from '../email-address.ts';
@@ -157,7 +157,7 @@ function parse(body: unknown, type: TicketType): Parsed {
   if (value.message === '') errors.message = MESSAGES.messageRequired;
   else if (value.message.length > MAX_MESSAGE) errors.message = MESSAGES.messageTooLong;
   value.fields = fieldErrors(type.fields, fields as Record<string, string>, errors);
-  if (isBug) Object.assign(value.fields, bugAnswerErrors(bug as Record<string, string>, DEFAULT_BUG_LISTS, errors));
+  if (isBug) Object.assign(value.fields, bugAnswerErrors(bug as Record<string, string>, bugLists(type.bugLists), errors));
   if (value.attachmentIds.length > MAX_ATTACHMENTS) errors.attachmentIds = MESSAGES.tooManyAttachments;
   if (value.turnstileToken === '') errors.turnstileToken = MESSAGES.turnstile;
   return Object.keys(errors).length > 0 ? { ok: false, errors } : { ok: true, value };
@@ -178,13 +178,14 @@ export function contactRoutes(deps: ContactDeps): Hono<ContactEnv> {
     const type = await getTicketType(c.env.DB, product.id);
     return c.json({
       product: { id: product.id, name: product.name },
-      types: type ? [type] : [],
+      types: type ? [{ id: type.id, name: type.name, fields: type.fields }] : [],
       categories: CATEGORIES,
       turnstileSiteKey: c.env.TURNSTILE_SITE_KEY ?? '',
       maxAttachments: MAX_ATTACHMENTS,
       maxVideoSeconds: MAX_VIDEO_SECONDS,
       privacy: { en: product.privacyPolicyUrlEn, id: product.privacyPolicyUrlId },
       keepDays: { attachments: product.attachmentsKeepDays, text: product.textKeepDays },
+      bug: { questions: bugQuestionsFor(type?.bugLists ?? {}) },
     });
   });
 

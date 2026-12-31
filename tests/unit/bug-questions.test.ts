@@ -128,6 +128,18 @@ describe('bugQuestionsFor', () => {
     });
   });
 
+  it("gives no words for the product's own lists while it set no words", () => {
+    const questions = bugQuestionsFor({ where: ['Chat'], device: ['An iPhone'] });
+    expect(questions.find((q) => q.key === 'where')).toEqual({
+      key: 'where',
+      label: 'Where did it go wrong?',
+      kind: 'select',
+      required: true,
+      options: ['Chat'],
+    });
+    expect(questions.find((q) => q.key === 'device')).not.toHaveProperty('words');
+  });
+
   it('gives no words for a list left to the default, whatever words the product set', () => {
     const where = bugQuestionsFor({ words: { id: { where: ['Obrolan'] } } }).find((q) => q.key === 'where');
     expect(where).toEqual({
