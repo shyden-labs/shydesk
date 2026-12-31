@@ -2,6 +2,7 @@ import { Hono, type Context } from 'hono';
 import { csrf } from 'hono/csrf';
 import type { JWTVerifyGetKey } from 'jose';
 import { armSweeper, type UploadBindings } from '../uploads/routes.ts';
+import { parseBugChoices } from './bug-choices.ts';
 import { requireStaff, type Staff, type StaffEnv } from '../auth/staff.ts';
 import {
   SettingsError,
@@ -273,11 +274,18 @@ export function adminRoutes(jwks?: JWTVerifyGetKey): Hono<AdminEnv> {
     if (product instanceof Response) return product;
     const body = await c.req.parseBody();
     const words = { id: text(body, 'words_id'), th: text(body, 'words_th'), vi: text(body, 'words_vi'), zh: text(body, 'words_zh') };
-    const supportForm = { name: text(body, 'name'), fields: text(body, 'fields'), words };
+    const bugWords = {
+      id: text(body, 'bug_words_id'),
+      th: text(body, 'bug_words_th'),
+      vi: text(body, 'bug_words_vi'),
+      zh: text(body, 'bug_words_zh'),
+    };
+    const supportForm = { name: text(body, 'name'), fields: text(body, 'fields'), words, bugLists: text(body, 'bug_lists'), bugWords };
     return attempt(
       async () => {
         const fields = withWords(parseFields(supportForm.fields), words);
-        await saveTicketType(c.env.DB, { productId: product.id, name: supportForm.name, fields });
+        const bugLists = parseBugChoices(supportForm.bugLists, bugWords);
+        await saveTicketType(c.env.DB, { productId: product.id, name: supportForm.name, fields, bugLists });
         return c.redirect(`/admin/products/${product.id}`, 303);
       },
       (errors) => renderProduct(c, product, { supportForm, errors: { support: errors } }, 400),

@@ -25,7 +25,7 @@ async function product(id: string): Promise<string> {
     },
     1000,
   );
-  await saveTicketType(db, { productId: id, name: 'Support', fields: [] });
+  await saveTicketType(db, { productId: id, name: 'Support', fields: [], bugLists: {} });
   return createApiKey(db, id, 'feed test', 1000);
 }
 

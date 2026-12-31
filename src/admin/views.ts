@@ -1,5 +1,6 @@
 import { html } from 'hono/html';
 import type { HtmlEscapedString } from 'hono/utils/html';
+import { bugChoicesToText } from './bug-choices.ts';
 import { overdueLine, type Overdue } from '../desk/overdue.ts';
 import {
   PIECE_LANGUAGES,
@@ -215,12 +216,28 @@ const wordBoxes = (words: Record<PieceLanguage, string>) =>
         <textarea id="words_${language}" name="words_${language}" rows="4" lang="${language}">${words[language]}</textarea>`,
   );
 
+/** The bug report choices' boxes for other languages (shyden-labs/shydesk#516). */
+const bugWordBoxes = (words: Record<PieceLanguage, string>) =>
+  (Object.entries(PIECE_LANGUAGES) as [PieceLanguage, string][]).map(
+    ([language, name]) =>
+      html` <label for="bug_words_${language}"
+          >The bug report choices in ${name}, the same lines with each choice in the same order. Empty shows English.</label
+        >
+        <textarea id="bug_words_${language}" name="bug_words_${language}" rows="2" lang="${language}">${words[language]}</textarea>`,
+  );
+
 export interface ProductPageData {
   product: Product;
   form?: ProductForm;
   type: TicketType | null;
   /** What was typed in the support form when it was refused. */
-  supportForm?: { name: string; fields: string; words: Record<PieceLanguage, string> };
+  supportForm?: {
+    name: string;
+    fields: string;
+    words: Record<PieceLanguage, string>;
+    bugLists: string;
+    bugWords: Record<PieceLanguage, string>;
+  };
   canned: Canned[];
   keys: ApiKeySummary[];
   /** Release 2 settings (shyden-labs/shydesk#58): never the signing secret itself. */
@@ -295,10 +312,18 @@ const moderationSection = (d: ProductPageData): Page => {
 export const productPage = (d: ProductPageData): Page => {
   const id = d.product.id;
   const saved = d.type?.fields ?? [];
+  const lists = d.type?.bugLists;
   const support = d.supportForm ?? {
     name: d.type?.name ?? '',
     fields: fieldsToText(saved),
     words: { id: wordsToText(saved, 'id'), th: wordsToText(saved, 'th'), vi: wordsToText(saved, 'vi'), zh: wordsToText(saved, 'zh') },
+    bugLists: bugChoicesToText(lists),
+    bugWords: {
+      id: bugChoicesToText(lists?.words?.id),
+      th: bugChoicesToText(lists?.words?.th),
+      vi: bugChoicesToText(lists?.words?.vi),
+      zh: bugChoicesToText(lists?.words?.zh),
+    },
   };
   return layout(
     d.product.name,
@@ -316,6 +341,10 @@ export const productPage = (d: ProductPageData): Page => {
         <input id="supportName" name="name" value="${support.name}" required />
         <label for="fields">Extra fields, one per line: label; text or select; required or optional; options for a choice list</label>
         <textarea id="fields" name="fields" rows="4">${support.fields}</textarea>${wordBoxes(support.words)}
+        <label for="bug_lists"
+          >Bug report choices, one list per line: where; then its choices, and device; then its choices. Empty offers the defaults.</label
+        >
+        <textarea id="bug_lists" name="bug_lists" rows="2">${support.bugLists}</textarea>${bugWordBoxes(support.bugWords)}
         <button type="submit">Save support fields</button>
       </form>
 

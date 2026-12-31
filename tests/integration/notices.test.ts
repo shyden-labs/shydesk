@@ -36,7 +36,7 @@ async function seed(id = 'it-nt'): Promise<Product> {
     },
     1000,
   );
-  await saveTicketType(db, { productId: id, name: 'Support', fields: [] });
+  await saveTicketType(db, { productId: id, name: 'Support', fields: [], bugLists: {} });
   await db
     .prepare(
       `INSERT INTO tickets (id, product_id, type_id, status, customer_email, subject, category, fields_json, token_hash, created_at, updated_at, seq)

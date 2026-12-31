@@ -66,7 +66,7 @@ async function product(id: string): Promise<void> {
     },
     1000,
   );
-  await saveTicketType(db, { productId: id, name: 'Support', fields: [] });
+  await saveTicketType(db, { productId: id, name: 'Support', fields: [], bugLists: {} });
 }
 
 async function ticket(productId: string, id: string, closedAt: number): Promise<void> {

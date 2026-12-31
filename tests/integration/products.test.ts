@@ -92,8 +92,9 @@ describe('support type and canned replies', () => {
   it('round-trips the support fields and a canned reply on that type', async () => {
     await saveProduct(db, product('it-type'), 1000);
     const fields = [{ label: 'Area', kind: 'select' as const, required: true, options: ['Chat'] }];
-    await saveTicketType(db, { productId: 'it-type', name: 'Support', fields });
-    await expect(getTicketType(db, 'it-type')).resolves.toEqual({ id: supportTypeId('it-type'), name: 'Support', fields });
+    const bugLists = { where: ['Chat'], device: ['An iPhone'], words: { id: { where: ['Obrolan'] } } };
+    await saveTicketType(db, { productId: 'it-type', name: 'Support', fields, bugLists });
+    await expect(getTicketType(db, 'it-type')).resolves.toEqual({ id: supportTypeId('it-type'), name: 'Support', fields, bugLists });
     const id = await saveCanned(db, { productId: 'it-type', typeId: supportTypeId('it-type'), name: 'Hi', body: 'Hello.' });
     await expect(listCanned(db, 'it-type')).resolves.toEqual([{ id, typeId: supportTypeId('it-type'), name: 'Hi', body: 'Hello.' }]);
   });
@@ -101,7 +102,7 @@ describe('support type and canned replies', () => {
   it("refuses a canned reply on another product's type", async () => {
     await saveProduct(db, product('it-c1'), 1000);
     await saveProduct(db, product('it-c2'), 1000);
-    await saveTicketType(db, { productId: 'it-c2', name: 'Support', fields: [] });
+    await saveTicketType(db, { productId: 'it-c2', name: 'Support', fields: [], bugLists: {} });
     await expect(saveCanned(db, { productId: 'it-c1', typeId: supportTypeId('it-c2'), name: 'A', body: 'B' })).rejects.toMatchObject({
       errors: [`No such ticket type for this product: ${supportTypeId('it-c2')}.`],
     });

@@ -280,7 +280,7 @@ export interface TicketTypeInput {
   productId: string;
   name: string;
   fields: SupportField[];
-  bugLists?: BugListsSetting;
+  bugLists: BugListsSetting;
 }
 
 export interface TicketType {
@@ -311,10 +311,10 @@ export async function saveTicketType(db: D1Database, t: TicketTypeInput): Promis
   refuseIfAny(errors);
   await db
     .prepare(
-      `INSERT INTO ticket_types (id, product_id, kind, name, fields_json, reasons_json, enabled) VALUES (?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT (id) DO UPDATE SET name = excluded.name, fields_json = excluded.fields_json`,
+      `INSERT INTO ticket_types (id, product_id, kind, name, fields_json, reasons_json, enabled, bug_lists_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (id) DO UPDATE SET name = excluded.name, fields_json = excluded.fields_json, bug_lists_json = excluded.bug_lists_json`,
     )
-    .bind(supportTypeId(t.productId), t.productId, 'support', t.name.trim(), JSON.stringify(t.fields), '[]', 1)
+    .bind(supportTypeId(t.productId), t.productId, 'support', t.name.trim(), JSON.stringify(t.fields), '[]', 1, JSON.stringify(t.bugLists))
     .run();
 }
 
