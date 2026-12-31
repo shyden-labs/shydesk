@@ -76,8 +76,26 @@ async function world(
     }
     if (sql.includes('FROM attachments') && sql.includes('message_id')) {
       return [
-        { id: 'a1', message_id: 'm1', mime: 'image/jpeg', bytes: 10, duration_ms: null, state: 'stored', thumb_key: 'thumb-a1' },
-        { id: 'a2', message_id: 'm1', mime: 'video/mp4', bytes: 20, duration_ms: 9000, state: 'deleted', thumb_key: 'thumb-a2' },
+        {
+          id: 'a1',
+          message_id: 'm1',
+          mime: 'image/jpeg',
+          bytes: 10,
+          thumb_bytes: 4,
+          duration_ms: null,
+          state: 'stored',
+          thumb_key: 'thumb-a1',
+        },
+        {
+          id: 'a2',
+          message_id: 'm1',
+          mime: 'video/mp4',
+          bytes: 20,
+          thumb_bytes: 0,
+          duration_ms: 9000,
+          state: 'deleted',
+          thumb_key: 'thumb-a2',
+        },
       ];
     }
     if (sql.includes('FROM attachments') && sql.includes('r2_key')) {
@@ -123,7 +141,9 @@ async function world(
 }
 
 describe('reading a ticket', () => {
-  it('answers the thread, naming no staff member, with removed attachments marked', async () => {
+  // shyden-labs/shydesk#515: `bytes` holds the file and its thumbnail together, so the answer takes the thumbnail off;
+  // a1 has a 4-byte thumbnail in its 10, a2 none.
+  it('answers the thread, naming no staff member, with removed attachments marked and each file its own size', async () => {
     const w = await world();
     const response = await w.call('/support-api/ticket');
     expect(response.status).toBe(200);
@@ -135,7 +155,7 @@ describe('reading a ticket', () => {
           body: 'Help',
           createdAt: 5,
           attachments: [
-            { id: 'a1', mime: 'image/jpeg', bytes: 10, durationMs: null, removed: false },
+            { id: 'a1', mime: 'image/jpeg', bytes: 6, durationMs: null, removed: false },
             { id: 'a2', mime: 'video/mp4', bytes: 20, durationMs: 9000, removed: true },
           ],
         },

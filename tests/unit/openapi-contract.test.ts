@@ -116,6 +116,25 @@ describe('openapi/shydesk.v1.yaml', () => {
     });
   });
 
+  // shyden-labs/shydesk#515: the customer's ticket answer gives each attachment the file's own size.
+  it("documents the customer's ticket answer, each attachment its own size without the thumbnail", () => {
+    const thread = {
+      ticket: { subject: 'It broke', status: 'waiting', createdAt: 5 },
+      messages: [
+        {
+          author: 'customer',
+          body: 'Help',
+          createdAt: 5,
+          attachments: [{ id: 'a1', mime: 'image/jpeg', bytes: 6, durationMs: null, removed: false }],
+        },
+      ],
+    };
+    expect(check('/support-api/ticket', 'get', 200, thread)).toEqual([]);
+    const attachment = spec.components.schemas.SupportAttachment as { properties: { bytes: { type: string; description: string } } };
+    expect(attachment.properties.bytes.type).toBe('integer');
+    expect(attachment.properties.bytes.description).toContain('without its thumbnail');
+  });
+
   it('would catch a response that strays from the spec', () => {
     expect(check(FEED, 'get', 200, { items: [{ id: 't1' }], next_cursor: 1 })).not.toEqual([]);
     expect(check(FEED, 'get', 200, { items: [], next_cursor: 1, extra: true })).not.toEqual([]);
