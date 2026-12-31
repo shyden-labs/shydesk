@@ -420,6 +420,99 @@ describe('POST /support-api/tickets', () => {
     expect(siteverify).toHaveLength(0);
   });
 
+  // A bug is reported by answering the set questions (shyden-labs/shydesk#516 AC1);
+  // `happened` is the Message box, so it is never sent under `bug`.
+  const bugAnswers = (over: Record<string, string> = {}) => ({
+    where: 'Not sure',
+    expected: 'The code arrives.',
+    steps: '1. Open sign-in\n2. Ask for a code',
+    output: '',
+    often: 'Every time',
+    device: 'A web browser on a computer',
+    system: '',
+    version: '',
+    ...over,
+  });
+  const bug = (answers: Record<string, unknown>) => good({ category: 'bug', bug: answers });
+
+  it.each(['where', 'expected', 'steps', 'often', 'device'])('refuses a bug with no %s answer', async (key) => {
+    const { post, statements } = appWith();
+    const response = await post(bug(bugAnswers({ [key]: '  ' })));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ errors: { [`bug.${key}`]: MESSAGES.fieldRequired } });
+    expect(ticketInserts(statements)).toHaveLength(0);
+  });
+
+  it.each([
+    ['often', 'Daily', MESSAGES.fieldChoice],
+    ['where', 'The moon', MESSAGES.fieldChoice],
+    ['device', 'A toaster', MESSAGES.fieldChoice],
+    ['expected', 'e'.repeat(10_001), MESSAGES.messageTooLong],
+    ['steps', 's'.repeat(10_001), MESSAGES.messageTooLong],
+    ['output', 'o'.repeat(10_001), MESSAGES.messageTooLong],
+    ['system', 's'.repeat(1_001), MESSAGES.fieldTooLong],
+    ['version', 'v'.repeat(1_001), MESSAGES.fieldTooLong],
+  ])('refuses a bad bug %s answer with its own message', async (key, answer, message) => {
+    const { post } = appWith();
+    const response = await post(bug(bugAnswers({ [key]: answer })));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ errors: { [`bug.${key}`]: message } });
+  });
+
+  it('lets a long answer up to its limit through', async () => {
+    const { post } = appWith();
+    const response = await post(bug(bugAnswers({ steps: 's'.repeat(10_000), version: 'v'.repeat(1_000) })));
+    expect(response.status).toBe(201);
+  });
+
+  it('refuses a bug with no answers at all, naming every required one', async () => {
+    const { post } = appWith();
+    const response = await post(good({ category: 'bug' }));
+    expect(response.status).toBe(400);
+    const required = ['where', 'expected', 'steps', 'often', 'device'];
+    expect(await response.json()).toEqual({
+      errors: Object.fromEntries(required.map((key) => [`bug.${key}`, MESSAGES.fieldRequired])),
+    });
+  });
+
+  it('cannot read bug answers that are not text', async () => {
+    const { post } = appWith();
+    for (const answers of [['Not sure'], 'Not sure', bugAnswers({ often: 3 as unknown as string })]) {
+      const response = await post(bug(answers as Record<string, unknown>));
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: MESSAGES.badRequest });
+    }
+  });
+
+  it('stores each bug answer under its question with the type fields, the output exactly as typed', async () => {
+    const { post, statements } = appWith();
+    const output = '  Error 42\n    at signIn ';
+    const response = await post(
+      bug(bugAnswers({ where: ' Something else ', output, system: ' Android 15 ', version: '', happened: 'dropped', Extra: 'dropped' })),
+    );
+    expect(response.status).toBe(201);
+    const values = ticketInserts(statements)[0]?.values ?? [];
+    expect(values[6]).toBe(
+      JSON.stringify({
+        Device: 'Pixel 9',
+        'Where did it go wrong?': 'Something else',
+        'What did you expect to happen?': 'The code arrives.',
+        'What steps lead to it?': '1. Open sign-in\n2. Ask for a code',
+        'Any message or output, exactly as shown': output,
+        'How often does it happen?': 'Every time',
+        'Device or computer': 'A web browser on a computer',
+        'System and version, such as Android 15 or Windows 11': 'Android 15',
+      }),
+    );
+  });
+
+  it('takes no bug answers for any other category', async () => {
+    const { post, statements } = appWith();
+    const response = await post(good({ bug: bugAnswers({ steps: '' }) }));
+    expect(response.status).toBe(201);
+    expect(ticketInserts(statements)[0]?.values[6]).toBe(JSON.stringify({ Device: 'Pixel 9' }));
+  });
+
   it('treats a field sent as something other than text as empty', async () => {
     const { post } = appWith();
     const response = await post(good({ email: 42 }));
