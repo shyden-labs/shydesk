@@ -54,6 +54,39 @@ const config = {
     },
   ],
   categories: ['question', 'bug', 'mystery'],
+  // The set questions a bug report asks (shyden-labs/shydesk#516), as the API resolves them: `where` is the product's own list.
+  bug: {
+    questions: [
+      {
+        key: 'where',
+        label: 'Where did it go wrong?',
+        kind: 'select',
+        required: true,
+        options: ['The shop', 'Not sure'],
+        words: { id: { options: ['Toko', 'Tidak yakin'] } },
+      },
+      { key: 'happened', label: 'What happened?', kind: 'textarea', required: true },
+      { key: 'expected', label: 'What did you expect to happen?', kind: 'textarea', required: true },
+      { key: 'steps', label: 'What steps lead to it?', kind: 'textarea', required: true },
+      { key: 'output', label: 'Any message or output, exactly as shown', kind: 'textarea', required: false },
+      {
+        key: 'often',
+        label: 'How often does it happen?',
+        kind: 'select',
+        required: true,
+        options: ['Every time', 'Sometimes', 'Once so far'],
+      },
+      {
+        key: 'device',
+        label: 'Device or computer',
+        kind: 'select',
+        required: true,
+        options: ['Not sure', 'A web browser on a computer', 'A web browser on a phone or tablet'],
+      },
+      { key: 'system', label: 'System and version, such as Android 15 or Windows 11', kind: 'input', required: false },
+      { key: 'version', label: 'App or tool version', kind: 'input', required: false },
+    ],
+  },
   maxAttachments: 2,
   maxVideoSeconds: 30,
   turnstileSiteKey: 'site-key',
@@ -235,7 +268,23 @@ describe('the contact form', () => {
 
   it('draws every field labelled, each error line named by its control, and the product type extras', async () => {
     const { root, fields } = await contact();
-    expect(Object.keys(fields)).toEqual(['Email', 'Subject', 'Category', 'Message', 'Order', 'Platform', 'Mood']);
+    expect(Object.keys(fields)).toEqual([
+      'Email',
+      'Subject',
+      'Category',
+      'Where did it go wrong?',
+      'Message',
+      'What did you expect to happen?',
+      'What steps lead to it?',
+      'Any message or output, exactly as shown',
+      'How often does it happen?',
+      'Device or computer',
+      'System and version, such as Android 15 or Windows 11',
+      'App or tool version',
+      'Order',
+      'Platform',
+      'Mood',
+    ]);
     expect(fields.Email?.getAttribute('type')).toBe('email');
     expect(fields.Email?.hasAttribute('required')).toBe(true);
     expect(fields.Subject?.getAttribute('maxlength')).toBe('150');
@@ -339,7 +388,7 @@ describe('the contact form', () => {
     view.options.callback('token-1');
     Object.assign(view.fields.Email ?? {}, { value: 'a@example.com' });
     Object.assign(view.fields.Subject ?? {}, { value: 'Locked out' });
-    Object.assign(view.fields.Category ?? {}, { value: 'bug' });
+    Object.assign(view.fields.Category ?? {}, { value: 'question' });
     Object.assign(view.fields.Message ?? {}, { value: 'It says no' });
     Object.assign(view.fields.Order ?? {}, { value: 'A-1' });
     Object.assign(view.fields.Platform ?? {}, { value: 'iOS' });
@@ -356,7 +405,7 @@ describe('the contact form', () => {
     expect(sent('tickets')).toEqual({
       email: 'a@example.com',
       subject: 'Locked out',
-      category: 'bug',
+      category: 'question',
       message: 'It says no',
       fields: { Order: 'A-1', Platform: 'iOS', Mood: '' },
       attachmentIds: [],
@@ -495,6 +544,147 @@ describe('the contact form', () => {
       expect(view.status()).toBe('The request could not be sent. Try again.');
     }, SETTLE);
     expect(view.send?.disabled).toBe(false);
+  });
+
+  // shyden-labs/shydesk#516: a bug report asks its set questions, and only a bug report.
+  describe('the bug questions', () => {
+    const BUG = [
+      'Where did it go wrong?',
+      'What did you expect to happen?',
+      'What steps lead to it?',
+      'Any message or output, exactly as shown',
+      'How often does it happen?',
+      'Device or computer',
+      'System and version, such as Android 15 or Windows 11',
+      'App or tool version',
+    ];
+    const shown = (control: Element | undefined) => control?.closest('.field')?.hasAttribute('hidden') === false;
+    const messageLabel = (view: { fields: ReturnType<typeof controls> }) => view.fields.Message?.closest('label')?.firstChild?.textContent;
+    const choose = (view: { fields: ReturnType<typeof controls> }, category: string) => {
+      Object.assign(view.fields.Category ?? {}, { value: category });
+      view.fields.Category?.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+
+    it('are shown only while Category is a bug, the Message box then asking what happened', async () => {
+      const view = await contact();
+      expect(view.fields.Category?.value).toBe('question');
+      expect(BUG.filter((label) => shown(view.fields[label]))).toEqual([]);
+      expect(shown(view.fields.Message)).toBe(true);
+      expect(messageLabel(view)).toBe('Message');
+      choose(view, 'bug');
+      expect(BUG.filter((label) => shown(view.fields[label]))).toEqual(BUG);
+      expect(messageLabel(view)).toBe('What happened?');
+      choose(view, 'mystery');
+      expect(BUG.filter((label) => shown(view.fields[label]))).toEqual([]);
+      expect(messageLabel(view)).toBe('Message');
+    });
+
+    it('are shown at once when a bug is the first category', async () => {
+      routes['GET config'] = () => json({ ...config, categories: ['bug', 'question'] });
+      const view = await mount({ product: 'demo', view: 'contact' }, 'Complete the check below to send.');
+      const fields = controls(view.root);
+      expect(BUG.filter((label) => shown(fields[label]))).toEqual(BUG);
+      expect(fields.Message?.closest('label')?.firstChild?.textContent).toBe('What happened?');
+    });
+
+    it('ask each question as its kind, required where the question is', async () => {
+      const { fields } = await contact();
+      const required = BUG.filter((label) => fields[label]?.hasAttribute('required'));
+      expect(required).toEqual([
+        'Where did it go wrong?',
+        'What did you expect to happen?',
+        'What steps lead to it?',
+        'How often does it happen?',
+        'Device or computer',
+      ]);
+      expect([...(fields['Where did it go wrong?']?.options ?? [])].map((one) => [one.value, one.textContent])).toEqual([
+        ['', 'Choose…'],
+        ['The shop', 'The shop'],
+        ['Not sure', 'Not sure'],
+      ]);
+      expect([...(fields['Device or computer']?.options ?? [])].map((one) => one.value)).toEqual([
+        '',
+        'Not sure',
+        'A web browser on a computer',
+        'A web browser on a phone or tablet',
+      ]);
+      for (const label of ['What did you expect to happen?', 'What steps lead to it?', 'Any message or output, exactly as shown']) {
+        expect(fields[label]?.tagName).toBe('TEXTAREA');
+        expect(fields[label]?.getAttribute('maxlength')).toBe('10000');
+      }
+      for (const label of ['System and version, such as Android 15 or Windows 11', 'App or tool version']) {
+        expect(fields[label]?.tagName).toBe('INPUT');
+        expect(fields[label]?.getAttribute('type')).toBe('text');
+        expect(fields[label]?.getAttribute('maxlength')).toBe('1000');
+      }
+    });
+
+    it("show a product's own choices in the product's words for the language", async () => {
+      const t = wordsIn('id');
+      routes['GET config'] = () => json(config);
+      routes['GET /embed-text/id.json'] = () => json(TABLES.id);
+      const { root } = await mount({ product: 'demo', view: 'contact', lang: 'id' }, t('Complete the check below to send.'));
+      const fields = controls(root);
+      expect([...(fields[t('Where did it go wrong?')]?.options ?? [])].map((one) => [one.value, one.textContent])).toEqual([
+        ['', t('Choose…')],
+        ['The shop', 'Toko'],
+        ['Not sure', 'Tidak yakin'],
+      ]);
+      expect([...(fields[t('Device or computer')]?.options ?? [])].map((one) => one.textContent)).toEqual([
+        t('Choose…'),
+        t('Not sure'),
+        t('A web browser on a computer'),
+        t('A web browser on a phone or tablet'),
+      ]);
+    });
+
+    it('send their answers under their keys with a bug, and mark each refused answer', async () => {
+      const view = await contact();
+      view.options.callback('token-1');
+      choose(view, 'bug');
+      Object.assign(view.fields.Email ?? {}, { value: 'a@example.com' });
+      Object.assign(view.fields.Subject ?? {}, { value: 'Locked out' });
+      Object.assign(view.fields.Message ?? {}, { value: 'It says no' });
+      Object.assign(view.fields['Where did it go wrong?'] ?? {}, { value: 'The shop' });
+      Object.assign(view.fields['What did you expect to happen?'] ?? {}, { value: 'To get in' });
+      Object.assign(view.fields['What steps lead to it?'] ?? {}, { value: 'Open, sign in' });
+      Object.assign(view.fields['Any message or output, exactly as shown'] ?? {}, { value: '  Error 7\n' });
+      Object.assign(view.fields['How often does it happen?'] ?? {}, { value: 'Sometimes' });
+      Object.assign(view.fields['Device or computer'] ?? {}, { value: 'Not sure' });
+      Object.assign(view.fields['System and version, such as Android 15 or Windows 11'] ?? {}, { value: 'Android 15' });
+      Object.assign(view.fields['App or tool version'] ?? {}, { value: '1.2' });
+      routes['POST tickets'] = () => json({ errors: { 'bug.where': 'Pick one of the choices.', 'bug.version': 'Too long.' } }, 400);
+      submit(view.form);
+      await vi.waitFor(() => {
+        expect(view.status()).toBe('Check the fields marked below.');
+      }, SETTLE);
+      expect(sent('tickets')).toMatchObject({
+        category: 'bug',
+        message: 'It says no',
+        bug: {
+          where: 'The shop',
+          expected: 'To get in',
+          steps: 'Open, sign in',
+          output: '  Error 7\n',
+          often: 'Sometimes',
+          device: 'Not sure',
+          system: 'Android 15',
+          version: '1.2',
+        },
+      });
+      const errorOf = (name: string) => view.root.getElementById(view.fields[name]?.getAttribute('aria-describedby') ?? '')?.textContent;
+      expect(errorOf('Where did it go wrong?')).toBe('Pick one of the choices.');
+      expect(errorOf('App or tool version')).toBe('Too long.');
+      expect(errorOf('What steps lead to it?')).toBe('');
+      choose(view, 'question');
+      view.options.callback('token-2');
+      routes['POST tickets'] = () => json({ error: 'Too many requests.' }, 429);
+      submit(view.form);
+      await vi.waitFor(() => {
+        expect(view.status()).toBe('Too many requests.');
+      }, SETTLE);
+      expect(Object.keys(sent('tickets') as object)).not.toContain('bug');
+    });
   });
 
   describe('attachments', () => {
@@ -1469,7 +1659,33 @@ describe('the page language', () => {
     const { root, piece, status } = await mount({ product: 'demo', view: 'contact', lang }, t('Complete the check below to send.'));
     expect(fileButtonWords(root)).toBe(t('Photos and videos'));
     const fields = controls(root);
-    expect(Object.keys(fields)).toEqual([t('Email'), t('Subject'), t('Category'), t('Message'), 'Order', 'Platform', 'Mood']);
+    expect(Object.keys(fields)).toEqual([
+      t('Email'),
+      t('Subject'),
+      t('Category'),
+      t('Where did it go wrong?'),
+      t('Message'),
+      t('What did you expect to happen?'),
+      t('What steps lead to it?'),
+      t('Any message or output, exactly as shown'),
+      t('How often does it happen?'),
+      t('Device or computer'),
+      t('System and version, such as Android 15 or Windows 11'),
+      t('App or tool version'),
+      'Order',
+      'Platform',
+      'Mood',
+    ]);
+    const often = [...(fields[t('How often does it happen?')]?.options ?? [])].map((one) => [one.value, one.textContent]);
+    expect(often).toEqual([
+      ['', t('Choose…')],
+      ['Every time', t('Every time')],
+      ['Sometimes', t('Sometimes')],
+      ['Once so far', t('Once so far')],
+    ]);
+    Object.assign(fields[t('Category')] ?? {}, { value: 'bug' });
+    fields[t('Category')]?.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(fields[t('Message')]?.closest('label')?.firstChild?.textContent).toBe(t('What happened?'));
     const options = [...(fields[t('Category')]?.options ?? [])].map((one) => [one.value, one.textContent]);
     expect(options).toEqual([
       ['question', t('Question')],
