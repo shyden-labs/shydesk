@@ -290,6 +290,18 @@ describe('ticketPage', () => {
     withheld: 0 as const,
   };
 
+  // Steps and error output read as the customer typed them, like the message (shyden-labs/shydesk#523).
+  it("shows each answer with its line breaks and spaces kept, styled as the message's text", async () => {
+    const steps = 'Open it,\n  then press Start.';
+    const output = '  TypeError: theme is undefined  ';
+    const page = await render(
+      ticketPage(view({ ticket: { ...ticket, fields_json: JSON.stringify({ 'What steps lead to it?': steps, Output: output }) } })),
+    );
+    expect(page).toContain(`<dt>What steps lead to it?</dt>\n              <dd class="body">${steps}</dd>`);
+    expect(page).toContain(`<dt>Output</dt>\n              <dd class="body">${output}</dd>`);
+    expect(page).toMatch(/\.body \{\s*white-space: pre-wrap;/);
+  });
+
   it('names each stored attachment by kind and size, on its own message', async () => {
     const page = await render(
       ticketPage(

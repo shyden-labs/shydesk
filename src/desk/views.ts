@@ -603,7 +603,7 @@ export const ticketPage = (d: TicketData): Page => {
         ${fieldsOf(d.ticket.fields_json).map(
           ([name, value]) =>
             html`<dt>${name}</dt>
-              <dd>${value}</dd>`,
+              <dd class="body">${value}</dd>`,
         )}
       </dl>
       ${d.report ? reportSection(d.report, d.ticket.id, d.isAdmin === true) : ''}
