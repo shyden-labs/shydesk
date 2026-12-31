@@ -584,7 +584,8 @@ describe('the contact form', () => {
       const view = await mount({ product: 'demo', view: 'contact' }, 'Complete the check below to send.');
       const fields = controls(view.root);
       expect(BUG.filter((label) => shown(fields[label]))).toEqual(BUG);
-      expect(fields.Message?.closest('label')?.firstChild?.textContent).toBe('What happened?');
+      expect(fields['What happened?']?.tagName).toBe('TEXTAREA');
+      expect(fields.Message).toBeUndefined();
     });
 
     it('ask each question as its kind, required where the question is', async () => {
@@ -1786,7 +1787,7 @@ describe('the page language', () => {
     const t = words('id');
     const { root } = await mount({ product: 'demo', view: 'contact', lang: 'id' }, t('Complete the check below to send.'));
     const shown = controls(root);
-    expect(Object.keys(shown).slice(4)).toEqual(['Pesanan', 'Sistem']);
+    expect(Object.keys(shown).slice(12)).toEqual(['Pesanan', 'Sistem']);
     const choices = [...(shown.Sistem?.options ?? [])].map((one) => [one.value, one.textContent]);
     expect(choices).toEqual([
       ['', t('Choose…')],
@@ -1803,6 +1804,6 @@ describe('the page language', () => {
     expect(sent('tickets')).toMatchObject({ fields: { Order: 'A-1', Platform: 'Other' }, language: 'id' });
 
     const thai = await mount({ product: 'demo', view: 'contact', lang: 'th' }, words('th')('Complete the check below to send.'));
-    expect(Object.keys(controls(thai.root)).slice(4)).toEqual(['Order', 'ระบบ']);
+    expect(Object.keys(controls(thai.root)).slice(12)).toEqual(['Order', 'ระบบ']);
   });
 });
