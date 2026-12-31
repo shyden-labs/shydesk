@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { TABLES } from '../fixtures/customer-words.ts';
+import { BUG_QUESTIONS, DEFAULT_BUG_LISTS, HOW_OFTEN } from '../../src/customer/bug-questions.ts';
 import { MESSAGES } from '../../src/customer/messages.ts';
 
 // The shared piece's words in each language (shyden-labs/shydesk#309 AC1, AC2).
@@ -18,7 +19,9 @@ function valuesOf(name: string): string[] {
 const VIEWER = [...(/const WORDS = \{\n([\s\S]*?)\n\};/.exec(read('embed-viewer.js'))?.[1] ?? '').matchAll(/: '(.*)',$/gm)].map(
   (m) => m[1] as string,
 );
-const SHOWN = [...new Set([...valuesOf('TEXT'), ...valuesOf('CATEGORY_LABELS'), ...VIEWER, ...Object.values(MESSAGES)])].sort();
+/** A bug report's questions and the shared choices, which the server sends in English (shyden-labs/shydesk#516). */
+const BUG = [...BUG_QUESTIONS.map((q) => q.label), ...HOW_OFTEN, ...DEFAULT_BUG_LISTS.where, ...DEFAULT_BUG_LISTS.device];
+const SHOWN = [...new Set([...valuesOf('TEXT'), ...valuesOf('CATEGORY_LABELS'), ...VIEWER, ...Object.values(MESSAGES), ...BUG])].sort();
 
 const slots = (text: string) => (text.match(/\{\w+\}/g) ?? []).sort();
 /** I, me, my, we, us and our in each language: Shyden Labs is never said to be a team, or alone. */
@@ -35,7 +38,17 @@ describe('the tables', () => {
   });
 
   it('finds the words of the piece, its categories and its viewer', () => {
-    expect(SHOWN).toEqual(expect.arrayContaining(['Send', 'Payment', 'Close viewer', 'Enter a message.', 'Open photo {n}']));
+    expect(SHOWN).toEqual(
+      expect.arrayContaining([
+        'Send',
+        'Payment',
+        'Close viewer',
+        'Enter a message.',
+        'Open photo {n}',
+        'What steps lead to it?',
+        'Once so far',
+      ]),
+    );
   });
 
   it.each(LANGUAGES)('%s translates every line a customer can be shown, and nothing else', (language) => {
