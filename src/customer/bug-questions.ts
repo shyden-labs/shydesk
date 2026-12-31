@@ -18,4 +18,21 @@ export interface BugQuestion {
   options?: readonly string[];
 }
 
-export const BUG_QUESTIONS: readonly BugQuestion[] = [];
+/** How often a bug happens: the same three choices for every product. */
+export const HOW_OFTEN: readonly string[] = ['Every time', 'Sometimes', 'Once so far'];
+
+/**
+ * The questions in the order the form asks them. `happened` is the ticket's
+ * message, so the form's Message box carries it.
+ */
+export const BUG_QUESTIONS: readonly BugQuestion[] = [
+  { key: 'where', label: 'Where did it go wrong?', kind: 'select', required: true },
+  { key: 'happened', label: 'What happened?', kind: 'textarea', required: true },
+  { key: 'expected', label: 'What did you expect to happen?', kind: 'textarea', required: true },
+  { key: 'steps', label: 'What steps lead to it?', kind: 'textarea', required: true },
+  { key: 'output', label: 'Any message or output, exactly as shown', kind: 'textarea', required: false },
+  { key: 'often', label: 'How often does it happen?', kind: 'select', required: true, options: HOW_OFTEN },
+  { key: 'device', label: 'Device or computer', kind: 'select', required: true },
+  { key: 'system', label: 'System and version, such as Android 15 or Windows 11', kind: 'input', required: false },
+  { key: 'version', label: 'App or tool version', kind: 'input', required: false },
+];
