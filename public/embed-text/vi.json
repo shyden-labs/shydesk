@@ -91,5 +91,20 @@
   "Messages are kept for {text} days, and photos and videos for {attachments} days, after the request is closed.": "Sau khi yêu cầu được đóng, tin nhắn được lưu {text} ngày, ảnh và video được lưu {attachments} ngày.",
   "They may be kept longer when the law requires it. After that, only a record without the text stays.": "Tin nhắn và tệp có thể được lưu lâu hơn khi pháp luật yêu cầu. Sau đó, chỉ còn lại một bản ghi không kèm nội dung tin nhắn.",
   "Privacy notice": "Thông báo quyền riêng tư",
-  "Privacy policy": "Chính sách quyền riêng tư"
+  "Privacy policy": "Chính sách quyền riêng tư",
+  "Where did it go wrong?": "Sự cố xảy ra ở đâu?",
+  "What happened?": "Đã xảy ra chuyện gì?",
+  "What did you expect to happen?": "Điều lẽ ra phải xảy ra là gì?",
+  "What steps lead to it?": "Những bước nào dẫn đến sự cố?",
+  "Any message or output, exactly as shown": "Thông báo hoặc kết quả hiển thị (nếu có), ghi đúng nguyên văn",
+  "How often does it happen?": "Sự cố xảy ra thường xuyên đến mức nào?",
+  "Device or computer": "Thiết bị hoặc máy tính",
+  "System and version, such as Android 15 or Windows 11": "Hệ điều hành và phiên bản, ví dụ Android 15 hoặc Windows 11",
+  "App or tool version": "Phiên bản ứng dụng hoặc công cụ",
+  "Every time": "Lần nào cũng bị",
+  "Sometimes": "Thỉnh thoảng",
+  "Once so far": "Mới xảy ra một lần",
+  "Not sure": "Không chắc chắn",
+  "A web browser on a computer": "Trình duyệt web trên máy tính",
+  "A web browser on a phone or tablet": "Trình duyệt web trên điện thoại hoặc máy tính bảng"
 }

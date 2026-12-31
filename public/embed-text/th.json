@@ -91,5 +91,20 @@
   "Messages are kept for {text} days, and photos and videos for {attachments} days, after the request is closed.": "หลังจากปิดคำขอ ข้อความจะถูกเก็บไว้ {text} วัน ส่วนรูปภาพและวิดีโอ {attachments} วัน",
   "They may be kept longer when the law requires it. After that, only a record without the text stays.": "ข้อความและไฟล์อาจถูกเก็บไว้นานขึ้นหากกฎหมายกำหนดให้เก็บ หลังจากนั้นจะเก็บไว้เพียงบันทึกที่ไม่มีเนื้อหาข้อความ",
   "Privacy notice": "ประกาศความเป็นส่วนตัว",
-  "Privacy policy": "นโยบายความเป็นส่วนตัว"
+  "Privacy policy": "นโยบายความเป็นส่วนตัว",
+  "Where did it go wrong?": "เกิดปัญหาที่ส่วนใด",
+  "What happened?": "เกิดอะไรขึ้น",
+  "What did you expect to happen?": "คาดว่าควรจะเกิดอะไรขึ้น",
+  "What steps lead to it?": "ขั้นตอนใดที่ทำให้เกิดปัญหานี้",
+  "Any message or output, exactly as shown": "ข้อความหรือผลลัพธ์ที่แสดง (ถ้ามี) ให้ตรงตามที่ปรากฏ",
+  "How often does it happen?": "เกิดขึ้นบ่อยแค่ไหน",
+  "Device or computer": "อุปกรณ์หรือคอมพิวเตอร์",
+  "System and version, such as Android 15 or Windows 11": "ระบบและเวอร์ชัน เช่น Android 15 หรือ Windows 11",
+  "App or tool version": "เวอร์ชันของแอปหรือเครื่องมือ",
+  "Every time": "ทุกครั้ง",
+  "Sometimes": "บางครั้ง",
+  "Once so far": "เพิ่งเกิดครั้งเดียว",
+  "Not sure": "ไม่แน่ใจ",
+  "A web browser on a computer": "เว็บเบราว์เซอร์บนคอมพิวเตอร์",
+  "A web browser on a phone or tablet": "เว็บเบราว์เซอร์บนโทรศัพท์หรือแท็บเล็ต"
 }

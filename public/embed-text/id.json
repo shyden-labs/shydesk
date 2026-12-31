@@ -91,5 +91,20 @@
   "Messages are kept for {text} days, and photos and videos for {attachments} days, after the request is closed.": "Pesan disimpan selama {text} hari, serta foto dan video selama {attachments} hari, setelah permintaan ditutup.",
   "They may be kept longer when the law requires it. After that, only a record without the text stays.": "Pesan dan file dapat disimpan lebih lama jika diwajibkan oleh hukum. Setelah itu, hanya catatan data tanpa isi pesannya yang tetap disimpan.",
   "Privacy notice": "Pemberitahuan privasi",
-  "Privacy policy": "Kebijakan privasi"
+  "Privacy policy": "Kebijakan privasi",
+  "Where did it go wrong?": "Di bagian mana masalahnya terjadi?",
+  "What happened?": "Apa yang terjadi?",
+  "What did you expect to happen?": "Apa yang seharusnya terjadi?",
+  "What steps lead to it?": "Langkah apa saja yang menyebabkannya?",
+  "Any message or output, exactly as shown": "Pesan atau keluaran apa pun, persis seperti yang ditampilkan",
+  "How often does it happen?": "Seberapa sering hal ini terjadi?",
+  "Device or computer": "Perangkat atau komputer",
+  "System and version, such as Android 15 or Windows 11": "Sistem dan versinya, misalnya Android 15 atau Windows 11",
+  "App or tool version": "Versi aplikasi atau alat",
+  "Every time": "Setiap kali",
+  "Sometimes": "Kadang-kadang",
+  "Once so far": "Baru sekali",
+  "Not sure": "Tidak yakin",
+  "A web browser on a computer": "Peramban web di komputer",
+  "A web browser on a phone or tablet": "Peramban web di ponsel atau tablet"
 }
