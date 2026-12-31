@@ -510,7 +510,7 @@ describe('pages with saved settings', () => {
     const base = answerFrom(w);
     const { db } = standInDb((sql, values) => {
       if (/FROM ticket_types WHERE product_id = \? AND kind = 'support'/.test(sql))
-        return [{ id: 'shytalk:support', name: 'Help', fields_json: JSON.stringify(FIELDS) }];
+        return [{ id: 'shytalk:support', name: 'Help', fields_json: JSON.stringify(FIELDS), bug_lists_json: '{}' }];
       if (/FROM canned_replies/.test(sql)) return [{ id: 'c1', type_id: null, name: 'Thanks', body: 'Thanks for writing.' }];
       if (/FROM api_keys/.test(sql)) return [{ hash: 'f'.repeat(64), label: 'Old feed', created_at: 1, revoked_at: 2 }];
       return base(sql, values);
