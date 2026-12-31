@@ -21,6 +21,18 @@ export interface BugQuestion {
 /** How often a bug happens: the same three choices for every product. */
 export const HOW_OFTEN: readonly string[] = ['Every time', 'Sometimes', 'Once so far'];
 
+/** The choices a bug's `where` and `device` questions offer. */
+export interface BugLists {
+  where: readonly string[];
+  device: readonly string[];
+}
+
+/** The lists a product that has set none of its own offers. */
+export const DEFAULT_BUG_LISTS: BugLists = {
+  where: ['Not sure', 'Something else'],
+  device: ['Not sure', 'A web browser on a computer', 'A web browser on a phone or tablet'],
+};
+
 /**
  * The questions in the order the form asks them. `happened` is the ticket's
  * message, so the form's Message box carries it.

@@ -8,6 +8,7 @@ import { testSiteReply, ticketPageFor } from '../tickets/test-site.ts';
 import { isTestTicket, TEST_TICKET_CLEAR_MS, type TestTicketSetting } from '../tickets/test-tickets.ts';
 import type { TimerEnv } from '../tickets/status.ts';
 import { verifyTurnstile, type Fetch } from '../turnstile.ts';
+import { BUG_QUESTIONS, DEFAULT_BUG_LISTS, type BugLists } from './bug-questions.ts';
 import { MESSAGES } from './messages.ts';
 import { requireProductOrigin } from './origin.ts';
 import { isEmailAddress } from '../email-address.ts';
@@ -95,6 +96,38 @@ function fieldErrors(fields: SupportField[], given: Record<string, string>, erro
   return kept;
 }
 
+/** Answers kept as long as a message: steps and output can run long. */
+const LONG_ANSWERS: ReadonlySet<string> = new Set(['expected', 'steps', 'output']);
+
+/**
+ * A bug report's answers to the set questions (shyden-labs/shydesk#516), keyed by
+ * their English question, with an error per bad answer under `bug.<key>`. The
+ * output is kept exactly as typed; `happened` is the message, so it is not read here.
+ */
+function bugAnswerErrors(given: Record<string, string>, lists: BugLists, errors: Record<string, string>): Record<string, string> {
+  const kept: Record<string, string> = {};
+  for (const question of BUG_QUESTIONS) {
+    if (question.key === 'happened') continue;
+    const raw = given[question.key] ?? '';
+    const value = question.key === 'output' ? raw : raw.trim();
+    const key = `bug.${question.key}`;
+    if (value.trim() === '') {
+      if (question.required) errors[key] = MESSAGES.fieldRequired;
+      continue;
+    }
+    const options = question.options ?? (question.key in lists ? lists[question.key as keyof BugLists] : undefined);
+    if (LONG_ANSWERS.has(question.key)) {
+      if (value.length > MAX_MESSAGE) errors[key] = MESSAGES.messageTooLong;
+    } else if (value.length > MAX_FIELD) errors[key] = MESSAGES.fieldTooLong;
+    else if (options !== undefined && !options.includes(value)) errors[key] = MESSAGES.fieldChoice;
+    kept[question.label] = value;
+  }
+  return kept;
+}
+
+const isTextRecord = (value: unknown): value is Record<string, string> =>
+  isRecord(value) && Object.values(value).every((v) => typeof v === 'string');
+
 /** The request, or every field-level error at once, or that it could not be read at all. */
 function parse(body: unknown, type: TicketType): Parsed {
   if (!isRecord(body)) return { ok: false, unreadable: true };
@@ -102,6 +135,9 @@ function parse(body: unknown, type: TicketType): Parsed {
   const attachmentIds = body.attachmentIds ?? [];
   if (!isRecord(fields) || Object.values(fields).some((v) => typeof v !== 'string')) return { ok: false, unreadable: true };
   if (!Array.isArray(attachmentIds) || attachmentIds.some((v) => typeof v !== 'string')) return { ok: false, unreadable: true };
+  const isBug = body.category === 'bug';
+  const bug = body.bug ?? {};
+  if (isBug && !isTextRecord(bug)) return { ok: false, unreadable: true };
   const errors: Record<string, string> = {};
   const value: Request = {
     email: text(body.email).toLowerCase(),
@@ -121,6 +157,7 @@ function parse(body: unknown, type: TicketType): Parsed {
   if (value.message === '') errors.message = MESSAGES.messageRequired;
   else if (value.message.length > MAX_MESSAGE) errors.message = MESSAGES.messageTooLong;
   value.fields = fieldErrors(type.fields, fields as Record<string, string>, errors);
+  if (isBug) Object.assign(value.fields, bugAnswerErrors(bug as Record<string, string>, DEFAULT_BUG_LISTS, errors));
   if (value.attachmentIds.length > MAX_ATTACHMENTS) errors.attachmentIds = MESSAGES.tooManyAttachments;
   if (value.turnstileToken === '') errors.turnstileToken = MESSAGES.turnstile;
   return Object.keys(errors).length > 0 ? { ok: false, errors } : { ok: true, value };
