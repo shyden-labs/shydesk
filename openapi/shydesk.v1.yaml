@@ -778,7 +778,7 @@ components:
     SupportConfig:
       type: object
       additionalProperties: false
-      required: [product, types, categories, turnstileSiteKey, maxAttachments, maxVideoSeconds, privacy, keepDays]
+      required: [product, types, categories, bug, turnstileSiteKey, maxAttachments, maxVideoSeconds, privacy, keepDays]
       properties:
         product:
           type: object
@@ -811,6 +811,18 @@ components:
           items:
             type: string
             enum: [question, bug, account, payment, other]
+        bug:
+          type: object
+          description: >-
+            The set questions the form asks, in order, when Category is `bug` (shyden-labs/shydesk#516). `happened` is the
+            Message box; every other answer is sent under the ticket's `bug`.
+          additionalProperties: false
+          required: [questions]
+          properties:
+            questions:
+              type: array
+              items:
+                $ref: '#/components/schemas/BugQuestion'
         turnstileSiteKey:
           type: string
         maxAttachments:
@@ -886,6 +898,39 @@ components:
           description: The field's options, in the same order.
           items:
             type: string
+    BugQuestion:
+      type: object
+      additionalProperties: false
+      required: [key, label, kind, required]
+      properties:
+        key:
+          type: string
+          enum: [where, happened, expected, steps, output, often, device, system, version]
+        label:
+          type: string
+          description: The question in English; the shared words translate it.
+        kind:
+          type: string
+          enum: [select, textarea, input]
+        required:
+          type: boolean
+        options:
+          type: array
+          description: A choice list's options in English, the product's own for `where` and `device`.
+          items:
+            type: string
+        words:
+          type: object
+          description: The product's own options in a language, by language; the shared words translate the rest.
+          additionalProperties:
+            type: object
+            additionalProperties: false
+            required: [options]
+            properties:
+              options:
+                type: array
+                items:
+                  type: string
     NewTicket:
       type: object
       required: [email, subject, category, message, turnstileToken]
@@ -908,6 +953,15 @@ components:
           additionalProperties:
             type: string
             maxLength: 1000
+        bug:
+          type: object
+          description: >-
+            A bug report's answers by question key, read only when `category` is `bug` (shyden-labs/shydesk#516): where,
+            expected, steps, often and device are required; output (up to 10,000 characters, kept exactly as typed),
+            system and version are optional. Expected and steps take up to 10,000 characters, the rest 1,000.
+          additionalProperties:
+            type: string
+            maxLength: 10000
         attachmentIds:
           type: array
           maxItems: 10

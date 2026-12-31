@@ -1,6 +1,7 @@
 import type { D1Database } from '@cloudflare/workers-types';
 import type { Role } from './auth/staff.ts';
 import { base64url } from './base64url.ts';
+import type { BugListsSetting } from './customer/bug-questions.ts';
 import { isEmailAddress } from './email-address.ts';
 
 /**
@@ -279,12 +280,15 @@ export interface TicketTypeInput {
   productId: string;
   name: string;
   fields: SupportField[];
+  bugLists: BugListsSetting;
 }
 
 export interface TicketType {
   id: string;
   name: string;
   fields: SupportField[];
+  /** The product's own lists for a bug report's where and device questions. */
+  bugLists: BugListsSetting;
 }
 
 /** Each product has one support type in Release 1; its id is fixed by the product. */
@@ -307,10 +311,10 @@ export async function saveTicketType(db: D1Database, t: TicketTypeInput): Promis
   refuseIfAny(errors);
   await db
     .prepare(
-      `INSERT INTO ticket_types (id, product_id, kind, name, fields_json, reasons_json, enabled) VALUES (?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT (id) DO UPDATE SET name = excluded.name, fields_json = excluded.fields_json`,
+      `INSERT INTO ticket_types (id, product_id, kind, name, fields_json, reasons_json, enabled, bug_lists_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (id) DO UPDATE SET name = excluded.name, fields_json = excluded.fields_json, bug_lists_json = excluded.bug_lists_json`,
     )
-    .bind(supportTypeId(t.productId), t.productId, 'support', t.name.trim(), JSON.stringify(t.fields), '[]', 1)
+    .bind(supportTypeId(t.productId), t.productId, 'support', t.name.trim(), JSON.stringify(t.fields), '[]', 1, JSON.stringify(t.bugLists))
     .run();
 }
 
@@ -326,10 +330,17 @@ export async function productsWithoutType(db: D1Database): Promise<{ id: string;
 
 export async function getTicketType(db: D1Database, productId: string): Promise<TicketType | null> {
   const row = await db
-    .prepare("SELECT id, name, fields_json FROM ticket_types WHERE product_id = ? AND kind = 'support'")
+    .prepare("SELECT id, name, fields_json, bug_lists_json FROM ticket_types WHERE product_id = ? AND kind = 'support'")
     .bind(productId)
-    .first<{ id: string; name: string; fields_json: string }>();
-  return row ? { id: row.id, name: row.name, fields: JSON.parse(row.fields_json) as SupportField[] } : null;
+    .first<{ id: string; name: string; fields_json: string; bug_lists_json: string }>();
+  return row
+    ? {
+        id: row.id,
+        name: row.name,
+        fields: JSON.parse(row.fields_json) as SupportField[],
+        bugLists: JSON.parse(row.bug_lists_json) as BugListsSetting,
+      }
+    : null;
 }
 
 export interface CannedInput {

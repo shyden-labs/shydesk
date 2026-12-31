@@ -39,6 +39,8 @@ export interface TicketTypeRow {
   fields_json: string;
   reasons_json: string;
   enabled: 0 | 1;
+  // migrations/0012_bug_lists.sql (shyden-labs/shydesk#516).
+  bug_lists_json: string;
 }
 
 export interface StaffRow {

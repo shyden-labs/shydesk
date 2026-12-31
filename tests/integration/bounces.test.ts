@@ -74,7 +74,7 @@ describe('bounces on D1', () => {
       },
       1000,
     );
-    await saveTicketType(db, { productId: 'it-bn', name: 'Support', fields: [] });
+    await saveTicketType(db, { productId: 'it-bn', name: 'Support', fields: [], bugLists: {} });
     const first = '1a1a1a1a-0000-4000-8000-000000000001';
     const gone = '1a1a1a1a-0000-4000-8000-000000000002';
     await seed('it-bn-t1', first, 'open');

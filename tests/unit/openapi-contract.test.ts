@@ -248,7 +248,8 @@ const FIELDS_JSON = JSON.stringify([
 async function customer(method: 'GET' | 'POST', url: string, body?: unknown, counted = 1, secret: string | null = 's') {
   const answer: Answer = (sql, values) => {
     if (sql.includes('FROM products')) return values[0] === 'shytalk' ? [PRODUCT] : [];
-    if (sql.includes('FROM ticket_types')) return [{ id: 'shytalk:support', name: 'Support', fields_json: FIELDS_JSON }];
+    if (sql.includes('FROM ticket_types'))
+      return [{ id: 'shytalk:support', name: 'Support', fields_json: FIELDS_JSON, bug_lists_json: '{}' }];
     if (sql.includes('INSERT INTO counters') && String(values[0]).startsWith('contact:')) return [{ value: counted }];
     if (sql.includes('INSERT INTO counters')) return [{ value: 1 }];
     return [];
@@ -282,7 +283,17 @@ async function startUpload(body: unknown, counted: number): Promise<{ status: nu
   return { status: response.status, body: (await response.json()) as unknown };
 }
 
-const TICKET = { email: 'a@b.co', subject: 'S', category: 'bug', message: 'M', fields: {}, attachmentIds: [], turnstileToken: 't' };
+/** A bug report, with the answers its set questions need (shyden-labs/shydesk#516). */
+const TICKET = {
+  email: 'a@b.co',
+  subject: 'S',
+  category: 'bug',
+  message: 'M',
+  fields: {},
+  bug: { where: 'Not sure', expected: 'E', steps: 'S', often: 'Every time', device: 'Not sure' },
+  attachmentIds: [],
+  turnstileToken: 't',
+};
 
 describe('openapi/shydesk.v1.yaml for the customer API', () => {
   it.each([

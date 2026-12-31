@@ -91,5 +91,20 @@
   "Messages are kept for {text} days, and photos and videos for {attachments} days, after the request is closed.": "请求关闭后，消息保留 {text} 天，照片和视频保留 {attachments} 天。",
   "They may be kept longer when the law requires it. After that, only a record without the text stays.": "如法律要求，保留时间可能更长。此后，只保留一条不含文本的记录。",
   "Privacy notice": "隐私声明",
-  "Privacy policy": "隐私政策"
+  "Privacy policy": "隐私政策",
+  "Where did it go wrong?": "问题出在哪里？",
+  "What happened?": "发生了什么？",
+  "What did you expect to happen?": "原本预期会发生什么？",
+  "What steps lead to it?": "哪些步骤会导致这个问题？",
+  "Any message or output, exactly as shown": "显示的消息或输出（如有），请原样填写",
+  "How often does it happen?": "多久发生一次？",
+  "Device or computer": "设备或电脑",
+  "System and version, such as Android 15 or Windows 11": "系统及版本，例如 Android 15 或 Windows 11",
+  "App or tool version": "应用或工具的版本",
+  "Every time": "每次都会",
+  "Sometimes": "有时会",
+  "Once so far": "目前只发生过一次",
+  "Not sure": "不确定",
+  "A web browser on a computer": "电脑上的网页浏览器",
+  "A web browser on a phone or tablet": "手机或平板电脑上的网页浏览器"
 }

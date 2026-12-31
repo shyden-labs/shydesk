@@ -44,6 +44,19 @@ export async function type(page: Page, label: string, text: string): Promise<voi
   if (mismatch !== undefined) throw new Error(mismatch);
 }
 
+/**
+ * Picks `option` in the list named `label` as a person does: a real click opens it, the option's
+ * words are typed and Enter takes it. Fails naming what the list holds if another option was taken.
+ */
+export async function choose(page: Page, label: string, option: string): Promise<void> {
+  const list = named(page, label);
+  await list.click();
+  await page.keyboard.type(option);
+  await page.keyboard.press('Enter');
+  const taken = await list.evaluate((element) => (element as HTMLSelectElement).selectedOptions[0]?.textContent ?? '');
+  if (taken !== option) throw new Error(`"${label}" holds "${taken}", not "${option}", after a click, its words typed and Enter`);
+}
+
 /** A listener that only keeps the page's file-chooser interception on; each pick waits for its own chooser. */
 function keepIntercepting(): void {
   // Intentionally empty: its presence is what matters.

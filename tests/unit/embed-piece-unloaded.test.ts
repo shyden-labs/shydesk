@@ -53,7 +53,12 @@ async function mount(view: string, until: string) {
 
 describe('a page where Turnstile will not load', () => {
   it('says the form cannot load, and keeps sending impossible', async () => {
-    const config = { product: { id: 'demo', name: 'Demo' }, types: [{ id: 's', name: 'S', fields: [] }], categories: [] };
+    const config = {
+      product: { id: 'demo', name: 'Demo' },
+      types: [{ id: 's', name: 'S', fields: [] }],
+      categories: [],
+      bug: { questions: [] },
+    };
     const privacy = { en: 'https://demo.example/privacy', id: 'https://demo.example/id/privacy' };
     const limits = { maxAttachments: 10, maxVideoSeconds: 30, keepDays: { attachments: 30, text: 365 } };
     route({ config: () => Response.json({ ...config, ...limits, privacy, turnstileSiteKey: 'k' }) });

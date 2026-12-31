@@ -20,6 +20,7 @@ describe('the script', () => {
       product: { id: 'demo', name: 'Demo' },
       types: [{ id: 's', name: 'S', fields: [] }],
       categories: [],
+      bug: { questions: [] },
       maxAttachments: 10,
       maxVideoSeconds: 30,
       turnstileSiteKey: 'k',

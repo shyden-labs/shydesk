@@ -28,6 +28,7 @@ export const MIGRATIONS = [
   'migrations/0009_attachment_thumb_bytes.sql',
   'migrations/0010_ticket_language.sql',
   'migrations/0011_product_privacy_urls.sql',
+  'migrations/0012_bug_lists.sql',
 ];
 
 export default async function setup(project: TestProject): Promise<() => Promise<void>> {

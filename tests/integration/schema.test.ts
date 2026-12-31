@@ -47,7 +47,17 @@ describe('tables', () => {
     ]);
   });
   it('ticket_types', async () => {
-    expect(await columnsOf('ticket_types')).toEqual(['id', 'product_id', 'kind', 'name', 'fields_json', 'reasons_json', 'enabled']);
+    expect(await columnsOf('ticket_types')).toEqual([
+      'id',
+      'product_id',
+      'kind',
+      'name',
+      'fields_json',
+      'reasons_json',
+      'enabled',
+      // shyden-labs/shydesk#516 (migration 0012).
+      'bug_lists_json',
+    ]);
   });
   it('staff', async () => {
     expect(await columnsOf('staff')).toEqual(['email', 'role', 'created_at']);

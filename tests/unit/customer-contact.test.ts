@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { contactRoutes, type ContactDeps } from '../../src/customer/contact.ts';
+import { bugQuestionsFor } from '../../src/customer/bug-questions.ts';
 import { MESSAGES } from '../../src/customer/messages.ts';
 import type { SmtpLogin, SmtpMail } from '../../src/mail/smtp.ts';
 import { standInDb, type Statement } from './d1-stand-in.ts';
@@ -34,11 +35,12 @@ const TYPE = {
     { label: 'Device', kind: 'text', required: true },
     { label: 'Plan', kind: 'select', required: false, options: ['Free', 'Plus'] },
   ]),
+  bug_lists_json: '{}',
 };
 
 interface World {
   product?: Record<string, unknown>;
-  type?: typeof TYPE | null;
+  type?: (Omit<typeof TYPE, 'bug_lists_json'> & { bug_lists_json?: string }) | null;
   counts?: { email?: number; ip?: number };
   attachments?: string[];
   turnstile?: { success: boolean; hostname?: string; metadata?: { result_with_testing_key: boolean } };
@@ -131,6 +133,7 @@ describe('GET /support-api/config', () => {
       product: { id: 'shytalk', name: 'ShyTalk' },
       types: [{ id: 'shytalk:support', name: 'Support', fields: JSON.parse(TYPE.fields_json) as unknown }],
       categories: ['question', 'bug', 'account', 'payment', 'other'],
+      bug: { questions: bugQuestionsFor({}) },
       turnstileSiteKey: 'site-key',
       maxAttachments: 10,
       maxVideoSeconds: 30,
@@ -418,6 +421,123 @@ describe('POST /support-api/tickets', () => {
     expect(await response.json()).toEqual({ errors: { [field]: message } });
     expect(ticketInserts(statements)).toHaveLength(0);
     expect(siteverify).toHaveLength(0);
+  });
+
+  // A bug is reported by answering the set questions (shyden-labs/shydesk#516 AC1);
+  // `happened` is the Message box, so it is never sent under `bug`.
+  const bugAnswers = (over: Record<string, string> = {}) => ({
+    where: 'Not sure',
+    expected: 'The code arrives.',
+    steps: '1. Open sign-in\n2. Ask for a code',
+    output: '',
+    often: 'Every time',
+    device: 'A web browser on a computer',
+    system: '',
+    version: '',
+    ...over,
+  });
+  const bug = (answers: Record<string, unknown>) => good({ category: 'bug', bug: answers });
+
+  it.each(['where', 'expected', 'steps', 'often', 'device'])('refuses a bug with no %s answer', async (key) => {
+    const { post, statements } = appWith();
+    const response = await post(bug(bugAnswers({ [key]: '  ' })));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ errors: { [`bug.${key}`]: MESSAGES.fieldRequired } });
+    expect(ticketInserts(statements)).toHaveLength(0);
+  });
+
+  it.each([
+    ['often', 'Daily', MESSAGES.fieldChoice],
+    ['where', 'The moon', MESSAGES.fieldChoice],
+    ['device', 'A toaster', MESSAGES.fieldChoice],
+    ['expected', 'e'.repeat(10_001), MESSAGES.messageTooLong],
+    ['steps', 's'.repeat(10_001), MESSAGES.messageTooLong],
+    ['output', 'o'.repeat(10_001), MESSAGES.messageTooLong],
+    ['system', 's'.repeat(1_001), MESSAGES.fieldTooLong],
+    ['version', 'v'.repeat(1_001), MESSAGES.fieldTooLong],
+  ])('refuses a bad bug %s answer with its own message', async (key, answer, message) => {
+    const { post } = appWith();
+    const response = await post(bug(bugAnswers({ [key]: answer })));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ errors: { [`bug.${key}`]: message } });
+  });
+
+  it('lets a long answer up to its limit through', async () => {
+    const { post } = appWith();
+    const response = await post(bug(bugAnswers({ steps: 's'.repeat(10_000), version: 'v'.repeat(1_000) })));
+    expect(response.status).toBe(201);
+  });
+
+  it('refuses a bug with no answers at all, naming every required one', async () => {
+    const { post } = appWith();
+    const response = await post(good({ category: 'bug' }));
+    expect(response.status).toBe(400);
+    const required = ['where', 'expected', 'steps', 'often', 'device'];
+    expect(await response.json()).toEqual({
+      errors: Object.fromEntries(required.map((key) => [`bug.${key}`, MESSAGES.fieldRequired])),
+    });
+  });
+
+  it('cannot read bug answers that are not text', async () => {
+    const { post } = appWith();
+    for (const answers of [['Not sure'], 'Not sure', bugAnswers({ often: 3 as unknown as string })]) {
+      const response = await post(bug(answers as Record<string, unknown>));
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: MESSAGES.badRequest });
+    }
+  });
+
+  it('stores each bug answer under its question with the type fields, the output exactly as typed', async () => {
+    const { post, statements } = appWith();
+    const output = '  Error 42\n    at signIn ';
+    const response = await post(
+      bug(bugAnswers({ where: ' Something else ', output, system: ' Android 15 ', version: '', happened: 'dropped', Extra: 'dropped' })),
+    );
+    expect(response.status).toBe(201);
+    const values = ticketInserts(statements)[0]?.values ?? [];
+    expect(values[6]).toBe(
+      JSON.stringify({
+        Device: 'Pixel 9',
+        'Where did it go wrong?': 'Something else',
+        'What did you expect to happen?': 'The code arrives.',
+        'What steps lead to it?': '1. Open sign-in\n2. Ask for a code',
+        'Any message or output, exactly as shown': output,
+        'How often does it happen?': 'Every time',
+        'Device or computer': 'A web browser on a computer',
+        'System and version, such as Android 15 or Windows 11': 'Android 15',
+      }),
+    );
+  });
+
+  // A product's own where and device lists (shyden-labs/shydesk#516 AC3).
+  const OWN_LISTS = { where: ['Chat', 'Profile'], device: ['An Android phone'], words: { id: { where: ['Obrolan', 'Profil'] } } };
+
+  it("answers the bug questions with the product's own lists", async () => {
+    const { config } = appWith({ type: { ...TYPE, bug_lists_json: JSON.stringify(OWN_LISTS) } });
+    const body = (await (await config()).json()) as { bug: unknown };
+    expect(body.bug).toEqual({ questions: bugQuestionsFor(OWN_LISTS) });
+  });
+
+  it('answers the bug questions with the default lists while the product has no support type', async () => {
+    const { config } = appWith({ type: null });
+    const body = (await (await config()).json()) as { bug: unknown };
+    expect(body.bug).toEqual({ questions: bugQuestionsFor({}) });
+  });
+
+  it("takes a bug's where and device from the product's own lists and refuses the defaults", async () => {
+    const { post } = appWith({ type: { ...TYPE, bug_lists_json: JSON.stringify(OWN_LISTS) } });
+    const own = await post(bug(bugAnswers({ where: 'Profile', device: 'An Android phone' })));
+    expect(own.status).toBe(201);
+    const defaults = await post(bug(bugAnswers()));
+    expect(defaults.status).toBe(400);
+    expect(await defaults.json()).toEqual({ errors: { 'bug.where': MESSAGES.fieldChoice, 'bug.device': MESSAGES.fieldChoice } });
+  });
+
+  it('takes no bug answers for any other category', async () => {
+    const { post, statements } = appWith();
+    const response = await post(good({ bug: bugAnswers({ steps: '' }) }));
+    expect(response.status).toBe(201);
+    expect(ticketInserts(statements)[0]?.values[6]).toBe(JSON.stringify({ Device: 'Pixel 9' }));
   });
 
   it('treats a field sent as something other than text as empty', async () => {
