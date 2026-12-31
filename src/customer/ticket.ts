@@ -55,6 +55,7 @@ interface AttachmentRow {
   message_id: string;
   mime: string;
   bytes: number;
+  thumb_bytes: number;
   duration_ms: number | null;
   state: string;
 }
@@ -142,7 +143,7 @@ export function ticketRoutes(): Hono<TicketEnv> {
       .bind(ticket.id)
       .all<MessageRow>();
     const { results: attachments } = await c.env.DB.prepare(
-      "SELECT id, message_id, mime, bytes, duration_ms, state FROM attachments WHERE ticket_id = ? AND message_id IS NOT NULL AND state IN ('stored', 'deleted')",
+      "SELECT id, message_id, mime, bytes, thumb_bytes, duration_ms, state FROM attachments WHERE ticket_id = ? AND message_id IS NOT NULL AND state IN ('stored', 'deleted')",
     )
       .bind(ticket.id)
       .all<AttachmentRow>();
@@ -155,7 +156,8 @@ export function ticketRoutes(): Hono<TicketEnv> {
         .map((attachment) => ({
           id: attachment.id,
           mime: attachment.mime,
-          bytes: attachment.bytes,
+          // `bytes` counts the thumbnail too (src/uploads/routes.ts); the customer sees the file's own size (shyden-labs/shydesk#515).
+          bytes: attachment.bytes - attachment.thumb_bytes,
           durationMs: attachment.duration_ms,
           removed: attachment.state === 'deleted',
         })),

@@ -413,6 +413,10 @@ paths:
       responses:
         '200':
           description: The ticket and its messages, with attachments marked when removed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportTicket'
         '404':
           description: The link is no longer valid, or belongs to another product.
   /support-api/ticket/reply:
@@ -1120,6 +1124,48 @@ components:
           description: One message per field, keyed by field name (`fields.<label>` for extra fields).
           additionalProperties:
             type: string
+    SupportTicket:
+      type: object
+      additionalProperties: false
+      required: [ticket, messages]
+      properties:
+        ticket:
+          type: object
+          additionalProperties: false
+          required: [subject, status, createdAt]
+          properties:
+            subject: { type: string }
+            status: { type: string }
+            createdAt: { type: integer, description: Milliseconds since 1970-01-01 UTC. }
+        messages:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [author, body, createdAt, attachments]
+            properties:
+              author: { type: string, enum: [customer, staff] }
+              body: { type: string }
+              createdAt: { type: integer, description: Milliseconds since 1970-01-01 UTC. }
+              attachments:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SupportAttachment'
+    SupportAttachment:
+      type: object
+      additionalProperties: false
+      required: [id, mime, bytes, durationMs, removed]
+      properties:
+        id: { type: string }
+        mime: { type: string }
+        bytes:
+          type: integer
+          minimum: 0
+          description: The file's own size in bytes, without its thumbnail.
+        durationMs:
+          type: [integer, 'null']
+          description: A video's length in milliseconds; null for a photo.
+        removed: { type: boolean, description: True once the file has been deleted. }
     Error:
       type: object
       additionalProperties: false
