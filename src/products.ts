@@ -280,6 +280,7 @@ export interface TicketTypeInput {
   productId: string;
   name: string;
   fields: SupportField[];
+  bugLists?: BugListsSetting;
 }
 
 export interface TicketType {

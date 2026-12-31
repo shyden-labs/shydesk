@@ -254,17 +254,28 @@ describe('saveTicketType and getTicketType', () => {
     { label: 'Area', kind: 'select' as const, required: false, options: ['Chat', 'Profile'] },
   ];
 
-  it("writes the product's support type with its fields", async () => {
+  it("writes the product's support type with its fields and bug lists", async () => {
     const { db, statements } = standInDb(productsExist('shytalk'));
-    await saveTicketType(db, { productId: 'shytalk', name: 'Support', fields: FIELDS });
+    const bugLists = { where: ['Chat'], device: ['An iPhone'], words: { id: { where: ['Obrolan'] } } };
+    await saveTicketType(db, { productId: 'shytalk', name: 'Support', fields: FIELDS, bugLists });
     const write = statements.find((s) => s.method === 'run');
     expect(write?.sql).toMatch(/INSERT INTO ticket_types .* ON CONFLICT \(id\) DO UPDATE/s);
-    expect(write?.values).toEqual(['shytalk:support', 'shytalk', 'support', 'Support', JSON.stringify(FIELDS), '[]', 1]);
+    expect(write?.sql).toMatch(/bug_lists_json = excluded\.bug_lists_json/);
+    expect(write?.values).toEqual([
+      'shytalk:support',
+      'shytalk',
+      'support',
+      'Support',
+      JSON.stringify(FIELDS),
+      '[]',
+      1,
+      JSON.stringify(bugLists),
+    ]);
   });
 
   it('refuses a missing product', async () => {
     const { db } = standInDb();
-    await expect(saveTicketType(db, { productId: 'ghost', name: 'Support', fields: [] })).rejects.toMatchObject({
+    await expect(saveTicketType(db, { productId: 'ghost', name: 'Support', fields: [], bugLists: {} })).rejects.toMatchObject({
       errors: ['No such product: ghost.'],
     });
   });
@@ -274,6 +285,7 @@ describe('saveTicketType and getTicketType', () => {
     const saving = saveTicketType(db, {
       productId: 'shytalk',
       name: ' ',
+      bugLists: {},
       fields: [
         { label: '', kind: 'text', required: false },
         { label: 'Area', kind: 'select', required: false, options: [] },
@@ -289,7 +301,7 @@ describe('saveTicketType and getTicketType', () => {
     const { db } = standInDb(productsExist('shytalk'));
     const kind = 'file' as 'text';
     await expect(
-      saveTicketType(db, { productId: 'shytalk', name: 'Support', fields: [{ label: 'X', kind, required: false }] }),
+      saveTicketType(db, { productId: 'shytalk', name: 'Support', fields: [{ label: 'X', kind, required: false }], bugLists: {} }),
     ).rejects.toMatchObject({ errors: ['Field "X" must be text or a choice list.'] });
   });
 

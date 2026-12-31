@@ -353,6 +353,71 @@ describe('support fields', () => {
       expect(writes(statements)).toEqual([]);
     });
   });
+  // shyden-labs/shydesk#516 AC3: each product's own choices for a bug report's where and device questions.
+  describe('bug report choices', () => {
+    const save = (env: ReturnType<typeof setup>['env'], typed: Record<string, string>) =>
+      post('/admin/products/shytalk/support', ADMIN, env, { name: 'Support', fields: '', ...typed });
+    const savedLists = (statements: ReturnType<typeof setup>['statements']): unknown =>
+      JSON.parse(String(writes(statements)[0]?.values[7]));
+
+    it('saves the where and device choices and their words in each language filled in', async () => {
+      const { env, statements } = setup();
+      const response = await save(env, {
+        bug_lists: 'where; Chat, Profile\ndevice; An Android phone\n',
+        bug_words_id: 'where; Obrolan, Profil\n',
+        bug_words_th: ' \n',
+      });
+      expect(response.status).toBe(303);
+      expect(savedLists(statements)).toEqual({
+        where: ['Chat', 'Profile'],
+        device: ['An Android phone'],
+        words: { id: { where: ['Obrolan', 'Profil'] } },
+      });
+    });
+
+    it('saves no lists of its own while the box is left empty', async () => {
+      const { env, statements } = setup();
+      expect((await save(env, {})).status).toBe(303);
+      expect(savedLists(statements)).toEqual({});
+    });
+
+    it.each([
+      [
+        'a list other than where or device',
+        { bug_lists: 'room; A' },
+        'Bug report choices line 1: write where or device; then its choices, separated by commas.',
+      ],
+      [
+        'a list with no choices',
+        { bug_lists: 'where; Chat\ndevice;' },
+        'Bug report choices line 2: write where or device; then its choices, separated by commas.',
+      ],
+      ['a list given twice', { bug_lists: 'where; A\nwhere; B' }, 'Bug report choices line 2: where is already given.'],
+      [
+        'words with a choice missing',
+        { bug_lists: 'where; Chat, Profile', bug_words_id: 'where; Obrolan' },
+        'Indonesian bug report choices: write where; then its 2 choices, in the same order.',
+      ],
+      [
+        'words for a list left to the default',
+        { bug_lists: 'where; Chat', bug_words_id: 'device; Ponsel' },
+        'Indonesian bug report choices: device has no choices of its own to translate.',
+      ],
+      [
+        'a words line it cannot read',
+        { bug_lists: 'where; Chat', bug_words_vi: 'Trò chuyện' },
+        'Vietnamese bug report choices line 1: write where or device; then its choices, separated by commas.',
+      ],
+    ])('refuses %s, and keeps what was typed', async (_what, typed, error) => {
+      const { env, statements } = setup();
+      const response = await save(env, typed);
+      expect(response.status).toBe(400);
+      const page = await response.text();
+      expect(page).toContain(error);
+      expect(page).toContain(`<textarea id="bug_lists" name="bug_lists" rows="2">${typed.bug_lists}</textarea>`);
+      expect(writes(statements)).toEqual([]);
+    });
+  });
 });
 
 describe('canned replies', () => {
@@ -505,12 +570,14 @@ describe('pages with saved settings', () => {
     },
   ];
 
+  const BUG_LISTS = { where: ['Chat', 'Profile'], device: ['An iPhone'], words: { vi: { where: ['Trò chuyện', 'Hồ sơ'] } } };
+
   function filled(): StaffEnv {
     const w = world();
     const base = answerFrom(w);
     const { db } = standInDb((sql, values) => {
       if (/FROM ticket_types WHERE product_id = \? AND kind = 'support'/.test(sql))
-        return [{ id: 'shytalk:support', name: 'Help', fields_json: JSON.stringify(FIELDS), bug_lists_json: '{}' }];
+        return [{ id: 'shytalk:support', name: 'Help', fields_json: JSON.stringify(FIELDS), bug_lists_json: JSON.stringify(BUG_LISTS) }];
       if (/FROM canned_replies/.test(sql)) return [{ id: 'c1', type_id: null, name: 'Thanks', body: 'Thanks for writing.' }];
       if (/FROM api_keys/.test(sql)) return [{ hash: 'f'.repeat(64), label: 'Old feed', created_at: 1, revoked_at: 2 }];
       return base(sql, values);
@@ -528,6 +595,18 @@ describe('pages with saved settings', () => {
     ['offers canned replies on the support type', '<option value="shytalk:support">Help</option>'],
     ['lists the canned replies', '<strong>Thanks</strong>: Thanks for writing.'],
     ['shows the saved type name', '<input id="supportName" name="name" value="Help" required />'],
+    [
+      'shows the bug report choices one list per line',
+      '<textarea id="bug_lists" name="bug_lists" rows="2">where; Chat, Profile\ndevice; An iPhone</textarea>',
+    ],
+    [
+      'shows the bug report words saved for a language',
+      '<textarea id="bug_words_vi" name="bug_words_vi" rows="2" lang="vi">where; Trò chuyện, Hồ sơ</textarea>',
+    ],
+    [
+      'shows an empty bug words box for a language with none',
+      '<textarea id="bug_words_zh" name="bug_words_zh" rows="2" lang="zh"></textarea>',
+    ],
   ])('%s', async (_what, shown) => {
     const page = await (await get('/admin/products/shytalk', ADMIN, filled())).text();
     expect(page).toContain(shown);
