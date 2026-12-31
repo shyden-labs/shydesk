@@ -21,6 +21,7 @@ const config = {
   product: { id: 'demo', name: 'Demo' },
   types: [{ id: 'support', name: 'Support', fields: [] }],
   categories: ['question'],
+  bug: { questions: [] },
   maxAttachments: 2,
   maxVideoSeconds: 30,
   turnstileSiteKey: 'site-key',
