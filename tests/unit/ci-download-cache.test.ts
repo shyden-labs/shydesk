@@ -172,17 +172,21 @@ describe('a caching job', () => {
 
 describe('each job that installs browsers', () => {
   it.each([
-    ['e2e-linux', '~/.cache/ms-playwright'],
-    ['e2e-webkit-macos', '~/Library/Caches/ms-playwright'],
-  ])('%s reads the installed Playwright version after npm, then restores %s just before installing, in 10 minutes', (id, folder) => {
-    const all = stepsOf(jobOf('ci.yml', id));
-    const install = all.findIndex((s) => s.includes('playwright install'));
-    expect({
-      afterNpm: all.findIndex((s) => s.includes('scripts/npm-ci.ts')) < install - 2,
-      before: [all[install - 2]?.trimEnd(), all[install - 1]?.trimEnd()],
-      limit: all[install]?.includes('        timeout-minutes: 10\n'),
-    }).toEqual({ afterNpm: true, before: [PLAYWRIGHT_VERSION, browserCache(folder)], limit: true });
-  });
+    // Each browser gets three tries of 180 s with 30 s between (scripts/install-browsers.sh, shyden-labs/shydesk#527).
+    ['e2e-linux', '~/.cache/ms-playwright', 20],
+    ['e2e-webkit-macos', '~/Library/Caches/ms-playwright', 12],
+  ])(
+    '%s reads the installed Playwright version after npm, then restores %s just before installing, in %i minutes',
+    (id, folder, minutes) => {
+      const all = stepsOf(jobOf('ci.yml', id));
+      const install = all.findIndex((s) => s.includes('bash scripts/install-browsers.sh'));
+      expect({
+        afterNpm: all.findIndex((s) => s.includes('scripts/npm-ci.ts')) < install - 2,
+        before: [all[install - 2]?.trimEnd(), all[install - 1]?.trimEnd()],
+        limit: all[install]?.includes(`        timeout-minutes: ${minutes}\n`),
+      }).toEqual({ afterNpm: true, before: [PLAYWRIGHT_VERSION, browserCache(folder)], limit: true });
+    },
+  );
 });
 
 describe('a trusted job', () => {

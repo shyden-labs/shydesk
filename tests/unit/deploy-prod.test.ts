@@ -102,7 +102,7 @@ describe('deploy-prod', () => {
   it('reads no secret after the deploy, and installs the smoke browser only then', () => {
     const steps = stepsOf();
     const deploy = deployAt(steps);
-    const browser = steps.findIndex((step) => step.includes('playwright install --with-deps --only-shell chromium'));
+    const browser = steps.findIndex((step) => step.includes('bash scripts/install-browsers.sh'));
     expect(browser).toBeGreaterThan(deploy);
     expect(steps.slice(deploy + 1).filter((step) => step.includes('secrets.'))).toEqual([]);
     expect(jobs().filter((line) => /^ {4}env:/.test(line))).toEqual([]);
