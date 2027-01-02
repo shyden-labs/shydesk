@@ -94,8 +94,11 @@ jobs:
       # need no second approval. No step from here reads a secret, and the browser is installed
       # only after the deploy. A failed check fails the run and scripts/smoke.ts names it.
       - name: Install the browser for the checks
-        timeout-minutes: 5
-        run: node_modules/.bin/playwright install --with-deps --only-shell chromium
+        timeout-minutes: 12
+        env:
+          BROWSERS: chromium
+          INSTALL_FLAGS: --only-shell
+        run: bash scripts/install-browsers.sh
       - name: Check production is healthy
         timeout-minutes: 5
         env:

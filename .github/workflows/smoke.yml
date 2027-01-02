@@ -83,8 +83,11 @@ jobs:
         run: node scripts/npm-ci.ts
       # Headless Chromium for the ready checks, at the version package.json pins.
       - name: Install the browser
-        timeout-minutes: 5
-        run: node_modules/.bin/playwright install --with-deps --only-shell chromium
+        timeout-minutes: 12
+        env:
+          BROWSERS: chromium
+          INSTALL_FLAGS: --only-shell
+        run: bash scripts/install-browsers.sh
       - name: Serve the rehearsal site
         if: ${{ inputs.rehearsal }}
         run: |

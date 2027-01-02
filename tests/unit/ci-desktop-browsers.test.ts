@@ -28,11 +28,24 @@ function commands(id: string): string {
     .join(' ');
 }
 
+/**
+ * Whether a job's named step installs exactly these browsers through scripts/install-browsers.sh, which tries a
+ * failed download again (shyden-labs/shydesk#527).
+ */
+function throughScript(id: string, name: string, browsers: string): boolean {
+  return new RegExp(
+    String.raw`\n {6}- name: ${name}\n(?: {8}\S[^\n]*\n)*? {8}env:\n {10}BROWSERS: ${browsers}\n {8}run: bash scripts/install-browsers\.sh\n`,
+  ).test(job(id));
+}
+
+/** The condition that runs a step after a red suite too, but only once the list step has made its folder. */
+const ONCE_LISTED = "\n        if: ${{ always() && steps.list.outcome == 'success' }}\n";
+
 describe('desktop browsers by machine', () => {
   it('Linux installs and runs chromium, chrome, firefox and msedge, and never webkit', () => {
     expect({
       runsOn: /^ {4}runs-on: ubuntu-26\.04$/m.test(job('e2e-linux')),
-      installs: commands('e2e-linux').includes('playwright install --with-deps chromium chrome firefox msedge'),
+      installs: throughScript('e2e-linux', 'Install the Linux desktop browsers', 'chromium chrome firefox msedge'),
       runs: commands('e2e-linux').includes('npm run test:e2e:pw -- --project chromium --project chrome --project firefox --project msedge'),
       webkit: job('e2e-linux').includes('webkit'),
     }).toEqual({ runsOn: true, installs: true, runs: true, webkit: false });
@@ -41,7 +54,7 @@ describe('desktop browsers by machine', () => {
   it('macOS installs and runs webkit, and no other browser', () => {
     expect({
       runsOn: /^ {4}runs-on: macos-26-intel$/m.test(job('e2e-webkit-macos')),
-      installs: commands('e2e-webkit-macos').includes('playwright install webkit'),
+      installs: throughScript('e2e-webkit-macos', 'Install WebKit', 'webkit'),
       runs: commands('e2e-webkit-macos').includes('npm run test:e2e:pw -- --project webkit'),
       others: /chromium|chrome|firefox|msedge/.test(job('e2e-webkit-macos')),
     }).toEqual({ runsOn: true, installs: true, runs: true, others: false });
@@ -50,16 +63,17 @@ describe('desktop browsers by machine', () => {
   it.each([
     ['e2e-linux', 'e2e-linux'],
     ['e2e-webkit-macos', 'e2e-webkit'],
-  ])('%s keeps its list, report and assertions as %s, after a red suite too', (id, artifact) => {
+  ])('%s keeps its list, report and assertions as %s, after a red suite too, once the list is written', (id, artifact) => {
     const upload =
       job(id)
         .split(/^(?= {6}- )/m)
         .find((step) => step.includes('actions/upload-artifact@<sha>')) ?? '';
     expect({
-      always: upload.includes('\n        if: always()\n'),
+      listed: /\n {6}- name: List the tests [^\n]+\n {8}id: list\n/.test(job(id)),
+      always: upload.includes(ONCE_LISTED),
       name: upload.includes(`\n          name: ${artifact}\n`),
       missing: upload.includes('\n          if-no-files-found: error\n'),
-    }).toEqual({ always: true, name: true, missing: true });
+    }).toEqual({ listed: true, always: true, name: true, missing: true });
   });
 
   it('e2e-playwright waits for both machines and runs whatever they ended with', () => {
@@ -86,13 +100,13 @@ describe('desktop browsers by machine', () => {
   it.each([
     ['e2e-linux', 'e2e-linux'],
     ['e2e-webkit-macos', 'e2e-webkit'],
-  ])("%s keeps the local ShyDesk's log in %s, after a red suite too", (id, artifact) => {
+  ])("%s keeps the local ShyDesk's log in %s, after a red suite too, once the list is written", (id, artifact) => {
     const keep =
       job(id)
         .split(/^(?= {6}- )/m)
         .find((step) => step.startsWith('      - name: Keep the report and assertions beside the list\n')) ?? '';
     expect({
-      always: keep.includes('\n        if: always()\n'),
+      always: keep.includes(ONCE_LISTED),
       log: keep.includes(`.e2e-runs/shydesk.log "$RUNNER_TEMP/${artifact}/"`),
     }).toEqual({ always: true, log: true });
   });
