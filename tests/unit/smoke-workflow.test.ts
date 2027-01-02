@@ -100,15 +100,18 @@ describe('smoke.yml', () => {
   });
 
   it('downloads Node, the packages and the browser fresh, each under its own time limit', () => {
-    expect(steps().filter((step) => step.includes('timeout-minutes: 5') || step.includes('timeout-minutes: 10'))).toHaveLength(5);
+    expect(steps().filter((step) => /\n {8}timeout-minutes: (5|10|12)\n/.test(step))).toHaveLength(5);
     expect(stepNamed('Install')).toBe(
       ['      - name: Install', '        timeout-minutes: 10', '        run: node scripts/npm-ci.ts'].join('\n'),
     );
     expect(stepNamed('Install the browser')).toBe(
       [
         '      - name: Install the browser',
-        '        timeout-minutes: 5',
-        '        run: node_modules/.bin/playwright install --with-deps --only-shell chromium',
+        '        timeout-minutes: 12',
+        '        env:',
+        '          BROWSERS: chromium',
+        '          INSTALL_FLAGS: --only-shell',
+        '        run: bash scripts/install-browsers.sh',
       ].join('\n'),
     );
   });
