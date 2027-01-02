@@ -1,6 +1,6 @@
 // Upload SQL on a real D1 database with the Release 1 schema (shyden-labs/shydesk#20):
 // a 3-part upload stays its own product's, and the running total never passes
-// the free storage. The dev-ci token reaches D1 only, so R2 is an in-memory
+// the free storage. The database is a local workerd D1 (shyden-labs/shydesk#394), so R2 is an in-memory
 // stand-in here; real R2 is measured on Non-Prod after the deploy.
 import type { R2Bucket } from '@cloudflare/workers-types';
 import { describe, expect, inject, it } from 'vitest';
