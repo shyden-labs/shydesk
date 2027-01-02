@@ -53,7 +53,7 @@ const BRANCHES: Branch[] = ['develop', 'main'];
  * red commit fixed later on a ticket's branch never lands alone; `main` by
  * merge commit alone, so a release cut keeps develop's history whole.
  */
-export const MERGE_METHOD: Record<Branch, readonly string[]> = { develop: ['merge', 'squash'], main: ['merge'] };
+const MERGE_METHOD: Record<Branch, readonly string[]> = { develop: ['merge', 'squash'], main: ['merge'] };
 
 /**
  * GitHub Actions' app id (measured on shyden-labs/repo-template#281's head: every required check came from it). A check
@@ -250,7 +250,7 @@ export function auditRepoSettings(repo: RepoSettings): string[] {
 }
 
 /** The environment that holds the dev credential, which every branch may deploy to (shyden-labs/shydesk#136). */
-export const DEV_ENVIRONMENT = 'dev';
+const DEV_ENVIRONMENT = 'dev';
 
 interface DevEnvironment {
   deployment_branch_policy?: { protected_branches?: boolean; custom_branch_policies?: boolean } | null;

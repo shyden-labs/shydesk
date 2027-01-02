@@ -40,7 +40,7 @@ const ROLES: ReadonlySet<string> = new Set(['admin', 'rep']);
 const FIELD_KINDS: ReadonlySet<string> = new Set(['text', 'select']);
 
 /** True when `id` is a valid product id. */
-export const isProductId = (id: string): boolean => PRODUCT_ID.test(id);
+const isProductId = (id: string): boolean => PRODUCT_ID.test(id);
 
 const parse = (url: string): URL | null => {
   try {
@@ -51,7 +51,7 @@ const parse = (url: string): URL | null => {
 };
 
 /** True when `origin` is written exactly as its own canonical `https://host[:port]`. */
-export function isExactOrigin(origin: string): boolean {
+function isExactOrigin(origin: string): boolean {
   const url = parse(origin);
   return url !== null && url.protocol === 'https:' && HOST.test(url.hostname) && url.origin === origin;
 }

@@ -1,6 +1,6 @@
 /** Sent by shyden.co.uk's forwarder: the customer's IP, and the secret it shares with ShyDesk (shyden-labs/shyden.co.uk#1265). */
-export const FORWARDED_IP_HEADER = 'ShyDesk-Client-IP';
-export const FORWARDER_SECRET_HEADER = 'ShyDesk-Forwarder-Secret';
+const FORWARDED_IP_HEADER = 'ShyDesk-Client-IP';
+const FORWARDER_SECRET_HEADER = 'ShyDesk-Forwarder-Secret';
 
 /** The forwarder secret binding, a Worker secret on each deploy behind a forwarder (never in a build). */
 export interface ForwarderBindings {

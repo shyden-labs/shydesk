@@ -39,7 +39,7 @@ export interface ProductForm {
   privacyPolicyUrlId: string;
 }
 
-export const toForm = (p: Product): ProductForm => ({
+const toForm = (p: Product): ProductForm => ({
   id: p.id,
   name: p.name,
   senderAddress: p.senderAddress,
@@ -194,13 +194,13 @@ export const productsPage = (products: Product[], health: Health, form: ProductF
   );
 
 /** One support field per line, as the support form's textarea shows it. */
-export const fieldsToText = (fields: SupportField[]): string =>
+const fieldsToText = (fields: SupportField[]): string =>
   fields
     .map((f) => [f.label, f.kind, f.required ? 'required' : 'optional', ...(f.options?.length ? [f.options.join(', ')] : [])].join('; '))
     .join('\n');
 
 /** The fields' words in `language` (shyden-labs/shydesk#309), one field per line, as its textarea shows them. */
-export const wordsToText = (fields: SupportField[], language: PieceLanguage): string =>
+const wordsToText = (fields: SupportField[], language: PieceLanguage): string =>
   fields
     .flatMap((f) => f.words?.[language] ?? [])
     .map((w) => [w.label, ...(w.options ? [w.options.join(', ')] : [])].join('; '))
@@ -261,7 +261,7 @@ export interface ProductPageData {
 }
 
 /** One punishment per line, as the punishments textarea shows it. */
-export const punishmentsToText = (list: PunishmentDef[]): string =>
+const punishmentsToText = (list: PunishmentDef[]): string =>
   list.map((p) => [p.key, p.label, p.duration_seconds === null ? '' : String(p.duration_seconds)].join('; ')).join('\n');
 
 /** Punishments, report reasons, the callback and its signing secret (shyden-labs/shydesk#58). */

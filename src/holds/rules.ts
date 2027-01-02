@@ -15,9 +15,9 @@ export interface HoldTiming {
 }
 
 /** Days a hold reported to the authorities is kept from the report (spec, pending the lawyer check). */
-export const REPORTED_KEEP_DAYS = 365;
+const REPORTED_KEEP_DAYS = 365;
 /** Days a preservation request is kept from the request, and again for each renewal (spec, pending the lawyer check). */
-export const PRESERVATION_KEEP_DAYS = 90;
+const PRESERVATION_KEEP_DAYS = 90;
 
 /**
  * When a hold may first be lifted, in ms; null while it cannot be lifted at all
