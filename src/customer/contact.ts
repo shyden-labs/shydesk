@@ -26,9 +26,9 @@ import { isEmailAddress } from '../email-address.ts';
  *   A deploy with no TURNSTILE_SECRET answers 503 and logs why.
  */
 
-export const CATEGORIES = ['question', 'bug', 'account', 'payment', 'other'] as const;
+const CATEGORIES = ['question', 'bug', 'account', 'payment', 'other'] as const;
 export const MAX_ATTACHMENTS = 10;
-export const MAX_VIDEO_SECONDS = 30;
+const MAX_VIDEO_SECONDS = 30;
 const MAX_SUBJECT = 150;
 const MAX_MESSAGE = 10_000;
 const MAX_FIELD = 1_000;

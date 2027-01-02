@@ -80,7 +80,7 @@ const PUNISHMENT = `INSERT INTO punishments (id, product_id, report_ticket_id, s
     send_state = 'applied', appeal_token_hash = excluded.appeal_token_hash`;
 
 /** The statements that seed, or re-key and reopen, the view tickets alone. Every value is a parameter. */
-export function viewBatch(h: { viewTokenHashes: Record<ViewProduct, string>; now: number }): Statement[] {
+function viewBatch(h: { viewTokenHashes: Record<ViewProduct, string>; now: number }): Statement[] {
   const now = String(h.now);
   const view = (product: ViewProduct): Statement[] => {
     const id = viewTicketId(product);

@@ -10,13 +10,13 @@ import tls from 'node:tls';
 const INSTALLED = Symbol.for('shydesk.integration.outside-network');
 
 /** True for the addresses that never leave this machine. */
-export function isLoopback(host: string): boolean {
+function isLoopback(host: string): boolean {
   const bare = host.replace(/^\[|\]$/g, '').toLowerCase();
   return bare === 'localhost' || bare === '::1' || bare.startsWith('127.') || bare === '::ffff:127.0.0.1';
 }
 
 /** The host a fetch reaches, from any of the inputs fetch takes. */
-export function fetchHost(input: unknown): string {
+function fetchHost(input: unknown): string {
   if (typeof input === 'string') return new URL(input).hostname;
   if (input instanceof URL) return input.hostname;
   if (input instanceof Request) return new URL(input.url).hostname;
@@ -24,7 +24,7 @@ export function fetchHost(input: unknown): string {
 }
 
 /** The host a socket connect reaches: an options object, or (port, host), or a path for a local socket. */
-export function connectHost(args: unknown[]): string {
+function connectHost(args: unknown[]): string {
   const [first, second] = args;
   if (typeof first === 'object' && first !== null) {
     const options = first as { host?: string; path?: string };

@@ -23,9 +23,9 @@ export interface NewReport {
   upload_ids: string[];
 }
 
-export const MAX_ID_LENGTH = 200;
-export const MAX_NOTE_LENGTH = 5000;
-export const MAX_CONTEXT_LENGTH = 16_000;
+const MAX_ID_LENGTH = 200;
+const MAX_NOTE_LENGTH = 5000;
+const MAX_CONTEXT_LENGTH = 16_000;
 
 /** A report the product cannot make: its reason is not one of the product's, or an upload is not its. */
 export class ReportError extends Error {

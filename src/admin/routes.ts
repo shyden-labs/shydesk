@@ -108,7 +108,7 @@ const productInput = (f: ProductForm): ProductInput => ({
 const FIELD_LINE = 'write label; text or select; required or optional; then options for a choice list.';
 
 /** Reads the support fields textarea: one field per line. Throws SettingsError naming each bad line. */
-export function parseFields(textarea: string): SupportField[] {
+function parseFields(textarea: string): SupportField[] {
   const errors: string[] = [];
   const fields: SupportField[] = [];
   textarea.split('\n').forEach((line, i) => {
@@ -151,7 +151,7 @@ function fieldWords(field: SupportField, line: string, where: string): FieldWord
  * The fields with each language's words from its textarea (shyden-labs/shydesk#309): one line per
  * field, in the fields' order. A language left empty has none. Throws SettingsError naming each bad line.
  */
-export function withWords(fields: SupportField[], typed: Record<PieceLanguage, string>): SupportField[] {
+function withWords(fields: SupportField[], typed: Record<PieceLanguage, string>): SupportField[] {
   const errors: string[] = [];
   const words = new Map<SupportField, NonNullable<SupportField['words']>>();
   for (const [language, name] of Object.entries(PIECE_LANGUAGES) as [PieceLanguage, string][]) {
@@ -181,7 +181,7 @@ const PUNISHMENT_LINE = 'write key; label; seconds, or leave seconds blank for n
  * for no end (shyden-labs/shydesk#58). A duration that is not a number is kept as NaN,
  * so validation names it. Throws SettingsError naming each line that is not three parts.
  */
-export function parsePunishments(textarea: string): PunishmentDef[] {
+function parsePunishments(textarea: string): PunishmentDef[] {
   const errors: string[] = [];
   const list: PunishmentDef[] = [];
   textarea.split('\n').forEach((line, i) => {
