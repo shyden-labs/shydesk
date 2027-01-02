@@ -25,7 +25,6 @@ upload and a read through the DEV support form; issue shyden-labs/shydesk#514).
 |---|---|---|---|---|
 | ShyDesk (live) | `shydesk-production-deploy` | `production` (Shyden approves every run) | Workers Scripts Write, D1 Write | Workers Scripts Write uploads the Worker and its secrets; D1 Write applies the database migrations (`d1 migrations apply` in deploy-prod). Account Settings Read is not needed: the workflow names the account in `CLOUDFLARE_ACCOUNT_ID`, and the DEV token deploys without it. |
 | ShyDesk Non-Prod | `shydesk-github-dev-deploy` | `dev` | Workers Scripts Write, D1 Write | The same deploy and migrations for DEV. |
-| ShyDesk Non-Prod | `shydesk-github-ci-d1` | none | D1 Write | Not used: no workflow names it and Cloudflare shows it never used. To be revoked. |
 
 Pull requests run deploy-dev as a rehearsal in the `dev-rehearsal`
 environment, which holds no token.
